@@ -10,6 +10,7 @@ workflows:
       xcode: latest
       vars:
         BUNDLE_ID: "com.muptela.club"
+        APP_STORE_APPLE_ID: 6842692248
     triggering:
       events:
         - push
