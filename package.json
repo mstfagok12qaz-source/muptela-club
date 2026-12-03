@@ -1,0 +1,26 @@
+{
+  "name": "muptela-club",
+  "private": true,
+  "version": "1.7.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "vite build",
+    "preview": "vite preview --host",
+    "yayinla": "vite build && firebase deploy --only hosting,firestore",
+    "bildirim-yayinla": "firebase deploy --only functions",
+    "test-yayinla": "vite build --mode test && firebase deploy --only hosting,firestore,functions --project test",
+    "canli-yayinla": "vite build && firebase deploy --only hosting,firestore,functions --project default"
+  },
+  "dependencies": {
+    "firebase": "^10.14.1",
+    "html5-qrcode": "^2.3.8",
+    "qrcode": "^1.5.4",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "vite": "^5.4.11"
+  }
+}

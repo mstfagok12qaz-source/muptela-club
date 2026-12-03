@@ -1,0 +1,13 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.muptela.club",
+      "sha256_cert_fingerprints": [
+        "9A:1C:87:CB:E7:10:51:DE:22:62:9B:6C:41:DD:88:C7:F6:36:05:84:C2:81:E5:29:5F:4F:9F:41:94:3D:9B:8B",
+        "08:2F:91:CC:8B:86:0E:C5:97:A9:99:FA:9E:19:5B:00:69:49:FB:85:9C:17:9F:3F:31:6E:51:F9:71:7E:16:FA"
+      ]
+    }
+  }
+]

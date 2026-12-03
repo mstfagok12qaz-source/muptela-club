@@ -1,0 +1,10 @@
+{
+  "name": "muptela-yazici-koprusu",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Müptela siparişlerini kafe içindeki termal yazıcılara basan yerel köprü",
+  "main": "bridge.js",
+  "scripts": { "start": "node bridge.js" },
+  "engines": { "node": ">=18" },
+  "dependencies": { "firebase-admin": "^13.0.0" }
+}

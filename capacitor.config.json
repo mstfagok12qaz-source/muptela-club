@@ -1,0 +1,12 @@
+{
+  "appId": "com.muptela.club",
+  "appName": "Müptela Club",
+  "webDir": "dist",
+  "server": {
+    "url": "https://muptela-clup.web.app",
+    "androidScheme": "https"
+  },
+  "plugins": {
+    "PushNotifications": { "presentationOptions": ["badge", "sound", "alert"] }
+  }
+}

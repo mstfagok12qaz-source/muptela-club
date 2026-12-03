@@ -1,0 +1,509 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- Yardımcı fonksiyonlar ----------
+    function signedIn() { return request.auth != null; }
+    function docPath(col, id) { return /databases/$(database)/documents/$(col)/$(id); }
+    function staffPath() { return docPath('staff', request.auth.uid); }
+    // Kasiyer ve yönetici. Mutfak rolü müşteri verisine ve puana erişemez.
+    function isStaff() {
+      return signedIn() && exists(staffPath()) && get(staffPath()).data.active == true
+        && get(staffPath()).data.role in ['admin', 'manager', 'cashier'];
+    }
+    // Mutfak, garson, barista ve aşçı dahil aktif tüm personel (yalnızca sipariş ekranı için).
+    function isActiveStaff() {
+      return signedIn() && exists(staffPath()) && get(staffPath()).data.active == true
+        && get(staffPath()).data.role in ['admin', 'manager', 'cashier', 'kitchen', 'waiter', 'barista', 'cook'];
+    }
+    // İşletme sahibi: yalnızca muhasebe raporlarını OKUR (başka hiçbir veriye erişemez).
+    function isOwner() {
+      return signedIn() && exists(staffPath()) && get(staffPath()).data.active == true
+        && get(staffPath()).data.role == 'owner';
+    }
+    // Roller: müdür (manager; eski 'admin' belgeleri de müdür sayılır) tüm girişleri yapar ve yalnızca bu ay ile önceki ayı okur. İşletme sahibi (owner) tüm muhasebeyi salt okunur görür.
+    function isManager() {
+      return signedIn() && exists(staffPath()) && get(staffPath()).data.active == true
+        && get(staffPath()).data.role in ['admin', 'manager'];
+    }
+    // İşletme sahibi tüm ekranları SALT OKUNUR görür: okuma kurallarında isViewer, yazma kurallarında yalnızca eski yetkiler kullanılır.
+    function isViewer() { return isStaff() || isOwner(); }
+    function canSeeAcct() { return isManager() || isOwner(); }
+    function pad2(n) { return n < 10 ? '0' + string(n) : string(n); }
+    // Müdür yalnızca içinde bulunulan ay ve önceki ayın kayıtlarını okur (aylık/yıllık rapor sahibe özeldir).
+    function managerFrom() {
+      return request.time.month() == 1 ? string(request.time.year() - 1) + '-12-01'
+        : string(request.time.year()) + '-' + pad2(request.time.month() - 1) + '-01';
+    }
+    function canReadAcctDay(d) { return isOwner() || (isManager() && d >= managerFrom()); }
+    function money(v) { return v is int && v >= 0 && v <= 5000000000; }
+    function dateStr(v) { return v is string && v.size() == 10 && v.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'); }
+    // Yönetici yetkileri: yönetici (admin) ve müdür (manager) kullanır.
+    function isAdmin() { return isStaff() && get(staffPath()).data.role in ['admin', 'manager']; }
+
+    // ---------- Personel (kasiyer / yönetici) ----------
+    // İlk yöneticiyi Firebase konsolundan elle eklersiniz. Sonrasını uygulama içinden yönetirsiniz.
+    match /staff/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin() || isOwner());
+      allow write: if isAdmin() || isOwner(); // işletme sahibi personel atayabilir
+    }
+
+    // ---------- Müşteriler ----------
+    match /customers/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isViewer());
+
+      // Müşteri kendi kaydını oluşturur: puan 0 olmak ZORUNDA, KVKK onayı zorunlu.
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['name','phone','email','birthDate','birthMonth','memberNo','points','totalSpentKurus','marketingConsent','kvkkVersion','kvkkAcceptedAt','createdAt'])
+        && request.resource.data.keys().hasAll(['name','phone','email','birthDate','birthMonth','memberNo','points','totalSpentKurus','marketingConsent','kvkkVersion','kvkkAcceptedAt','createdAt'])
+        && request.resource.data.points == 0
+        && request.resource.data.totalSpentKurus == 0
+        && request.resource.data.name is string && request.resource.data.name.size() >= 2 && request.resource.data.name.size() <= 80
+        && request.resource.data.phone is string && request.resource.data.phone.size() <= 20
+        && request.resource.data.birthMonth is int && request.resource.data.birthMonth >= 1 && request.resource.data.birthMonth <= 12
+        && request.resource.data.marketingConsent is bool
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.kvkkAcceptedAt == request.time
+        && request.resource.data.createdAt == request.time;
+
+      allow update: if signedIn() && (
+        // 1) Müşteri yalnızca ad, telefon ve ticari ileti iznini değiştirebilir (puanına dokunamaz).
+        (request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','phone','marketingConsent','address'])
+          && addressOk(request.resource.data))
+        // 2) Personel puanı yalnızca yeni bir işlem kaydıyla BİRLİKTE değiştirebilir.
+        || (isStaff() && staffPointsUpdate(uid))
+        // 3) Üyelik paketini yalnızca yönetici değiştirir.
+        || (isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['membership']))
+        // 4) Yönetici üye bilgilerini düzeltebilir (kasiyer düzeltemez).
+        || (isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','phone','birthDate','birthMonth'])
+            && request.resource.data.name is string && request.resource.data.name.size() >= 2 && request.resource.data.name.size() <= 80
+            && request.resource.data.phone is string && request.resource.data.phone.size() <= 20
+            && request.resource.data.birthMonth is int && request.resource.data.birthMonth >= 1 && request.resource.data.birthMonth <= 12)
+      );
+
+      // Müşteri hesabını silme hakkı (KVKK)
+      allow delete: if signedIn() && request.auth.uid == uid;
+
+      // Bildirim cihazları (her müşteri yalnızca kendi cihazlarını yönetir)
+      match /devices/{token} {
+        allow read, delete: if signedIn() && request.auth.uid == uid;
+        allow create, update: if signedIn() && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['uid','token','platform','updatedAt'])
+          && request.resource.data.uid == uid
+          && request.resource.data.token == token
+          && request.resource.data.platform in ['ios','android','diger']
+          && request.resource.data.updatedAt == request.time;
+      }
+
+      // Kişiye özel teklifler
+      match /offers/{offerId} {
+        allow read: if signedIn() && (request.auth.uid == uid || isViewer());
+        allow write: if isAdmin();
+      }
+    }
+
+    // Teslimat adresi (isteğe bağlı alan): yalnızca bilinen anahtarlar ve makul uzunluklar.
+    function addressOk(d) {
+      return !('address' in d)
+        || (d.address is map
+          && d.address.keys().hasOnly(['neighborhood','street','detail','note'])
+          && d.address.get('neighborhood', '') is string && d.address.get('neighborhood', '').size() <= 60
+          && d.address.get('street', '') is string && d.address.get('street', '').size() <= 100
+          && d.address.get('detail', '') is string && d.address.get('detail', '').size() <= 80
+          && d.address.get('note', '') is string && d.address.get('note', '').size() <= 120);
+    }
+
+    // Puan değişimi: yeni (daha önce yok) bir işlem kaydı olmalı ve puan farkı o kayıttaki puana EŞİT olmalı.
+    function staffPointsUpdate(uid) {
+      let d = request.resource.data;
+      let o = resource.data;
+      let tx = docPath('transactions', d.lastTxId);
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['points','totalSpentKurus','lastVisit','lastTxId'])
+        && d.points >= 0
+        && !exists(tx) && existsAfter(tx)
+        && getAfter(tx).data.customerId == uid
+        && d.points - o.points == getAfter(tx).data.points
+        && d.totalSpentKurus - o.totalSpentKurus == getAfter(tx).data.amountKurus;
+    }
+
+    // ---------- İşlem kayıtları (değiştirilemez / silinemez) ----------
+    match /transactions/{txId} {
+      allow read: if signedIn() && (isViewer() || resource.data.customerId == request.auth.uid);
+      allow create: if (isStaff() || isManager())
+        && request.resource.data.staffId == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.customerId is string
+        && request.resource.data.points is int
+        && request.resource.data.amountKurus is int
+        && request.resource.data.amountKurus >= 0
+        && (
+          // Alışveriş: belge kimliği = tarih_fişNo. Aynı fiş ikinci kez yazılamaz (ÇİFT PUAN ENGELİ).
+          (request.resource.data.type == 'earn'
+            && txId == request.resource.data.receiptKey
+            && request.resource.data.amountKurus > 0 && request.resource.data.amountKurus <= 1000000
+            && request.resource.data.points >= 0
+            && request.resource.data.points * 100 <= request.resource.data.amountKurus * 2)
+          // Ödül kullanımı: bekleyen bir ödül talebine bağlı olmalı.
+          || (request.resource.data.type == 'redeem'
+            && request.resource.data.points < 0
+            && request.resource.data.amountKurus == 0
+            && get(docPath('redemptions', request.resource.data.redemptionId)).data.pointsCost == -request.resource.data.points
+            && get(docPath('redemptions', request.resource.data.redemptionId)).data.customerId == request.resource.data.customerId
+            && get(docPath('redemptions', request.resource.data.redemptionId)).data.status == 'bekliyor')
+          // Hediye / abonelik hakkı: puan hareketi yok.
+          || (request.resource.data.type == 'gift'
+            && request.resource.data.points == 0 && request.resource.data.amountKurus == 0)
+          // Elle düzeltme: yalnızca yönetici.
+          || (request.resource.data.type == 'adjust' && isAdmin())
+        );
+      allow update, delete: if false;
+    }
+
+    // ---------- Ödül / hediye talepleri ----------
+    match /redemptions/{rid} {
+      allow read: if signedIn() && (isViewer() || resource.data.customerId == request.auth.uid);
+
+      allow create: if signedIn()
+        && request.resource.data.customerId == request.auth.uid
+        && request.resource.data.status == 'bekliyor'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.keys().hasOnly(['customerId','type','rewardId','title','pointsCost','status','createdAt'])
+        && (
+          (request.resource.data.type == 'odul' && rewardOk(request.resource.data))
+          || (request.resource.data.type == 'dogum_gunu' && birthdayOk(request.resource.data, rid))
+        );
+
+      allow update: if signedIn() && (
+        (isStaff() && resource.data.status == 'bekliyor' && request.resource.data.status == 'onaylandi'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','approvedBy','approvedByName','approvedAt']))
+        || (resource.data.customerId == request.auth.uid && resource.data.status == 'bekliyor' && request.resource.data.status == 'iptal'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']))
+      );
+      allow delete: if false;
+    }
+
+    function rewardOk(d) {
+      let r = get(docPath('rewards', d.rewardId)).data;
+      let c = get(docPath('customers', request.auth.uid)).data;
+      return r.active == true
+        && r.title == d.title
+        && r.pointsCost == d.pointsCost
+        && c.points >= d.pointsCost
+        && (r.get('vipOnly', false) == false
+            || (c.get('membership', null) != null && c.membership.until > request.time));
+    }
+
+    // Doğum günü hediyesi: yılda bir kez (belge kimliği yıla bağlı), yalnızca doğum ayında.
+    function birthdayOk(d, rid) {
+      let c = get(docPath('customers', request.auth.uid)).data;
+      return exists(docPath('settings', 'main'))
+        && get(docPath('settings', 'main')).data.birthdayGift == true
+        && d.title == get(docPath('settings', 'main')).data.birthdayGiftTitle
+        && d.pointsCost == 0
+        && c.birthMonth == request.time.month()
+        && rid == 'bday_' + request.auth.uid + '_' + string(request.time.year());
+    }
+
+    // ---------- İşletme verileri: giriş yapan okur, yalnızca yönetici yazar ----------
+    match /rewards/{id}   { allow read: if signedIn(); allow write: if isAdmin() || isOwner(); }
+    match /plans/{id}     { allow read: if signedIn(); allow write: if isAdmin() || isOwner(); }
+    match /campaigns/{id} { allow read: if signedIn(); allow write: if isAdmin() || isOwner(); }
+    // Yazıcı ayarları (IP adresleri) yalnızca yönetici; yazıcı durumunu köprü (sunucu hesabı) yazar.
+    match /settings/{id}  { allow read: if signedIn() && id != 'printing' && id != 'printerStatus'; allow write: if (isAdmin() || isOwner()) && id != 'printerStatus'; }
+    match /settings/printing { allow read: if isAdmin() || isOwner(); allow write: if isAdmin() || isOwner(); }
+    match /settings/printerStatus { allow read: if isActiveStaff() || isOwner(); allow write: if false; }
+    // Yazdırma kuyruğu: personel okur; yazmayı yalnızca sunucu ve köprü yapar.
+    match /printJobs/{id} { allow read: if isViewer(); allow write: if false; }
+
+    // ---------- Menü: giriş yapan okur, yalnızca yönetici yazar ----------
+    match /menuCategories/{id} { allow read: if signedIn(); allow write: if isAdmin(); }
+    match /menuItems/{id}      { allow read: if signedIn(); allow write: if isAdmin(); }
+
+    // ---------- Siparişler: istemci yazamaz; yalnızca sunucu (Cloud Functions) yazar ----------
+    match /orders/{id} {
+      allow read: if signedIn() && (isActiveStaff() || isOwner() || resource.data.customerId == request.auth.uid);
+      allow write: if false;
+    }
+
+    // Yönetici, bildirim açık cihaz sayısını görebilir.
+    match /{path=**}/devices/{token} { allow read: if isAdmin() || isOwner(); }
+
+    // ---------- Bildirim sırası: yönetici ekler, gönderimi sunucu yapar ----------
+    match /pushQueue/{id} {
+      allow read: if isAdmin() || isOwner();
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly(['title','body','target','targetUid','status','staffId','staffName','createdAt'])
+        && request.resource.data.title is string && request.resource.data.title.size() >= 1 && request.resource.data.title.size() <= 60
+        && request.resource.data.body is string && request.resource.data.body.size() >= 1 && request.resource.data.body.size() <= 200
+        && request.resource.data.target in ['herkes','vip','uye']
+        && (request.resource.data.target != 'uye' || request.resource.data.targetUid is string)
+        && request.resource.data.status == 'bekliyor'
+        && request.resource.data.staffId == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // ---------- Muhasebe: yalnızca müdür yazar; müdür ve işletme sahibi okur ----------
+    // Tutarlar kuruş (tam sayı). Günlük kapanış belge kimliği = tarih (YYYY-MM-DD).
+    match /acctDays/{day} {
+      allow read: if canReadAcctDay(resource.data.date);
+      allow create, update: if isManager() && day == request.resource.data.date
+        && request.resource.data.keys().hasOnly(['date','kasaNakit','sistemNakit','pos','sistemKredi','kasaMasraf','havale','kappKurye','trendyol','kappGelir','alisveris','fatura','personel','ikram','birakilan','tickets','note','updatedBy','updatedByName','updatedAt'])
+        && request.resource.data.keys().hasAll(['date','kasaNakit','sistemNakit','pos','sistemKredi','kasaMasraf','havale','kappKurye','trendyol','kappGelir','alisveris','fatura','personel','ikram','tickets'])
+        && dateStr(request.resource.data.date)
+        && money(request.resource.data.kasaNakit) && money(request.resource.data.sistemNakit) && money(request.resource.data.pos) && money(request.resource.data.sistemKredi)
+        && money(request.resource.data.kasaMasraf) && money(request.resource.data.havale) && money(request.resource.data.kappKurye) && money(request.resource.data.trendyol)
+        && money(request.resource.data.kappGelir) && money(request.resource.data.alisveris) && money(request.resource.data.fatura) && money(request.resource.data.personel) && money(request.resource.data.ikram)
+        && (!('birakilan' in request.resource.data) || money(request.resource.data.birakilan))
+        && request.resource.data.tickets is int && request.resource.data.tickets >= 0 && request.resource.data.tickets <= 100000
+        && request.resource.data.note is string && request.resource.data.note.size() <= 300
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isManager();
+    }
+    // ---------- Toptancılar ----------
+    // Toptancı kartı (iletişim): yönetici ve müdür girer. Ad sonradan değişmez. Hiçbir toptancı silinemez.
+    match /acctSuppliers/{id} {
+      allow read: if canSeeAcct();
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly(['name','category','contactName','phone','address','note','createdBy','createdAt','updatedAt'])
+        && request.resource.data.name is string && request.resource.data.name.size() >= 2 && request.resource.data.name.size() <= 60
+        && request.resource.data.category is string && request.resource.data.category.size() <= 30
+        && request.resource.data.contactName is string && request.resource.data.contactName.size() <= 60
+        && request.resource.data.phone is string && request.resource.data.phone.size() <= 25
+        && request.resource.data.address is string && request.resource.data.address.size() <= 200
+        && request.resource.data.note is string && request.resource.data.note.size() <= 200
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update: if isAdmin()
+        && request.resource.data.name == resource.data.name
+        && request.resource.data.keys().hasOnly(['name','category','contactName','phone','address','note','createdBy','createdAt','updatedAt'])
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.category is string && request.resource.data.category.size() <= 30
+        && request.resource.data.contactName is string && request.resource.data.contactName.size() <= 60
+        && request.resource.data.phone is string && request.resource.data.phone.size() <= 25
+        && request.resource.data.address is string && request.resource.data.address.size() <= 200
+        && request.resource.data.note is string && request.resource.data.note.size() <= 200
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+    // Toptancıya özel ürünler (hammadde): yalnızca müdür tanımlar; silinmez, pasife alınır.
+    match /acctProducts/{id} {
+      allow read: if isManager() || isOwner();
+      allow create, update: if isManager()
+        && request.resource.data.keys().hasOnly(['supplierId','supplierName','name','unit','kdvPct','lastPriceKurus','lastDate','active','createdBy','createdAt','updatedAt'])
+        && request.resource.data.supplierId is string && request.resource.data.supplierName is string
+        && request.resource.data.name is string && request.resource.data.name.size() >= 2 && request.resource.data.name.size() <= 80
+        && request.resource.data.unit is string && request.resource.data.unit.size() >= 1 && request.resource.data.unit.size() <= 12
+        && request.resource.data.kdvPct in [0, 1, 10, 20]
+        && money(request.resource.data.lastPriceKurus)
+        && request.resource.data.active is bool
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+    // Toptancı borç bakiyesi (kuruş, + ise borcumuz var). Yönetici yalnızca bunu okur; yalnızca müdür yazar.
+    match /acctBalances/{id} {
+      allow read: if canSeeAcct();
+      allow create, update: if isManager()
+        && request.resource.data.keys().hasOnly(['supplierName','balanceKurus','updatedBy','updatedAt'])
+        && request.resource.data.balanceKurus is int
+        && request.resource.data.balanceKurus >= -5000000000 && request.resource.data.balanceKurus <= 5000000000
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+    // Günlük toptancı toplamları (kim olduğu yok): gelir-gider raporu için. Yönetici de okur.
+    match /acctLedgerDays/{day} {
+      allow read: if isOwner() || (isManager() && resource.data.date >= managerFrom());
+      allow create, update: if isManager() && day == request.resource.data.date
+        && request.resource.data.keys().hasOnly(['date','toptanci','vadeli','cari','updatedAt'])
+        && dateStr(request.resource.data.date)
+        && request.resource.data.toptanci is int && request.resource.data.vadeli is int && request.resource.data.cari is int
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+    // Toptancı defteri: alım, ödeme, açılış, düzeltme. Yalnızca müdür ve işletme sahibi okur; yalnızca müdür ekler. SİLİNMEZ, DEĞİŞTİRİLMEZ.
+    match /acctLedger/{id} {
+      allow read: if isOwner() || (isManager() && resource.data.date >= managerFrom());
+      allow create: if isManager()
+        && request.resource.data.keys().hasOnly(['date','supplierId','supplier','kind','amountKurus','note','productId','productName','unit','quantityMilli','unitPriceKurus','createdBy','createdByName','createdAt'])
+        && request.resource.data.keys().hasAll(['date','supplierId','supplier','kind','amountKurus','note','createdBy','createdByName','createdAt'])
+        && dateStr(request.resource.data.date)
+        && request.resource.data.supplierId is string
+        && request.resource.data.supplier is string && request.resource.data.supplier.size() >= 1 && request.resource.data.supplier.size() <= 60
+        && request.resource.data.kind in ['toptanci','vadeli','cari','acilis','iptal_vadeli','iptal_cari','iptal_toptanci']
+        && money(request.resource.data.amountKurus) && request.resource.data.amountKurus > 0
+        && request.resource.data.note is string && request.resource.data.note.size() <= 200
+        && (!('quantityMilli' in request.resource.data) || (request.resource.data.quantityMilli is int && request.resource.data.quantityMilli > 0))
+        && (!('unitPriceKurus' in request.resource.data) || money(request.resource.data.unitPriceKurus))
+        && (!('productName' in request.resource.data) || (request.resource.data.productName is string && request.resource.data.productName.size() <= 80))
+        && (!('unit' in request.resource.data) || (request.resource.data.unit is string && request.resource.data.unit.size() <= 12))
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+    // Hammadde alışı (KDV dahil, kdvPct ile) ve diğer giderler.
+    match /acctExpenses/{id} {
+      allow read: if canReadAcctDay(resource.data.date);
+      allow create: if isManager()
+        && request.resource.data.keys().hasOnly(['date','category','amountKurus','kdvPct','note','createdBy','createdByName','createdAt'])
+        && dateStr(request.resource.data.date)
+        && request.resource.data.category is string && request.resource.data.category.size() <= 30
+        && money(request.resource.data.amountKurus) && request.resource.data.amountKurus > 0
+        && (!('kdvPct' in request.resource.data) || request.resource.data.kdvPct in [0, 1, 10, 20])
+        && request.resource.data.note is string && request.resource.data.note.size() <= 200
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update: if false;
+      allow delete: if isManager();
+    }
+    // Diğer cafelere toptan satış (alınan para, KDV dahil).
+    match /acctSales/{id} {
+      allow read: if canReadAcctDay(resource.data.date);
+      allow create: if isManager()
+        && request.resource.data.keys().hasOnly(['date','customer','item','amountKurus','createdBy','createdByName','createdAt'])
+        && dateStr(request.resource.data.date)
+        && request.resource.data.customer is string && request.resource.data.customer.size() >= 1 && request.resource.data.customer.size() <= 60
+        && request.resource.data.item is string && request.resource.data.item.size() <= 120
+        && money(request.resource.data.amountKurus) && request.resource.data.amountKurus > 0
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update: if false;
+      allow delete: if isManager();
+    }
+    match /acctSettings/{id} {
+      allow read: if canSeeAcct();
+      allow write: if isManager() && id == 'main'
+        && request.resource.data.keys().hasOnly(['kdvPct','taxPct','cardFeePct','cogsPct','targetNetKurus','fixed','updatedBy','updatedAt'])
+        && request.resource.data.kdvPct is number && request.resource.data.kdvPct >= 0 && request.resource.data.kdvPct <= 100
+        && request.resource.data.taxPct is number && request.resource.data.taxPct >= 0 && request.resource.data.taxPct <= 100
+        && request.resource.data.cardFeePct is number && request.resource.data.cardFeePct >= 0 && request.resource.data.cardFeePct <= 100
+        && request.resource.data.cogsPct is number && request.resource.data.cogsPct >= 0 && request.resource.data.cogsPct <= 100
+        && money(request.resource.data.targetNetKurus)
+        && request.resource.data.fixed is list && request.resource.data.fixed.size() <= 20
+        && request.resource.data.updatedBy == request.auth.uid;
+    }
+
+
+    // ---------- Stok ve reçeteler: müdür yazar, müdür ve işletme sahibi okur ----------
+    // Stok kalemi (hammadde): miktar 1/1000 birim (milli) cinsinden tam sayı; eksiye düşebilir (kayıt gecikmesi).
+    match /stockItems/{id} {
+      allow read: if canSeeAcct();
+      allow create, update: if isManager()
+        && request.resource.data.keys().hasOnly(['name','unit','qtyMilli','minMilli','costKurus','active','depotQty','createdBy','createdAt','updatedAt'])
+        && request.resource.data.name is string && request.resource.data.name.size() >= 2 && request.resource.data.name.size() <= 60
+        && request.resource.data.unit is string && request.resource.data.unit.size() >= 1 && request.resource.data.unit.size() <= 12
+        && request.resource.data.qtyMilli is int && request.resource.data.qtyMilli >= -1000000000000 && request.resource.data.qtyMilli <= 1000000000000
+        && request.resource.data.minMilli is int && request.resource.data.minMilli >= 0 && request.resource.data.minMilli <= 1000000000000
+        && request.resource.data.active is bool
+        && (!('costKurus' in request.resource.data) || (request.resource.data.costKurus is int && request.resource.data.costKurus >= 0 && request.resource.data.costKurus <= 1000000000))
+        && (!('depotQty' in request.resource.data) || (request.resource.data.depotQty is map && request.resource.data.depotQty.size() <= 20))
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+    // Depolar (ana depo dışındakiler): müdür ekler ve pasife alır, silinmez. Ana depo kayıt gerektirmez.
+    match /stockDepots/{id} {
+      allow read: if canSeeAcct();
+      allow create, update: if isManager()
+        && request.resource.data.keys().hasOnly(['name','active','createdBy','createdAt','updatedAt'])
+        && request.resource.data.name is string && request.resource.data.name.size() >= 2 && request.resource.data.name.size() <= 40
+        && request.resource.data.active is bool
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+    // Satılan ürünün reçetesi (menü ürünü kimliğiyle aynı belge kimliği).
+    match /recipes/{id} {
+      allow read: if canSeeAcct();
+      allow create, update: if isManager()
+        && request.resource.data.keys().hasOnly(['menuItemId','menuItemName','lines','updatedBy','updatedAt'])
+        && request.resource.data.menuItemId == id
+        && request.resource.data.menuItemName is string && request.resource.data.menuItemName.size() <= 80
+        && request.resource.data.lines is list && request.resource.data.lines.size() >= 1 && request.resource.data.lines.size() <= 40
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isManager();
+    }
+    // Stok hareketleri (satış, ikram, zayi, fire, giriş, sayım, düzeltme): silinmez, değiştirilmez.
+    match /stockMoves/{id} {
+      allow read: if isOwner() || (isManager() && resource.data.date >= managerFrom());
+      allow create: if isManager()
+        && request.resource.data.keys().hasOnly(['date','kind','ofKind','menuItemId','menuItemName','portions','lines','note','fromDepot','toDepot','fromDepotName','toDepotName','createdBy','createdByName','createdAt'])
+        && request.resource.data.keys().hasAll(['date','kind','lines','note','createdBy','createdAt'])
+        && dateStr(request.resource.data.date)
+        && request.resource.data.kind in ['satis','ikram','zayi','fire','giris','sayim','iptal','transfer']
+        && (request.resource.data.kind != 'transfer' || (request.resource.data.fromDepot is string && request.resource.data.toDepot is string && request.resource.data.fromDepot != request.resource.data.toDepot))
+        && request.resource.data.lines is list && request.resource.data.lines.size() >= 1 && request.resource.data.lines.size() <= 40
+        && request.resource.data.note is string && request.resource.data.note.size() <= 200
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // ---------- Masalar (garson siparişi için): personel okur, müdür ve işletme sahibi yazar ----------
+    match /tables/{id} {
+      allow read: if isActiveStaff() || isOwner();
+      allow create, update: if (isAdmin() || isOwner())
+        && request.resource.data.keys().hasOnly(['name','area','order','active','createdAt'])
+        && request.resource.data.name is string && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 40
+        && request.resource.data.area is string && request.resource.data.area.size() <= 30
+        && request.resource.data.order is int && request.resource.data.active is bool;
+      allow delete: if isAdmin() || isOwner();
+    }
+
+    // ---------- Çalışanlar (maaş bilgisi): müdür yazar, müdür ve işletme sahibi okur; silinmez, pasife alınır ----------
+    match /employees/{id} {
+      allow read: if canSeeAcct();
+      allow create, update: if isManager()
+        && request.resource.data.keys().hasOnly(['name','position','salaryKurus','active','note','createdBy','createdAt','updatedAt'])
+        && request.resource.data.name is string && request.resource.data.name.size() >= 2 && request.resource.data.name.size() <= 60
+        && request.resource.data.position is string && request.resource.data.position.size() <= 30
+        && money(request.resource.data.salaryKurus)
+        && request.resource.data.active is bool
+        && request.resource.data.note is string && request.resource.data.note.size() <= 200
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+    // Avans ve maaş ödemeleri: yalnızca müdür ekler; SİLİNMEZ, DEĞİŞTİRİLMEZ (hata "düzeltme" hareketiyle giderilir).
+    match /acctAdvances/{id} {
+      allow read: if isOwner() || (isManager() && resource.data.date >= managerFrom());
+      allow create: if isManager()
+        && request.resource.data.keys().hasOnly(['date','forMonth','employeeId','employeeName','kind','amountKurus','note','createdBy','createdByName','createdAt'])
+        && request.resource.data.keys().hasAll(['date','forMonth','employeeId','employeeName','kind','amountKurus','note','createdBy','createdAt'])
+        && dateStr(request.resource.data.date)
+        && request.resource.data.forMonth is string && request.resource.data.forMonth.matches('^[0-9]{4}-[0-9]{2}$')
+        && request.resource.data.employeeId is string && request.resource.data.employeeName is string
+        && request.resource.data.kind in ['avans','maas','iptal_avans','iptal_maas']
+        && money(request.resource.data.amountKurus) && request.resource.data.amountKurus > 0
+        && request.resource.data.note is string && request.resource.data.note.size() <= 200
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+    // Günlük avans / maaş toplamı (gelir-gider raporu için; kişi bilgisi yok).
+    match /acctStaffDays/{day} {
+      allow read: if isOwner() || (isManager() && resource.data.date >= managerFrom());
+      allow create, update: if isManager() && day == request.resource.data.date
+        && request.resource.data.keys().hasOnly(['date','avans','maas','updatedAt'])
+        && dateStr(request.resource.data.date)
+        && request.resource.data.avans is int && request.resource.data.maas is int
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Veri sıfırlama talepleri: yalnızca sunucu yazar (iki kişi onayı); işletme sahibi ve müdür okur.
+    match /resetRequests/{id} {
+      allow read: if isAdmin() || isOwner();
+      allow write: if false;
+    }
+
+    // ---------- Denetim kayıtları (değiştirilemez) ----------
+    match /auditLogs/{id} {
+      allow read: if isAdmin() || isOwner();
+      allow create: if (isStaff() || isManager() || isOwner())
+        && request.resource.data.staffId == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+  }
+}

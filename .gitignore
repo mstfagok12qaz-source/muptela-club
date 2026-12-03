@@ -1,0 +1,39 @@
+# Bağımlılıklar ve derleme çıktıları
+node_modules
+dist
+.firebase
+*.log
+
+# Gizli / kişisel dosyalar (GitHub'a ASLA gitmemeli)
+.env
+.env.*
+!.env.example
+*.p8
+*.keystore
+*.jks
+signing-key-info*.txt
+env-kopya*.txt
+hesaplar-yedek.json
+*.rar
+*.zip
+OKU-BENI.txt
+
+# Android / iOS derleme artıkları
+android/.gradle
+android/build
+android/app/build
+android/app/release
+android/local.properties
+android/.idea
+android/capacitor-cordova-android-plugins
+ios/App/Pods
+ios/App/build
+ios/DerivedData
+.gradle
+.idea
+local.properties
+
+# Mağaza görselleri ve işletim sistemi artıkları
+play-gorselleri
+.DS_Store
+Thumbs.db
