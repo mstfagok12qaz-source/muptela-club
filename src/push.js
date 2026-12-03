@@ -12,6 +12,9 @@ const VAPID = import.meta.env.VITE_FIREBASE_VAPID_KEY;
 const cap = () => (typeof window !== 'undefined' ? window.Capacitor : undefined);
 export const isNative = () => { try { return !!cap()?.isNativePlatform?.(); } catch { return false; } };
 const PN = () => cap()?.Plugins?.PushNotifications;
+// iPhone'da FCM anahtarı (sunucumuzun kullandığı) için Firebase Messaging eklentisi kullanılır; Android'de PushNotifications.
+const FM = () => (cap()?.getPlatform?.() === 'ios' ? cap()?.Plugins?.FirebaseMessaging : undefined);
+const permState = (r) => (r === 'granted' ? 'granted' : r === 'denied' ? 'denied' : 'default');
 const nativeToken = () => new Promise((resolve, reject) => {
   const pn = PN();
   if (!pn) return reject(new Error('push-eklentisi-yok'));
@@ -31,8 +34,8 @@ export const isStandalone = () => window.matchMedia?.('(display-mode: standalone
 export async function pushStatus() {
   if (isNative()) {
     try {
-      const r = await PN().checkPermissions();
-      return r.receive === 'granted' ? 'granted' : r.receive === 'denied' ? 'denied' : 'default';
+      const r = await (FM() || PN()).checkPermissions();
+      return permState(r.receive);
     } catch { return 'unsupported'; }
   }
   if (!VAPID) return 'unconfigured';
@@ -48,7 +51,7 @@ const ready = () => Promise.race([
 ]);
 
 export async function getPushToken() {
-  if (isNative()) return nativeToken();
+  if (isNative()) return FM() ? (await FM().getToken()).token : nativeToken();
   const reg = await ready();
   return getToken(getMessaging(app), { vapidKey: VAPID, serviceWorkerRegistration: reg });
 }
@@ -56,9 +59,9 @@ export async function getPushToken() {
 // Müşterinin dokunuşuyla çağrılmalı (tarayıcı izin penceresini ancak böyle açar).
 export async function requestPush() {
   if (isNative()) {
-    const r = await PN().requestPermissions();
-    if (r.receive !== 'granted') return { ok: false, perm: r.receive === 'denied' ? 'denied' : 'default' };
-    const token = await nativeToken();
+    const r = await (FM() || PN()).requestPermissions();
+    if (r.receive !== 'granted') return { ok: false, perm: permState(r.receive) };
+    const token = FM() ? (await FM().getToken()).token : await nativeToken();
     return token ? { ok: true, token, perm: 'granted' } : { ok: false, perm: 'granted' };
   }
   const perm = await Notification.requestPermission();

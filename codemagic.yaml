@@ -1,0 +1,54 @@
+workflows:
+  ios-testflight:
+    name: iOS TestFlight
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    integrations:
+      app_store_connect: Muptela-ASC
+    environment:
+      node: 20
+      xcode: latest
+      vars:
+        BUNDLE_ID: "com.muptela.club"
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: main
+          include: true
+      cancel_previous_builds: true
+    scripts:
+      - name: Paketleri kur
+        script: npm ci --legacy-peer-deps
+      - name: Web uygulamasını derle
+        script: npm run build
+      - name: iOS için sunucu adresini kaldır (uygulama dosyaları pakete gömülür)
+        script: |
+          node -e "const f='capacitor.config.json';const c=JSON.parse(require('fs').readFileSync(f));delete c.server;require('fs').writeFileSync(f,JSON.stringify(c,null,2));"
+          cat capacitor.config.json
+      - name: Capacitor iOS senkronize
+        script: npx cap sync ios
+      - name: Firebase dosyası var mı kontrol et
+        script: test -f ios/App/App/GoogleService-Info.plist || (echo "GoogleService-Info.plist eksik" && exit 1)
+      - name: İmzalama profillerini hazırla
+        script: |
+          keychain initialize
+          app-store-connect fetch-signing-files "$BUNDLE_ID" --type IOS_APP_STORE --create
+          keychain add-certificates
+          xcode-project use-profiles
+      - name: Build numarasını artır
+        script: |
+          LATEST=$(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID" || echo 0)
+          NEW=$((LATEST + 1))
+          cd ios/App
+          agvtool new-version -all $NEW
+      - name: IPA oluştur
+        script: |
+          xcode-project build-ipa --project "ios/App/App.xcodeproj" --scheme "App"
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
