@@ -57,6 +57,13 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .logo-text { font-family: var(--serif); font-weight: 600; font-size: 26px; color: var(--krem); letter-spacing: .01em; }
 .logo-sm .logo-mark { width: 30px; height: 30px; font-size: 18px; border-radius: 15px 15px 3px 3px; }
 .logo-sm .logo-text { font-size: 21px; }
+.logo-img { height: 36px; width: auto; display: block; }
+.logo-club { font-family: var(--serif); font-weight: 600; font-size: 13px; letter-spacing: .34em; color: var(--altin-acik); padding-top: 14px; }
+.logo-sm .logo-img { height: 24px; }
+.logo-sm .logo-club { font-size: 11px; padding-top: 10px; }
+.auth-brand .logo { flex-direction: column; gap: 10px; }
+.auth-brand .logo-img { height: auto; width: min(250px, 68vw); }
+.auth-brand .logo-club { font-size: 16px; padding-top: 0; margin-right: -.34em; }
 
 /* ---------- Giriş ekranı ---------- */
 .auth { overflow-x: hidden;

@@ -52,8 +52,8 @@ export function Sprig({ className }) {
 export function Logo({ small }) {
   return (
     <div className={'logo' + (small ? ' logo-sm' : '')}>
-      <span className="logo-mark" aria-hidden="true">M</span>
-      <span className="logo-text">Müptela Club</span>
+      <img className="logo-img" src="/logo-muptela.png" alt="Müptela Concept Cafe" />
+      <span className="logo-club">CLUB</span>
     </div>
   );
 }
