@@ -43,6 +43,13 @@ workflows:
           NEW=$((LATEST + 1))
           cd ios/App
           agvtool new-version -all $NEW
+      - name: Xcode tanı (paketleri çöz, hata ayrıntısı)
+        script: |
+          cd ios/App
+          ls -la ../../node_modules/@capacitor-firebase/messaging | head -5 || true
+          cat CapApp-SPM/Package.swift || true
+          xcodebuild -resolvePackageDependencies -project App.xcodeproj -scheme App 2>&1 | tail -60 || true
+          xcodebuild -project App.xcodeproj -scheme App -showBuildSettings 2>&1 | grep -i -E "error|warning: |fatal|failed|DEVELOPMENT_TEAM|PRODUCT_BUNDLE" | head -40 || true
       - name: IPA oluştur
         script: |
           xcode-project build-ipa --project "ios/App/App.xcodeproj" --scheme "App"
