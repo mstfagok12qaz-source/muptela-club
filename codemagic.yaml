@@ -39,7 +39,7 @@ workflows:
           xcode-project use-profiles
       - name: Profil kontrolü (aps-environment var mı)
         script: |
-          for f in ~/Library/MobileDevice/Provisioning\ Profiles/*.mobileprovision; do
+          find ~/Library -name "*.mobileprovision" 2>/dev/null | while read -r f; do
             echo "== $f"
             security cms -D -i "$f" > /tmp/prof.plist
             /usr/libexec/PlistBuddy -c "Print :Name" /tmp/prof.plist || true
