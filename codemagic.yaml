@@ -6,6 +6,8 @@ workflows:
     integrations:
       app_store_connect: Muptela-ASC
     environment:
+      groups:
+        - signing
       node: 24
       xcode: latest
       vars:
@@ -37,28 +39,12 @@ workflows:
           app-store-connect fetch-signing-files "$BUNDLE_ID" --type IOS_APP_STORE --create
           keychain add-certificates
           xcode-project use-profiles
-      - name: Profil kontrolü (aps-environment var mı)
-        script: |
-          find ~/Library -name "*.mobileprovision" 2>/dev/null | while read -r f; do
-            echo "== $f"
-            security cms -D -i "$f" > /tmp/prof.plist
-            /usr/libexec/PlistBuddy -c "Print :Name" /tmp/prof.plist || true
-            /usr/libexec/PlistBuddy -c "Print :CreationDate" /tmp/prof.plist || true
-            /usr/libexec/PlistBuddy -c "Print :Entitlements" /tmp/prof.plist | grep -i -E "aps-environment|application-identifier" || echo "aps-environment YOK"
-          done
       - name: Build numarasını artır
         script: |
           LATEST=$(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID" || echo 0)
           NEW=$((LATEST + 1))
           cd ios/App
           agvtool new-version -all $NEW
-      - name: Xcode tanı (paketleri çöz, hata ayrıntısı)
-        script: |
-          cd ios/App
-          ls -la ../../node_modules/@capacitor-firebase/messaging | head -5 || true
-          cat CapApp-SPM/Package.swift || true
-          xcodebuild -resolvePackageDependencies -project App.xcodeproj -scheme App 2>&1 | tail -60 || true
-          xcodebuild -project App.xcodeproj -scheme App -showBuildSettings 2>&1 | grep -i -E "error|warning: |fatal|failed|DEVELOPMENT_TEAM|PRODUCT_BUNDLE" | head -40 || true
       - name: IPA oluştur
         script: |
           xcode-project build-ipa --project "ios/App/App.xcodeproj" --scheme "App"
