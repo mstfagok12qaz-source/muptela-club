@@ -1,6 +1,8 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
+import {
+  getAuth, initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, inMemoryPersistence,
+} from 'firebase/auth';
+import { getFirestore, initializeFirestore } from 'firebase/firestore';
 import { getFunctions } from 'firebase/functions';
 
 const cfg = {
@@ -12,8 +14,21 @@ const cfg = {
   appId: import.meta.env.VITE_FIREBASE_APP_ID,
 };
 
+// iPhone uygulama kabuğunda (WKWebView) Firebase'in varsayılan başlatması
+// oturum kontrolünde takılabiliyor; orada uyumlu yöntemle başlatırız.
+// Android ve web eskisi gibi çalışır.
+const isIOSApp = (() => {
+  try { return window.Capacitor?.getPlatform?.() === 'ios'; } catch { return false; }
+})();
+
 export const configured = Boolean(cfg.apiKey && cfg.projectId && cfg.appId);
 export const app = configured ? initializeApp(cfg) : null;
-export const auth = configured ? getAuth(app) : null;
-export const db = configured ? getFirestore(app) : null;
+export const auth = !configured ? null
+  : isIOSApp
+    ? initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence, inMemoryPersistence] })
+    : getAuth(app);
+export const db = !configured ? null
+  : isIOSApp
+    ? initializeFirestore(app, { experimentalForceLongPolling: true })
+    : getFirestore(app);
 export const functions = configured ? getFunctions(app, 'us-central1') : null;
