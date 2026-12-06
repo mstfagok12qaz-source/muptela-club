@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from './firebase.js';
 import { DEFAULT_SETTINGS } from './lib.js';
@@ -62,7 +63,8 @@ export const Spinner = ({ text = 'Yükleniyor…' }) => <div className="center-m
 export const Notice = ({ kind = 'err', children }) => (children ? <p className={'note note-' + kind} role="status">{children}</p> : null);
 
 export function Modal({ title, onClose, children }) {
-  return (
+  // Pencere doğrudan <body> altında çizilir: iOS'ta kaydırılan alanın içinde 'fixed' öğe kırpılıp alt menünün arkasında kalıyordu.
+  const node = (
     <div className="modal-bg" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={title}>
         <div className="modal-head"><h2>{title}</h2><button className="btn-x" onClick={onClose} aria-label="Kapat">×</button></div>
@@ -70,6 +72,7 @@ export function Modal({ title, onClose, children }) {
       </div>
     </div>
   );
+  return typeof document !== 'undefined' && document.body ? createPortal(node, document.body) : node;
 }
 
 const ICONS = {

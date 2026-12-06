@@ -193,7 +193,7 @@ input[type=checkbox] { width: 20px; height: 20px; padding: 0; flex: none; accent
 
 /* ---------- Modal ---------- */
 .modal-bg { position: fixed; inset: 0; z-index: 50; background: rgba(8, 24, 18, .7); display: flex; align-items: flex-end; justify-content: center; }
-.modal { background: var(--krem); width: 100%; max-width: 520px; max-height: 88vh; overflow: auto; border-radius: 24px 24px 0 0; padding: 18px 18px calc(24px + env(safe-area-inset-bottom, 0px)); }
+.modal { background: var(--krem); width: 100%; max-width: 520px; max-height: 88vh; max-height: 88dvh; overflow: auto; -webkit-overflow-scrolling: touch; border-radius: 24px 24px 0 0; padding: 18px 18px calc(24px + env(safe-area-inset-bottom, 0px)); }
 .modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
 .modal-head h2 { margin: 0; }
 .modal-body { display: flex; flex-direction: column; gap: 12px; }
