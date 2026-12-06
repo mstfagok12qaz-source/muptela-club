@@ -37,6 +37,7 @@ export function Auth() {
   const [mode, setMode] = useState('giris');
   const [email, setEmail] = useState('');
   const [pass, setPass] = useState('');
+  const [showPass, setShowPass] = useState(false);
   const [msg, setMsg] = useState('');
   const [ok, setOk] = useState('');
   const [busy, setBusy] = useState(false);
@@ -74,8 +75,17 @@ export function Auth() {
         </label>
         {mode !== 'sifre' && (
           <label className="field">Şifre
-            <input type="password" autoComplete={mode === 'uye' ? 'new-password' : 'current-password'} required minLength={mode === 'uye' ? 8 : undefined}
-              value={pass} onChange={(e) => setPass(e.target.value)} />
+            <span className="pw-wrap">
+              <input type={showPass ? 'text' : 'password'} autoComplete={mode === 'uye' ? 'new-password' : 'current-password'} required minLength={mode === 'uye' ? 8 : undefined}
+                value={pass} onChange={(e) => setPass(e.target.value)} />
+              <button type="button" className="pw-eye" onClick={() => setShowPass((v) => !v)} aria-label={showPass ? 'Şifreyi gizle' : 'Şifreyi göster'} aria-pressed={showPass}>
+                {showPass ? (
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M17.94 17.94A10.9 10.9 0 0 1 12 20C5 20 1 12 1 12a18.5 18.5 0 0 1 5.06-5.94M9.9 4.24A10.9 10.9 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19M14.12 14.12a3 3 0 1 1-4.24-4.24"/><path d="M1 1l22 22"/></svg>
+                ) : (
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                )}
+              </button>
+            </span>
             {mode === 'uye' && <small>En az 8 karakter.</small>}
           </label>
         )}
