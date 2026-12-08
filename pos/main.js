@@ -27,19 +27,27 @@ function createWindow() {
   win.maximize();
   win.loadURL('app://pos/index.html');
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  // Sorun giderme: F12 / Ctrl+Shift+I geliştirici konsolunu açar
+  win.webContents.on('before-input-event', (e, i) => { if (i.type === 'keyDown' && (i.key === 'F12' || (i.control && i.shift && i.key.toLowerCase() === 'i'))) win.webContents.toggleDevTools(); });
 }
 
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 
 app.whenReady().then(() => {
   // app://pos/... isteklerini yalnızca app klasöründen sun (üst klasöre çıkışa izin yok)
-  protocol.handle('app', (req) => {
-    const u = new URL(req.url);
-    let rel = decodeURIComponent(u.pathname);
-    if (rel === '/' || rel === '') rel = '/index.html';
-    const full = path.normalize(path.join(APP_DIR, rel));
-    if (!full.startsWith(APP_DIR)) return new Response('yasak', { status: 403 });
-    return net.fetch(pathToFileURL(full).toString());
+  const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff2': 'font/woff2' };
+  protocol.handle('app', async (req) => {
+    try {
+      const u = new URL(req.url);
+      let rel = decodeURIComponent(u.pathname);
+      if (rel === '/' || rel === '') rel = '/index.html';
+      const full = path.normalize(path.join(APP_DIR, rel));
+      if (!full.startsWith(APP_DIR)) return new Response('yasak', { status: 403 });
+      const buf = await fs.promises.readFile(full); // asar içinden de okunur
+      return new Response(buf, { headers: { 'Content-Type': MIME[path.extname(full).toLowerCase()] || 'application/octet-stream' } });
+    } catch (e) {
+      return new Response('bulunamadi: ' + (e && e.message), { status: 404 });
+    }
   });
   createWindow();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
