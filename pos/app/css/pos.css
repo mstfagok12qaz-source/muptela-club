@@ -180,3 +180,37 @@ code.k{background:#eee;border-radius:6px;padding:1px 6px;font-size:12px}
 .rgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:12px}
 .bars{margin-top:10px;display:flex;flex-direction:column;gap:7px}.bar-row{display:grid;grid-template-columns:130px 1fr auto;gap:10px;align-items:center;font-size:13px}
 .bar-k{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bar-t{background:#eee;border-radius:99px;height:12px;overflow:hidden}.bar-f{height:100%;border-radius:99px}.bar-v{font-weight:700;white-space:nowrap}.bar-v small{color:var(--mut);font-weight:400}
+
+.mbar{display:none}
+@media (max-width:800px){
+  body{font-size:14px}
+  .top{padding:6px 10px;gap:8px}.top .brand small,.top .clock{display:none}.top .brand img{width:30px;height:30px}.badge-demo{font-size:10px;padding:3px 8px}
+  .top .brand div{font-size:14px}
+  .main{padding:10px}.grid{grid-template-columns:1fr}.tcard{min-height:150px}
+  .tabs{padding:8px 10px 0}.tab{padding:9px 14px}
+  .tview{display:flex;flex-direction:column;min-height:0;position:relative}
+  .cats{flex-direction:row;overflow-x:auto;overflow-y:hidden;padding:8px;border-right:0;border-bottom:1px solid var(--line);flex:none}
+  .cat{flex:none;padding:6px 10px}.cat .cd{width:30px;height:30px}
+  .prods{flex:1;padding:10px 10px 84px}.pgrid{grid-template-columns:repeat(2,1fr);gap:10px}
+  .ticket-side{flex:1;min-height:0;border-left:0}
+  .tview[data-m=prod] .ticket-side{display:none}
+  .tview[data-m=order] .cats,.tview[data-m=order] .prods{display:none}
+  .tview[data-m=order] .lines{padding-bottom:6px}
+  .mbar{display:block;position:fixed;left:0;right:0;bottom:0;padding:10px;background:var(--cream2);border-top:1px solid var(--line);z-index:30}
+  .mbar .btn-take{width:100%}
+  .tview[data-m=order] .ts-foot{padding-bottom:78px}
+  .settings{display:flex;flex-direction:column}
+  .snav{flex-direction:row;overflow-x:auto;flex:none;padding:6px}.snav button{white-space:nowrap}
+  .sbody{padding:14px 12px}
+  .two,.three{grid-template-columns:1fr}
+  .card{overflow-x:auto}
+  .rgrid{grid-template-columns:1fr}.bar-row{grid-template-columns:96px 1fr auto}
+  .stats{grid-template-columns:repeat(2,1fr)}
+  .kgrid{grid-template-columns:1fr}
+  .modal-bg{align-items:flex-end;padding:0}.modal,.modal.wide{width:100%;max-height:92vh;border-radius:18px 18px 0 0}
+  .login-card{width:min(340px,92vw)}
+  .paygrid{grid-template-columns:repeat(2,1fr)}
+  .row4 button{padding:9px 2px;font-size:12px}
+  .drawer{width:82vw;max-width:300px}
+  #toasts{left:10px;right:10px;bottom:84px}.toast{max-width:none}
+}

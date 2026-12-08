@@ -19,6 +19,8 @@ export const go = (hash) => { if (location.hash === hash) render(); else locatio
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch { /* yok say */ } };
 const DOCKED = ['tables', 'kitchen', 'reports'];
+const mq = window.matchMedia('(max-width: 800px)');
+export const isMobile = () => mq.matches;
 let navOpen = lsGet('pos_nav') !== '0';
 let drawer = false;
 
@@ -37,7 +39,7 @@ function sideNav(hash, close) {
 
 function topBar(route) {
   clockEl = h('span', { class: 'clock' }, timeText());
-  const isTables = DOCKED.includes(route[0]);
+  const isTables = DOCKED.includes(route[0]) && !isMobile();
   return h('div', { class: 'top' },
     h('button', { class: 'icon-btn', id: 'burger', title: 'Menü', onclick: () => { if (isTables) { navOpen = !navOpen; lsSet('pos_nav', navOpen ? '1' : '0'); } else drawer = !drawer; render(); } }, icon('menu')),
     h('div', { class: 'brand' }, h('img', { src: 'assets/logo.png', alt: '' }), h('div', null, 'Müptela POS', h('small', null, S().business))),
@@ -56,7 +58,7 @@ export function render() {
   const view = route[0] === 'kitchen' ? renderKitchen() : route[0] === 'reports' ? renderReports() : route[0] === 'ticket' ? renderTicket(route[1]) : route[0] === 'settings' ? renderSettings(route[1] || 'genel') : renderTables(decodeURIComponent(route[1] || ''));
   const kids = Array.isArray(view) ? view : [view];
   const bar = topBar(route);
-  if (DOCKED.includes(route[0])) {
+  if (DOCKED.includes(route[0]) && !isMobile()) {
     app.replaceChildren(bar, h('div', { class: 'shell' }, navOpen ? sideNav(location.hash) : null, h('div', { class: 'content' }, ...kids)));
   } else {
     const extra = drawer ? h('div', { class: 'drawer-bg', onclick: () => { drawer = false; render(); } }, h('div', { class: 'drawer', onclick: (e) => e.stopPropagation() }, sideNav(location.hash, () => {}))) : null;
@@ -73,6 +75,7 @@ async function boot() {
   setStaffNameFn(staffName);
   subscribe(() => { if (!document.querySelector('.modal-bg')) render(); else pendingRender = true; });
   window.addEventListener('hashchange', render);
+  mq.addEventListener('change', () => { drawer = false; render(); });
   setInterval(() => { if (clockEl) clockEl.textContent = timeText(); }, 15000);
   setInterval(() => { if (location.hash.startsWith('#/tables') || location.hash.startsWith('#/kitchen') || !location.hash) { if (!document.querySelector('.modal-bg')) render(); } }, 30000);
   setInterval(() => { const e = lastSaveError(); if (e) toast('Kayıt hatası: ' + e, 'err'); }, 20000);

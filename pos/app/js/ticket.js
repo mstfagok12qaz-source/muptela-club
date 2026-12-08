@@ -7,6 +7,7 @@ import { openPayment, closeTicket } from './payment.js';
 import { go } from './main.js';
 import { can } from './auth.js';
 
+let mTab = 'prod'; // telefonda: 'prod' | 'order'
 let curCat = null;
 let query = '';
 
@@ -164,5 +165,9 @@ export function renderTicket(id) {
         h('button', { onclick: () => (can('tasima') ? moveTable(t) : toast('Bu işlem için yetkiniz yok.', 'err')) }, icon('move'), 'Taşı'),
         h('button', { onclick: () => (can('odeme') ? toCari(t) : toast('Bu işlem için yetkiniz yok.', 'err')) }, icon('user2'), 'Cariye'),
         h('button', { onclick: async () => { const r = await printReceipt(ticketById(id)); toast(r.ok ? 'Adisyon gönderildi' : r.error, r.ok ? 'ok' : 'err'); } }, icon('print'), 'Yazdır'))));
-  return h('div', { class: 'tview' }, catCol, prods, side);
+  const cnt = t.lines.reduce((a, l) => a + l.qty, 0);
+  const mbar = h('div', { class: 'mbar' }, mTab === 'prod'
+    ? h('button', { class: 'btn-take', id: 'm-order', onclick: () => { mTab = 'order'; go(location.hash); } }, icon('card'), `Sipariş (${cnt}) · ${tl(ticketTotal(t))}`)
+    : h('button', { class: 'btn-take', id: 'm-prod', style: { background: 'var(--or)' }, onclick: () => { mTab = 'prod'; go(location.hash); } }, icon('plus'), 'Ürün ekle'));
+  return h('div', { class: 'tview', 'data-m': mTab }, catCol, prods, side, mbar);
 }
