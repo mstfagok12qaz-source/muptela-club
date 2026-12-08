@@ -2,13 +2,14 @@
 import { h, uid, tl, parseTL } from './util.js';
 import { S, getData, mutate, ticketById, ticketTotal, ticketPaid, ticketRemaining, sortedMethods } from './store.js';
 import { openModal, toast, promptBox } from './ui.js';
-import { printReceipt } from './print.js';
+import { printReceipt, sendKitchen } from './print.js';
 import { go } from './main.js';
 
 export function closeTicket(id, { change = 0 } = {}) {
+  if (S().autoKitchen) sendKitchen(id).then((r) => { if (r && r.errors && r.errors.length) toast('Mutfak fişi gönderilemedi: ' + r.errors.join('; '), 'err'); });
   mutate((d) => { const t = d.tickets.find((x) => x.id === id); if (t) { t.status = 'closed'; t.closedAt = Date.now(); } });
   const t = ticketById(id);
-  if (S().autoReceipt && t) printReceipt(t, { change }).then((r) => { if (!r.ok) toast('Fiş yazdırılamadı: ' + r.error, 'err'); });
+  if (S().autoReceipt && t && getData().printers.some((x) => x.active !== false)) printReceipt(t, { change }).then((r) => { if (!r.ok) toast('Fiş yazdırılamadı: ' + r.error, 'err'); });
 }
 
 async function pickCari(amount, ticket) {

@@ -1,9 +1,9 @@
 // Ayarlar ekranı (bölümler)
-import { h, uid, tl, tlShort, parseTL, codeOf, clone, fileToSmallDataUrl, dayKey, dateText, timeText } from './util.js';
+import { h, uid, tl, tlShort, parseTL, codeOf, clone, fileToSmallDataUrl, dataUrlToSmall, dayKey, dateText, timeText } from './util.js';
 import { S, getData, mutate, replaceAll, catById, sortedMethods, printerById } from './store.js';
 import { icon, toast, openModal, confirmBox, promptBox, field, toggle } from './ui.js';
 import { GRADIENTS, PAY_KINDS, DEFAULT_RECEIPT, DEFAULT_KITCHEN, seedData } from './seed.js';
-import { listPrinters, appInfo, exportData, importDataFile, importMenu, isNative } from './native.js';
+import { listPrinters, appInfo, exportData, importDataFile, importMenu, fetchImage, isNative } from './native.js';
 import { printReceipt, testPrint, previewHtml, sampleReceiptVars, renderTemplate, htmlDoc, kitchenVars } from './print.js';
 import { go } from './main.js';
 import { can, PERMS, ROLES, hashPin, pinTaken, newRecoveryCode, currentStaff, startSession } from './auth.js';
@@ -252,9 +252,13 @@ function secMenu() {
         if (!r.ok) { res.textContent = ''; toast(r.error, 'err'); return; }
         const pr = (x) => (Number.isFinite(x.priceKurus) ? x.priceKurus : Math.round(Number(x.price ?? x.fiyat ?? 0) * 100));
         const cats = r.categories.map((k, i) => ({ id: k.id, name: String(k.name ?? k.title ?? k.ad ?? 'Kategori'), code: codeOf(k.name ?? k.title ?? k.ad), c1: GRADIENTS[i % GRADIENTS.length][0], c2: GRADIENTS[i % GRADIENTS.length][1], image: '', order: Number(k.order ?? k.sira ?? i + 1), active: k.active !== false, printerId: '' }));
-        const its = r.items.map((k, i) => ({ id: k.id, name: String(k.name ?? k.title ?? k.ad ?? 'Ürün'), categoryId: k.categoryId ?? k.category ?? '', priceKurus: pr(k), image: '', vat: Number(k.vat ?? 10), costKurus: 0, active: k.active !== false, available: k.available !== false && k.inStock !== false, options: [], order: Number(k.order ?? i + 1) })).filter((x) => cats.some((c2) => c2.id === x.categoryId));
-        res.replaceChildren(h('div', { class: 'card' }, h('b', null, `${cats.length} kategori, ${its.length} ürün bulundu.`), h('p', null, 'Uygulanırsa mevcut kategori ve ürünler bunlarla DEĞİŞİR (açık hesaplar etkilenmez). Fiyatları ve resimleri kontrol edip düzenleyebilirsiniz.'),
-          h('button', { class: 'btn gold', onclick: async () => { if (await confirmBox('Mevcut menü silinip bulunan menü yüklensin mi? (Önce Yedek/Veri bölümünden yedek almanız önerilir.)', { okText: 'Uygula' })) { mutate((d) => { d.categories = cats; d.items = its; }); toast('Menü yüklendi.'); } } }, 'Menüyü uygula')));
+        const imgOf = (k) => { for (const key of ['imageUrl', 'image', 'photoUrl', 'photo', 'img', 'foto', 'resim', 'imageURL', 'picture', 'thumbnail']) if (typeof k[key] === 'string' && /^https:/.test(k[key])) return k[key]; for (const v of Object.values(k)) if (typeof v === 'string' && /^https:.*(firebasestorage|\.(png|jpe?g|webp))/i.test(v)) return v; return ''; };
+        const its = r.items.map((k, i) => ({ _img: imgOf(k), id: k.id, name: String(k.name ?? k.title ?? k.ad ?? 'Ürün'), categoryId: k.categoryId ?? k.category ?? '', priceKurus: pr(k), image: '', vat: Number(k.vat ?? 10), costKurus: 0, active: k.active !== false, available: k.available !== false && k.inStock !== false, options: [], order: Number(k.order ?? i + 1) })).filter((x) => cats.some((c2) => c2.id === x.categoryId));
+        res.replaceChildren(h('div', { class: 'card' }, h('b', null, `${cats.length} kategori, ${its.length} ürün bulundu (${its.filter((x) => x._img).length} tanesinde resim var).`), h('p', null, 'Uygulanırsa mevcut kategori ve ürünler bunlarla DEĞİŞİR (açık hesaplar etkilenmez). Fiyatları ve resimleri kontrol edip düzenleyebilirsiniz.'),
+          h('button', { class: 'btn gold', onclick: async () => { if (await confirmBox('Mevcut menü silinip bulunan menü yüklensin mi? (Önce Yedek/Veri bölümünden yedek almanız önerilir.)', { okText: 'Uygula' })) { mutate((d) => { d.categories = cats; d.items = its.map(({ _img, ...x }) => x); }, { silent: true }); toast('Menü yüklendi.');
+            const withImg = its.filter((x) => x._img); let done = 0, ok = 0; const prog = h('div', { class: 'hint' }, ''); res.append(prog);
+            const work = async () => { while (withImg.length) { const it = withImg.shift(); const f = await fetchImage(it._img); if (f.ok) { try { const small = await dataUrlToSmall(f.dataUrl, 420); mutate((d) => { const t = d.items.find((q) => q.id === it.id); if (t) t.image = small; }, { silent: true }); ok++; } catch { /* atla */ } } done++; prog.textContent = `Resimler indiriliyor… ${done} (başarılı: ${ok})`; } };
+            await Promise.all([work(), work(), work(), work()]); mutate(() => {}, { silent: true }); prog.textContent = `Resimler tamamlandı: ${ok} resim alındı.`; } } }, 'Menüyü uygula')));
       } }, 'Menüyü getir')), res)];
 }
 

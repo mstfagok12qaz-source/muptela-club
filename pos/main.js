@@ -162,6 +162,20 @@ async function listCol(projectId, col, token) {
   }
   return out;
 }
+const IMG_HOSTS = [/(^|\.)firebasestorage\.googleapis\.com$/, /(^|\.)storage\.googleapis\.com$/, /\.firebasestorage\.app$/, /\.web\.app$/, /\.firebaseapp\.com$/, /\.googleusercontent\.com$/];
+ipcMain.handle('cloud:fetchImage', async (_e, url) => {
+  try {
+    const u = new URL(String(url));
+    if (u.protocol !== 'https:' || !IMG_HOSTS.some((r) => r.test(u.hostname))) return { ok: false, error: 'İzin verilmeyen adres.' };
+    const r = await fetch(u.toString());
+    if (!r.ok) return { ok: false, error: 'HTTP ' + r.status };
+    const type = (r.headers.get('content-type') || '').split(';')[0];
+    if (!/^image\/(png|jpe?g|webp|gif)$/.test(type)) return { ok: false, error: 'Resim değil.' };
+    const buf = Buffer.from(await r.arrayBuffer());
+    if (buf.length > 8 * 1024 * 1024) return { ok: false, error: 'Resim çok büyük.' };
+    return { ok: true, dataUrl: `data:${type};base64,${buf.toString('base64')}` };
+  } catch (e) { return { ok: false, error: String(e && e.message || e) }; }
+});
 ipcMain.handle('cloud:importMenu', async (_e, o) => {
   try {
     const { apiKey, projectId, email, password } = o || {};

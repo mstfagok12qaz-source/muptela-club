@@ -10,7 +10,7 @@ import { can } from './auth.js';
 const OPEN = 'Açık Masalar', PAKET = 'Paket Servis';
 
 function color(t) {
-  if (t.kind === 'paket') return 'p';
+  if (t.kind === 'paket' || t.kind === 'hizli') return 'p';
   const m = (Date.now() - t.openedAt) / 60000;
   return m >= S().alertMin ? 'r' : m >= S().warnMin ? 'o' : 'g';
 }

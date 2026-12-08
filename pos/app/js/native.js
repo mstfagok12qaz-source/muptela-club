@@ -24,6 +24,7 @@ export async function printHtml(opts) {
   return { ok: !!w, error: w ? '' : 'Pencere açılamadı.' };
 }
 export async function printRaw(opts) { return isNative ? N.printRaw(opts) : { ok: false, error: 'Ağ yazıcısı yalnızca kurulu programda çalışır.' }; }
+export async function fetchImage(url) { return isNative ? N.fetchImage(url) : { ok: false, error: 'Yalnızca kurulu programda.' }; }
 export async function importMenu(opts) { return isNative ? N.importMenu(opts) : { ok: false, error: 'Menü alma yalnızca kurulu programda çalışır.' }; }
 export async function exportData(data) {
   if (isNative) return N.exportData(data);

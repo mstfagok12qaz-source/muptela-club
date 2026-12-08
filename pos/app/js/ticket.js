@@ -2,7 +2,7 @@
 import { h, uid, tl, tlShort, parseTL, norm, agoText, codeOf } from './util.js';
 import { S, getData, mutate, ticketById, itemById, catById, sortedCats, lineTotal, ticketSub, ticketTotal, ticketPaid, ticketRemaining, openTickets } from './store.js';
 import { icon, toast, openModal, confirmBox, promptBox } from './ui.js';
-import { printReceipt, printKitchenNew } from './print.js';
+import { printReceipt, sendKitchen } from './print.js';
 import { openPayment, closeTicket } from './payment.js';
 import { go } from './main.js';
 import { can } from './auth.js';
@@ -12,13 +12,8 @@ let query = '';
 
 const optSub = (l) => [...(l.options || []).map((o) => o.choice + (o.extraKurus ? ` (+${tlShort(o.extraKurus)})` : '')), l.note ? 'Not: ' + l.note : ''].filter(Boolean).join(' · ');
 
-export async function sendKitchen(id) {
-  const t = ticketById(id);
-  if (!t) return { ok: true };
-  const r = await printKitchenNew(t);
-  if (r.sent && r.sent.length) {
-    mutate((d) => { const x = d.tickets.find((k) => k.id === id); x.lines.forEach((l) => { if (r.sent.includes(l.lid)) l.sentQty = l.qty; }); }, { silent: true });
-  }
+async function sendKitchenToast(id) {
+  const r = await sendKitchen(id);
   if (!r.ok) toast('Mutfak fişi gönderilemedi: ' + r.errors.join('; '), 'err');
   return r;
 }
@@ -104,7 +99,7 @@ async function otherMenu(t) {
     }) : null,
     btn('Hesap notu', async () => { const v = await promptBox({ title: 'Hesap notu', label: 'Mutfak fişinde görünür', value: t.note || '', multiline: true }); if (v !== null) mutate((d) => { d.tickets.find((x) => x.id === t.id).note = v.trim(); }); }),
     btn('Hesabı yeniden adlandır', async () => { const v = await promptBox({ title: 'Hesap adı', label: 'Ad', value: t.name }); if (v && v.trim()) mutate((d) => { d.tickets.find((x) => x.id === t.id).name = v.trim(); }); }),
-    btn('Mutfağa / bara şimdi gönder', async () => { const r = await sendKitchen(t.id); if (r.ok) toast(r.noPrinter ? 'Tanımlı yazıcı yok; satırlar gönderildi sayıldı.' : 'Gönderildi.'); }),
+    btn('Mutfağa / bara şimdi gönder', async () => { const r = await sendKitchenToast(t.id); if (r.ok) toast(r.noPrinter ? 'Tanımlı yazıcı yok; satırlar gönderildi sayıldı.' : 'Gönderildi.'); }),
     can('iptal') ? btn('Hesabı iptal et (sil)', async () => { if (await confirmBox('Bu hesap tamamen silinsin mi? Geri alınamaz.', { danger: true, okText: 'Sil' })) { mutate((d) => { d.tickets = d.tickets.filter((x) => x.id !== t.id); }); go('#/tables'); } }, 'danger') : null].filter(Boolean));
   m = openModal({ title: 'Diğer işlemler', body });
 }
@@ -123,7 +118,7 @@ async function toCari(t) {
     c.entries.push({ id: uid(), at: Date.now(), ticketNo: t.no, amountKurus: rem });
     d.tickets.find((x) => x.id === t.id).payments.push({ id: uid(), methodId: cm.id, methodName: cm.name + ' – ' + nm, kind: 'cari', amountKurus: rem, at: Date.now() });
   });
-  await sendKitchen(t.id);
+  await sendKitchenToast(t.id);
   closeTicket(t.id);
   toast('Cariye yazıldı.'); go('#/tables');
 }
@@ -135,7 +130,7 @@ export function renderTicket(id) {
   if (!curCat || !cats.some((c) => c.id === curCat)) curCat = cats[0] ? cats[0].id : null;
   const d = getData();
 
-  const back = async () => { if (S().autoKitchen && t.lines.length) await sendKitchen(id); go('#/tables'); };
+  const back = async () => { if (S().autoKitchen && t.lines.length) await sendKitchenToast(id); go('#/tables'); };
 
   const catCol = h('div', { class: 'cats' }, cats.map((c) => h('button', { class: 'cat' + (c.id === curCat && !query ? ' on' : ''), style: { background: `linear-gradient(135deg,${c.c1},${c.c2})` }, onclick: () => { curCat = c.id; query = ''; go(location.hash); } },
     h('span', { class: 'cd' }, c.image ? h('img', { src: c.image }) : c.code), h('span', null, c.name))));

@@ -1,6 +1,6 @@
 // Fiş üretimi (HTML şablonu + ESC/POS metin) ve yazıcıya gönderme.
 import { esc, tl, dateText, timeText } from './util.js';
-import { S, getData, ticketTotal, ticketPaid, ticketRemaining, ticketSub, lineTotal, printerById, catById, itemById } from './store.js';
+import { S, getData, mutate, ticketById, ticketTotal, ticketPaid, ticketRemaining, ticketSub, lineTotal, printerById, catById, itemById } from './store.js';
 import { printHtml, printRaw } from './native.js';
 
 // {{anahtar}}, {{#if anahtar}}...{{/if}}, {{#each liste}}...{{/each}}
@@ -137,3 +137,12 @@ export const sampleReceiptVars = () => ({
   subtotal: tl(47000), discount: tl(2000), total: tl(45000), payments: [{ name: 'Nakit', amount: tl(50000) }], paid: tl(50000), change: tl(5000), remaining: '',
   station: 'MUTFAK', note: 'Acele lütfen',
 });
+
+// Henüz gönderilmemiş satırları ilgili yazıcılara yollar ve gönderildi olarak işaretler.
+export async function sendKitchen(id) {
+  const t = ticketById(id);
+  if (!t) return { ok: true, sent: [], errors: [] };
+  const r = await printKitchenNew(t);
+  if (r.sent && r.sent.length) mutate((d) => { const x = d.tickets.find((k) => k.id === id); x.lines.forEach((l) => { if (r.sent.includes(l.lid)) l.sentQty = l.qty; }); }, { silent: true });
+  return r;
+}

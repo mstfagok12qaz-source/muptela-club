@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('posNative', {
   printers: () => ipcRenderer.invoke('printers:list'),
   printHtml: (opts) => ipcRenderer.invoke('print:html', opts),
   printRaw: (opts) => ipcRenderer.invoke('print:raw', opts),
+  fetchImage: (url) => ipcRenderer.invoke('cloud:fetchImage', url),
   importMenu: (opts) => ipcRenderer.invoke('cloud:importMenu', opts),
   toggleFullscreen: () => ipcRenderer.invoke('app:fullscreen'),
   quit: () => ipcRenderer.invoke('app:quit'),
