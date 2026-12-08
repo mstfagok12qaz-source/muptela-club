@@ -74,7 +74,9 @@ function openItemModal(tid, item, line) {
   const foot = [];
   if (line) foot.push(h('button', { class: 'btn danger', style: { marginRight: 'auto' }, onclick: () => { mutate((d) => { const t = d.tickets.find((x) => x.id === tid); t.lines = t.lines.filter((x) => x.lid !== line.lid); }); m.close(); } }, 'Satırı sil'));
   foot.push(h('button', { class: 'btn ghost', onclick: () => m.close() }, 'Vazgeç'), h('button', { class: 'btn primary', id: 'item-save', onclick: save }, 'Kaydet'));
-  m = openModal({ title: item.name, body, footer: foot });
+  const onKey = (e) => { if (e.key === 'Enter' && e.target.tagName !== 'TEXTAREA' && m && m.el.isConnected && document.querySelectorAll('.modal-bg').length === 1) { e.preventDefault(); save(); } };
+  document.addEventListener('keydown', onKey);
+  m = openModal({ title: item.name, body, footer: foot, onClose: () => document.removeEventListener('keydown', onKey) });
 }
 
 function moveTable(t) {
@@ -142,7 +144,7 @@ export function renderTicket(id) {
   const search = h('input', { class: 'inp', placeholder: 'Ürün ara…', value: query, style: { marginBottom: '12px', maxWidth: '360px' }, oninput: (e) => { query = e.target.value; const pos = e.target.selectionStart; go(location.hash); const n = document.querySelector('.prods .inp'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } } });
   const prods = h('div', { class: 'prods' }, search, h('div', { class: 'pgrid' }, items.map((it) => {
     const c = catById(it.categoryId) || { c1: '#888', c2: '#555', code: '' };
-    return h('button', { class: 'prod' + (it.available === false ? ' off' : ''), 'data-item': it.name, style: { background: `linear-gradient(135deg,${c.c1},${c.c2})` }, onclick: () => { if (it.available === false) { toast('Bu ürün şu an kapalı.', 'err'); return; } (it.options || []).length ? openItemModal(id, it) : addLine(id, it, {}); } },
+    return h('button', { class: 'prod' + (it.available === false ? ' off' : ''), 'data-item': it.name, style: { background: `linear-gradient(135deg,${c.c1},${c.c2})` }, onclick: () => { if (it.available === false) { toast('Bu ürün şu an kapalı.', 'err'); return; } openItemModal(id, it); } },
       h('div', { class: 'pi', style: it.image ? { backgroundImage: `url(${it.image})`, fontSize: 0 } : {} }, it.image ? '' : codeOf(it.name)),
       h('span', { class: 'pp' }, tlShort(it.priceKurus)), h('span', { class: 'pn' }, it.name));
   })));

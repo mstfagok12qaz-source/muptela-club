@@ -4,10 +4,10 @@ import { S, getData, mutate, replaceAll, catById, sortedMethods, printerById } f
 import { icon, toast, openModal, confirmBox, promptBox, field, toggle } from './ui.js';
 import { GRADIENTS, PAY_KINDS, DEFAULT_RECEIPT, DEFAULT_KITCHEN, seedData } from './seed.js';
 import { listPrinters, appInfo, exportData, importDataFile, importMenu, isNative } from './native.js';
-import { testPrint, previewHtml, sampleReceiptVars, renderTemplate, htmlDoc, kitchenVars } from './print.js';
+import { printReceipt, testPrint, previewHtml, sampleReceiptVars, renderTemplate, htmlDoc, kitchenVars } from './print.js';
 import { go } from './main.js';
 
-const SECTIONS = [['genel', 'Genel'], ['alanlar', 'Masalar & Alanlar'], ['kategoriler', 'Kategoriler'], ['urunler', 'Ürünler'], ['odeme', 'Ödeme Yöntemleri'], ['yazicilar', 'Yazıcılar'], ['fis', 'Fiş Şablonu'], ['ozet', 'Gün Sonu Özeti'], ['cari', 'Cari Hesaplar'], ['menu', 'Menüyü Müptela Club\'tan Al'], ['veri', 'Yedek / Veri']];
+const SECTIONS = [['genel', 'Genel'], ['alanlar', 'Masalar & Alanlar'], ['kategoriler', 'Kategoriler'], ['urunler', 'Ürünler'], ['odeme', 'Ödeme Yöntemleri'], ['yazicilar', 'Yazıcılar'], ['fis', 'Fiş Şablonu'], ['kapanan', 'Kapanan Hesaplar'], ['ozet', 'Gün Sonu Özeti'], ['cari', 'Cari Hesaplar'], ['menu', 'Menüyü Müptela Club\'tan Al'], ['veri', 'Yedek / Veri']];
 
 const rowSwitch = (title, desc, checked, on) => h('div', { class: 'setrow' }, h('div', null, h('b', null, title), desc ? h('small', null, desc) : null), toggle(checked, on));
 const swatch = (c) => h('span', { class: 'swatch', style: { background: `linear-gradient(135deg,${c.c1},${c.c2})` } }, c.image ? h('img', { src: c.image }) : c.code);
@@ -213,6 +213,17 @@ function secOzet() {
     h('div', { class: 'card' }, h('b', null, 'Kapanan hesaplar'), h('table', { class: 'tbl' }, h('tbody', null, closed.map((t) => h('tr', null, h('td', null, '#' + t.no), h('td', null, t.name), h('td', null, timeText(t.closedAt || t.openedAt)), h('td', null, tl(t.payments.reduce((a, p) => a + p.amountKurus, 0))))))), !closed.length ? h('div', { class: 'hint' }, 'Bugün kapanan hesap yok.') : null)];
 }
 
+// ---------------- Kapanan hesaplar ----------------
+function secKapanan() {
+  const d = getData();
+  const closed = d.tickets.filter((t) => t.status === 'closed').sort((a, b) => (b.closedAt || 0) - (a.closedAt || 0)).slice(0, 200);
+  return [h('p', { class: 'lead' }, 'Kapanan hesapların son 200 tanesi. Fişi tekrar yazdırabilir veya hesabı yeniden açabilirsiniz.'),
+    h('div', { class: 'card' }, closed.length ? h('table', { class: 'tbl' }, h('thead', null, h('tr', null, ['No', 'Hesap', 'Tarih', 'Tutar', 'Ödeme', ''].map((x) => h('th', null, x)))),
+      h('tbody', null, closed.map((t) => h('tr', null, h('td', null, '#' + t.no), h('td', null, t.name), h('td', null, dateText(t.closedAt || t.openedAt) + ' ' + timeText(t.closedAt || t.openedAt)), h('td', null, tl(t.payments.reduce((a, p) => a + p.amountKurus, 0))), h('td', null, [...new Set(t.payments.map((p) => p.methodName.split(' – ')[0]))].join(', ')),
+        h('td', { style: { textAlign: 'right' } }, h('button', { class: 'btn sm', onclick: async () => { const r = await printReceipt(t); toast(r.ok ? 'Fiş gönderildi' : r.error, r.ok ? 'ok' : 'err'); } }, 'Fişi yazdır'), ' ',
+          h('button', { class: 'btn sm', onclick: async () => { if (d.tickets.some((x) => x.status === 'open' && t.tableId && x.tableId === t.tableId)) { toast('Bu masada açık hesap var.', 'err'); return; } if (await confirmBox('Hesap yeniden açılsın mı? Ödemeleri silinir.', { okText: 'Aç' })) { mutate((x) => { const k = x.tickets.find((z) => z.id === t.id); k.status = 'open'; k.payments = []; delete k.closedAt; }); go('#/ticket/' + t.id); } } }, 'Yeniden aç')))))) : h('div', { class: 'hint' }, 'Kapanan hesap yok.'))];
+}
+
 // ---------------- Cari ----------------
 function secCari() {
   const d = getData();
@@ -253,7 +264,7 @@ function secVeri() {
       h('div', { class: 'setrow' }, h('div', null, h('b', null, 'Deneme verisini sıfırla'), h('small', null, 'Her şeyi silip örnek menü ve masalarla yeniden başlar.')), h('button', { class: 'btn danger', onclick: async () => { if (await confirmBox('TÜM veriler silinip örnek veriler yüklensin mi? Geri alınamaz.', { danger: true, okText: 'Sıfırla' })) { await replaceAll(seedData()); toast('Sıfırlandı.'); go('#/tables'); } } }, 'Sıfırla')))];
 }
 
-const VIEWS = { genel: secGenel, alanlar: secAlanlar, kategoriler: secKategoriler, urunler: secUrunler, odeme: secOdeme, yazicilar: secYazicilar, fis: secFis, ozet: secOzet, cari: secCari, menu: secMenu, veri: secVeri };
+const VIEWS = { genel: secGenel, alanlar: secAlanlar, kategoriler: secKategoriler, urunler: secUrunler, odeme: secOdeme, yazicilar: secYazicilar, fis: secFis, kapanan: secKapanan, ozet: secOzet, cari: secCari, menu: secMenu, veri: secVeri };
 
 export function renderSettings(section) {
   if (!VIEWS[section]) section = 'genel';

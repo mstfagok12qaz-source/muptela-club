@@ -147,3 +147,9 @@ button{font:inherit;cursor:pointer}
 .tag{display:inline-block;background:var(--cream);border-radius:999px;padding:2px 10px;font-size:12px}
 code.k{background:#eee;border-radius:6px;padding:1px 6px;font-size:12px}
 @media (max-width:1100px){.tview{grid-template-columns:160px 1fr 320px}}
+
+.shell{flex:1;display:flex;min-height:0}.content{flex:1;display:flex;flex-direction:column;min-width:0}
+.sidenav{width:220px;flex:none;background:var(--cream2);border-right:1px solid var(--line);padding:12px 10px;overflow:auto;display:flex;flex-direction:column;gap:3px}
+.sn-h{font-size:11px;font-weight:800;letter-spacing:1px;color:var(--mut);margin:12px 8px 4px}
+.sn{border:0;background:transparent;text-align:left;display:flex;align-items:center;gap:10px;padding:11px 12px;border-radius:10px;font-weight:600;color:var(--ink)}
+.sn:hover{background:#0000000a}.sn.on{background:var(--gold2);color:#2b2208}

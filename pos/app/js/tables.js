@@ -52,6 +52,13 @@ export function renderTables(area) {
       return h('div', { class: 'tcard empty', 'data-table': tb.name, onclick: () => go('#/ticket/' + newTicket({ tableId: tb.id, name: tb.name })) }, h('div', { class: 'name' }, tb.name), h('div', { class: 'no' }, 'Boş'));
     })));
   }
-  return [bar, h('div', { class: 'main' }, kids)];
+  const link = (label, ic, hash, on) => h('button', { class: 'sn' + (on ? ' on' : ''), onclick: () => go(hash) }, icon(ic), label);
+  const nav = h('div', { class: 'sidenav' },
+    h('div', { class: 'sn-h' }, 'GENEL'),
+    link('Açık Masalar', 'menu', '#/tables', area !== PAKET), link('Paket Servis', 'pack', '#/tables/' + encodeURIComponent(PAKET), area === PAKET),
+    link('Cari Hesaplar', 'user2', '#/settings/cari'), link('Kapanan Hesaplar', 'check', '#/settings/kapanan'), link('Gün Sonu Özeti', 'star', '#/settings/ozet'),
+    h('div', { class: 'sn-h' }, 'YÖNETİM'),
+    link('Kategoriler', 'edit', '#/settings/kategoriler'), link('Ürünler', 'plus', '#/settings/urunler'), link('Ödeme Yöntemleri', 'card', '#/settings/odeme'), link('Yazıcılar', 'print', '#/settings/yazicilar'), link('Ayarlar', 'gear', '#/settings/genel'));
+  return h('div', { class: 'shell' }, nav, h('div', { class: 'content' }, bar, h('div', { class: 'main' }, kids)));
 }
 void tlShort;
