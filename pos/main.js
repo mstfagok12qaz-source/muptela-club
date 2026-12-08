@@ -1,18 +1,15 @@
 // Müptela POS — Electron ana süreç
 // Görevleri: pencere, veri dosyası (yerel kayıt), yazıcılar, menü içe aktarma (salt okunur).
-const { app, BrowserWindow, ipcMain, protocol, net, dialog, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, Menu } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const netSock = require('net');
-const { pathToFileURL } = require('url');
-
-protocol.registerSchemesAsPrivileged([
-  { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } },
-]);
+const http = require('http');
 
 if (!app.requestSingleInstanceLock()) { app.quit(); }
 
 let win = null;
+let serverPort = 0;
 const APP_DIR = path.join(__dirname, 'app');
 const dataFile = () => path.join(app.getPath('userData'), 'pos-data.json');
 
@@ -25,7 +22,7 @@ function createWindow() {
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   win.maximize();
-  win.loadURL('app://pos/index.html');
+  win.loadURL(`http://127.0.0.1:${serverPort}/index.html`);
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   // Sorun giderme: F12 / Ctrl+Shift+I geliştirici konsolunu açar
   win.webContents.on('before-input-event', (e, i) => { if (i.type === 'keyDown' && (i.key === 'F12' || (i.control && i.shift && i.key.toLowerCase() === 'i'))) win.webContents.toggleDevTools(); });
@@ -33,21 +30,25 @@ function createWindow() {
 
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 
-app.whenReady().then(() => {
-  // app://pos/... isteklerini yalnızca app klasöründen sun (üst klasöre çıkışa izin yok)
+app.whenReady().then(async () => {
+  // Ekran dosyaları yalnızca bu bilgisayarın içinden (127.0.0.1) sunulur; dışarıdan erişilemez.
   const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff2': 'font/woff2' };
-  protocol.handle('app', async (req) => {
-    try {
-      const u = new URL(req.url);
-      let rel = decodeURIComponent(u.pathname);
-      if (rel === '/' || rel === '') rel = '/index.html';
-      const full = path.normalize(path.join(APP_DIR, rel));
-      if (!full.startsWith(APP_DIR)) return new Response('yasak', { status: 403 });
-      const buf = await fs.promises.readFile(full); // asar içinden de okunur
-      return new Response(buf, { headers: { 'Content-Type': MIME[path.extname(full).toLowerCase()] || 'application/octet-stream' } });
-    } catch (e) {
-      return new Response('bulunamadi: ' + (e && e.message), { status: 404 });
-    }
+  await new Promise((resolve, reject) => {
+    const srv = http.createServer((req, res) => {
+      try {
+        let rel = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+        if (rel === '/' || rel === '') rel = '/index.html';
+        const full = path.normalize(path.join(APP_DIR, rel));
+        if (!full.startsWith(APP_DIR)) { res.writeHead(403); return res.end('yasak'); }
+        fs.readFile(full, (err, buf) => {
+          if (err) { res.writeHead(404); return res.end('bulunamadi'); }
+          res.writeHead(200, { 'Content-Type': MIME[path.extname(full).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-store' });
+          res.end(buf);
+        });
+      } catch { res.writeHead(400); res.end('hatali istek'); }
+    });
+    srv.on('error', reject);
+    srv.listen(0, '127.0.0.1', () => { serverPort = srv.address().port; resolve(); });
   });
   createWindow();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
