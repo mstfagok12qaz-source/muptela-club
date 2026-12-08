@@ -1,0 +1,38 @@
+{
+  "name": "muptela-pos",
+  "productName": "Müptela POS",
+  "version": "0.1.0",
+  "description": "Müptela Consept Cafe kasa (POS) programı",
+  "main": "main.js",
+  "author": "Müptela Consept Cafe",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.muptela.pos",
+    "productName": "Müptela POS",
+    "copyright": "Müptela Consept Cafe",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["main.js", "preload.js", "app/**/*", "package.json"],
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "icon": "build/icon.ico",
+      "artifactName": "Muptela-POS-Kurulum-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Müptela POS",
+      "language": "1055"
+    }
+  }
+}

@@ -1,0 +1,31 @@
+name: Müptela POS - Windows kurulum dosyası
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'pos/**'
+      - '.github/workflows/pos-build.yml'
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: pos
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Paketleri yükle
+        run: npm install --no-audit --no-fund
+      - name: Windows kurulum dosyasını üret
+        run: npx electron-builder --win --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Muptela-POS-Kurulum
+          path: pos/dist/*.exe
+          if-no-files-found: error

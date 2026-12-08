@@ -1,0 +1,139 @@
+// Fiş üretimi (HTML şablonu + ESC/POS metin) ve yazıcıya gönderme.
+import { esc, tl, dateText, timeText } from './util.js';
+import { S, getData, ticketTotal, ticketPaid, ticketRemaining, ticketSub, lineTotal, printerById, catById, itemById } from './store.js';
+import { printHtml, printRaw } from './native.js';
+
+// {{anahtar}}, {{#if anahtar}}...{{/if}}, {{#each liste}}...{{/each}}
+export function renderTemplate(tpl, ctx) {
+  let out = String(tpl || '').replace(/\{\{#each (\w+)\}\}([\s\S]*?)\{\{\/each\}\}/g, (_, key, inner) =>
+    (Array.isArray(ctx[key]) ? ctx[key] : []).map((it) => renderTemplate(inner, { ...ctx, ...it })).join(''));
+  out = out.replace(/\{\{#if (\w+)\}\}([\s\S]*?)\{\{\/if\}\}/g, (_, key, inner) => (ctx[key] ? renderTemplate(inner, ctx) : ''));
+  return out.replace(/\{\{(\w+)\}\}/g, (_, k) => esc(ctx[k] ?? ''));
+}
+
+export function htmlDoc(body, widthMm = 80) {
+  const w = Number(widthMm) || 80;
+  return `<!doctype html><html><head><meta charset="utf-8"><style>
+@page{size:${w}mm auto;margin:0}
+*{box-sizing:border-box}
+body{margin:0;padding:2mm 3mm;width:${w}mm;font-family:Arial,"Segoe UI",sans-serif;font-size:12px;color:#000;line-height:1.25}
+.row{display:flex;justify-content:space-between;gap:6px}.row span:first-child{flex:1}
+.c{text-align:center}.b{font-weight:700}.big{font-size:15px}.small{font-size:11px}.ind{padding-left:10px}
+hr{border:0;border-top:1px dashed #000;margin:4px 0}
+</style></head><body>${body}</body></html>`;
+}
+
+const optText = (l) => (l.options || []).map((o) => o.choice + (o.extraKurus ? ` (+${(o.extraKurus / 100).toFixed(0)})` : '')).join(', ');
+
+export function receiptVars(t, { change = 0 } = {}) {
+  const s = S();
+  const rem = ticketRemaining(t);
+  return {
+    business: s.business, header: s.receiptHeader, footer: s.receiptFooter, date: dateText(), time: timeText(),
+    ticketNo: t.no, tableName: t.name, staff: t.staff,
+    lines: t.lines.map((l) => ({ qty: l.qty, name: l.name, total: tl(lineTotal(l)), price: tl(l.priceKurus + (l.extraKurus || 0)), options: optText(l), note: l.note || '' })),
+    subtotal: tl(ticketSub(t)), discount: t.discountKurus ? tl(t.discountKurus) : '', total: tl(ticketTotal(t)),
+    payments: t.payments.map((p) => ({ name: p.methodName, amount: tl(p.amountKurus) })), paid: tl(ticketPaid(t)),
+    change: change > 0 ? tl(change) : '', remaining: rem > 0 && t.payments.length ? tl(rem) : '',
+  };
+}
+
+export function kitchenVars(t, lines, station) {
+  const s = S();
+  return {
+    station: station || 'MUTFAK', date: dateText(), time: timeText(), ticketNo: t.no, tableName: t.name, staff: t.staff, note: t.note || '',
+    lines: lines.map((l) => ({ qty: l.qty, name: l.name, options: optText(l), note: l.note || '', price: s.kitchenShowPrice ? tl(l.priceKurus) : '' })),
+  };
+}
+
+// ---- ESC/POS metin (ağ yazıcısı) ----
+const CP857 = { 'ç': 0x87, 'ü': 0x81, 'ğ': 0xA7, 'ı': 0x8D, 'ö': 0x94, 'ş': 0x9F, 'Ç': 0x80, 'Ü': 0x9A, 'Ğ': 0xA6, 'İ': 0x98, 'Ö': 0x99, 'Ş': 0x9E };
+const enc = (str) => Array.from(String(str).replace(/₺/g, 'TL')).map((ch) => (ch in CP857 ? CP857[ch] : ch.charCodeAt(0) < 128 ? ch.charCodeAt(0) : 0x3F));
+const clip = (s, n) => (s.length > n ? s.slice(0, n) : s);
+
+function textLines(kind, v, cols) {
+  const L = [];
+  const row = (a, b) => { const left = clip(String(a), cols - String(b).length - 1); L.push(left + ' '.repeat(Math.max(1, cols - left.length - String(b).length)) + b); };
+  const center = (s) => { const t = clip(String(s), cols); L.push(' '.repeat(Math.floor((cols - t.length) / 2)) + t); };
+  const line = () => L.push('-'.repeat(cols));
+  if (kind === 'kitchen') {
+    center(v.station); line(); row(v.tableName, '#' + v.ticketNo); row(`${v.date} ${v.time}`, v.staff || ''); line();
+    v.lines.forEach((l) => { L.push(`${l.qty} x ${l.name}`); if (l.options) L.push('   ' + l.options); if (l.note) L.push('   NOT: ' + l.note); });
+    if (v.note) { line(); L.push('SIPARIS NOTU: ' + v.note); }
+  } else {
+    center(v.business); if (v.header) center(v.header); line();
+    row('Tarih', `${v.date} ${v.time}`); row('Hesap', `#${v.ticketNo} ${v.tableName}`); if (v.staff) row('Garson', v.staff); line();
+    v.lines.forEach((l) => { row(`${l.qty} x ${l.name}`, l.total); if (l.options) L.push('   ' + l.options); if (l.note) L.push('   Not: ' + l.note); });
+    line(); if (v.discount) row('Indirim', '-' + v.discount); row('TOPLAM', v.total);
+    v.payments.forEach((p) => row(p.name, p.amount)); if (v.change) row('Para ustu', v.change); if (v.remaining) row('KALAN', v.remaining);
+    line(); if (v.footer) center(v.footer);
+  }
+  return L;
+}
+
+export function escposBytes(kind, v, printer) {
+  const cols = Number(printer.paperMm) >= 80 ? 42 : 32;
+  const b = [0x1B, 0x40, 0x1B, 0x74, Number(printer.codePage ?? 13) & 255];
+  textLines(kind, v, cols).forEach((ln) => { b.push(...enc(ln), 0x0A); });
+  b.push(0x0A, 0x0A, 0x0A, 0x1D, 0x56, 0x42, 0x00);
+  return b;
+}
+
+// ---- Gönderim ----
+function pickPrinter(id) {
+  const d = getData();
+  const p = (id && printerById(id)) || null;
+  if (p && p.active !== false) return p;
+  return d.printers.find((x) => x.active !== false) || null;
+}
+
+async function send(printer, kind, vars, htmlBody) {
+  const s = S();
+  if (printer.type === 'network') return printRaw({ ip: printer.ip, port: printer.port || 9100, bytes: escposBytes(kind, vars, printer) });
+  return printHtml({ html: htmlDoc(htmlBody, printer.paperMm || s.receiptWidthMm), deviceName: printer.deviceName || '', widthMm: printer.paperMm || s.receiptWidthMm, copies: printer.copies || 1, silent: !s.askBeforePrint });
+}
+
+export async function printReceipt(t, opts = {}) {
+  const s = S();
+  const p = pickPrinter(s.receiptPrinterId);
+  if (!p) return { ok: false, error: 'Fiş yazıcısı tanımlı değil. Ayarlar > Yazıcılar bölümünden ekleyin.' };
+  const v = receiptVars(t, opts);
+  return send(p, 'receipt', v, renderTemplate(s.receiptTemplate, v));
+}
+
+// Mutfak/bar fişi: yalnızca henüz gönderilmemiş satırlar, kategoriye atanmış yazıcıya göre gruplanır.
+export async function printKitchenNew(t) {
+  const s = S(); const d = getData();
+  const fresh = t.lines.filter((l) => l.qty > (l.sentQty || 0)).map((l) => ({ ...l, qty: l.qty - (l.sentQty || 0) }));
+  if (!fresh.length) return { ok: true, sent: [], errors: [] };
+  if (!d.printers.some((p) => p.active !== false)) return { ok: true, sent: fresh.map((l) => l.lid), errors: [], noPrinter: true };
+  const groups = new Map();
+  for (const l of fresh) {
+    const it = itemById(l.itemId); const c = it ? catById(it.categoryId) : null;
+    const p = pickPrinter((c && c.printerId) || s.defaultKitchenPrinterId);
+    if (!p) continue;
+    if (!groups.has(p.id)) groups.set(p.id, { p, lines: [] });
+    groups.get(p.id).lines.push(l);
+  }
+  const sent = []; const errors = [];
+  for (const { p, lines } of groups.values()) {
+    const v = kitchenVars(t, lines, p.name ? p.name.toLocaleUpperCase('tr') : 'MUTFAK');
+    const r = await send(p, 'kitchen', v, renderTemplate(s.kitchenTemplate, v));
+    if (r && r.ok) sent.push(...lines.map((l) => l.lid)); else errors.push(`${p.name}: ${(r && r.error) || 'hata'}`);
+  }
+  return { ok: !errors.length, sent, errors };
+}
+
+export async function testPrint(printer) {
+  const s = S();
+  const v = { business: s.business, header: 'YAZICI TESTİ', footer: 'Yazıcı çalışıyor ✓', date: dateText(), time: timeText(), ticketNo: 0, tableName: 'Test', staff: s.staffName, lines: [{ qty: 1, name: 'Deneme ürünü', total: tl(12500), options: 'Türkçe: ğüşiöçİĞÜŞÖÇ', note: '' }], subtotal: tl(12500), discount: '', total: tl(12500), payments: [], paid: '', change: '', remaining: '' };
+  return send(printer, 'receipt', v, renderTemplate(s.receiptTemplate, v));
+}
+
+export const previewHtml = (tpl, vars, widthMm) => htmlDoc(renderTemplate(tpl, vars), widthMm);
+export const sampleReceiptVars = () => ({
+  business: S().business, header: S().receiptHeader, footer: S().receiptFooter, date: dateText(), time: timeText(), ticketNo: 14, tableName: 'Çim Bahçe 1', staff: S().staffName,
+  lines: [{ qty: 1, name: 'Türk Kahvesi Fincan', total: tl(10000), options: 'Orta', note: '' }, { qty: 2, name: 'Çay', total: tl(8000), options: '', note: 'Demli' }, { qty: 1, name: 'San Sebastian Cheesecake', total: tl(29000), options: '', note: '' }],
+  subtotal: tl(47000), discount: tl(2000), total: tl(45000), payments: [{ name: 'Nakit', amount: tl(50000) }], paid: tl(50000), change: tl(5000), remaining: '',
+  station: 'MUTFAK', note: 'Acele lütfen',
+});

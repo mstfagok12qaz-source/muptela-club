@@ -1,0 +1,32 @@
+# Müptela POS — Kurulum ve Kullanım Rehberi
+
+## 1) Kurulum dosyasını alma (bir kez)
+0. Proje klasöründe `pos\pos-build.yml` dosyasını `.github\workflows\` klasörüne kopyalayın (klasör yoksa oluşturun). Komut: `mkdir .github\workflows` sonra `copy pos\pos-build.yml .github\workflows\pos-build.yml`
+1. Terminalde: `git add .` → `git commit -m "Muptela POS"` → `git push`
+2. GitHub'da projenin **Actions** sekmesine girin → "Müptela POS - Windows kurulum dosyası" çalışmasının bitmesini bekleyin (yaklaşık 5 dk, yeşil tik).
+3. Çalışmanın içinde en altta **Artifacts** bölümünden `Muptela-POS-Kurulum` dosyasını indirin, zip'i açın → `Muptela-POS-Kurulum-0.1.0.exe`.
+   (Not: `pos` klasörü değişince iOS derlemesi de otomatik tetiklenebilir; zararsızdır.)
+
+## 2) Kasa bilgisayarına kurma
+1. `.exe` dosyasını kasa bilgisayarına kopyalayın (USB / e-posta) ve çift tıklayın.
+2. Windows "bilinmeyen yayıncı" uyarısı verirse: **Ek bilgi → Yine de çalıştır**. (Program imzasızdır; bu normaldir.)
+3. Kurulum bitince masaüstündeki **Müptela POS** simgesiyle açın.
+
+## 3) Yazıcıları bağlama
+**USB / Windows yazıcısı:** önce yazıcının sürücüsünü Windows'a kurun (Yazıcılar ve tarayıcılar'da görünmeli). Sonra programda Ayarlar › Yazıcılar › **Yazıcı ekle** → "Windows yazıcısı" → listeden seçin → **Kaydet + Deneme fişi**.
+**Ağ (IP) yazıcı:** yazıcının IP'sini yazın (genelde port 9100). Türkçe harfler bozuk çıkarsa karakter tablosunu 13 ↔ 19 deneyin.
+Sonra: Fiş yazıcısını ve (kategori başına) mutfak/bar yazıcısını seçin (Yazıcılar veya Kategoriler ekranı).
+
+## 4) İlk ayarlar (sırayla)
+1. Ayarlar › Genel: işletme adı, renk süreleri, otomatik yazdırma seçenekleri.
+2. Masalar & Alanlar: alanlarınızı ve masa sayılarını girin.
+3. Kategoriler / Ürünler: renk, kod, resim, sıra, fiyat, seçenekler (şeker vb.).
+4. Ödeme Yöntemleri: kullanacaklarınızı açın/kapatın.
+5. Fiş Şablonu: canlı önizlemeyle düzenleyin.
+6. İsteğe bağlı: "Menüyü Müptela Club'tan Al" (yalnızca okur; şifre kaydedilmez).
+
+## 5) Önemli bilgiler
+- **Deneme modu:** Bu sürüm siparişleri Müptela Club'a göndermez; her şey kasa bilgisayarında tutulur. Canlı bağlantı ayrı bir adımdır (sizin onayınızla yapılır).
+- **Veriler** `%APPDATA%\Müptela POS\pos-data.json` dosyasındadır (otomatik yedeği `.bak`). Ayarlar › Yedek/Veri'den düzenli yedek alın.
+- İlk açılışta örnek menü/masa/hesaplar gelir: Ayarlar › Yedek/Veri › "Deneme verisini sıfırla" ile ya da kendi menünüzü girerek değiştirin.
+- Kısayol: sağ üstteki göz simgesi = tam ekran.
