@@ -6,8 +6,11 @@ import { GRADIENTS, PAY_KINDS, DEFAULT_RECEIPT, DEFAULT_KITCHEN, seedData } from
 import { listPrinters, appInfo, exportData, importDataFile, importMenu, isNative } from './native.js';
 import { printReceipt, testPrint, previewHtml, sampleReceiptVars, renderTemplate, htmlDoc, kitchenVars } from './print.js';
 import { go } from './main.js';
+import { can, PERMS, ROLES, hashPin, pinTaken, newRecoveryCode, currentStaff, startSession } from './auth.js';
 
-const SECTIONS = [['genel', 'Genel'], ['alanlar', 'Masalar & Alanlar'], ['kategoriler', 'Kategoriler'], ['urunler', 'Ürünler'], ['odeme', 'Ödeme Yöntemleri'], ['yazicilar', 'Yazıcılar'], ['fis', 'Fiş Şablonu'], ['kapanan', 'Kapanan Hesaplar'], ['ozet', 'Gün Sonu Özeti'], ['cari', 'Cari Hesaplar'], ['menu', 'Menüyü Müptela Club\'tan Al'], ['veri', 'Yedek / Veri']];
+const SECTIONS = [['genel', 'Genel'], ['alanlar', 'Masalar & Alanlar'], ['kategoriler', 'Kategoriler'], ['urunler', 'Ürünler'], ['odeme', 'Ödeme Yöntemleri'], ['yazicilar', 'Yazıcılar'], ['fis', 'Fiş Şablonu'], ['kapanan', 'Kapanan Hesaplar'], ['ozet', 'Gün Sonu Özeti'], ['cari', 'Cari Hesaplar'], ['menu', 'Menüyü Müptela Club\'tan Al'], ['personel', 'Personel & Yetkiler'], ['veri', 'Yedek / Veri']];
+const NEED = { kapanan: 'raporlar', ozet: 'raporlar', cari: 'raporlar', personel: 'personel' };
+const needOf = (k) => NEED[k] || 'ayarlar';
 
 const rowSwitch = (title, desc, checked, on) => h('div', { class: 'setrow' }, h('div', null, h('b', null, title), desc ? h('small', null, desc) : null), toggle(checked, on));
 const swatch = (c) => h('span', { class: 'swatch', style: { background: `linear-gradient(135deg,${c.c1},${c.c2})` } }, c.image ? h('img', { src: c.image }) : c.code);
@@ -255,6 +258,56 @@ function secMenu() {
       } }, 'Menüyü getir')), res)];
 }
 
+// ---------------- Personel & yetkiler ----------------
+function staffModal(st) {
+  const x = st ? clone(st) : { id: uid(), name: '', role: 'garson', pinHash: '', active: true, perms: [...ROLES.garson.perms] };
+  let newPin = ''; const body = h('div'); let m;
+  const name = h('input', { class: 'inp', value: x.name, oninput: (e) => { x.name = e.target.value; } });
+  const pin = h('input', { class: 'inp', type: 'password', inputmode: 'numeric', maxlength: 4, placeholder: x.pinHash ? '•••• (değiştirmek için yeni 4 hane)' : '4 haneli PIN', oninput: (e) => { newPin = e.target.value.replace(/\D/g, '').slice(0, 4); e.target.value = newPin; } });
+  function draw() {
+    body.replaceChildren(
+      h('div', { class: 'two' }, field('Ad', name), field('PIN (4 hane)', pin)),
+      field('Rol (yetkileri hazır doldurur)', sel(Object.entries(ROLES).map(([k, r]) => [k, r.label]), x.role, (v) => { x.role = v; x.perms = [...ROLES[v].perms]; draw(); })),
+      h('div', { class: 'card' }, h('b', null, 'Yetkiler'), PERMS.map(([k, lab]) => h('div', { class: 'setrow' }, h('span', null, lab), toggle(x.perms.includes(k), (v) => { x.perms = v ? [...new Set([...x.perms, k])] : x.perms.filter((q) => q !== k); })))),
+      rowSwitch('Çalışıyor (kapalıysa giriş yapamaz)', null, x.active !== false, (v) => { x.active = v; }));
+  }
+  draw();
+  m = openModal({ title: st ? 'Personeli düzenle' : 'Yeni personel', body, footer: [h('button', { class: 'btn ghost', onclick: () => m.close() }, 'Vazgeç'), h('button', { class: 'btn primary', onclick: async () => {
+    if (!x.name.trim()) { toast('Ad yazın.', 'err'); return; }
+    if (newPin) { if (newPin.length !== 4) { toast('PIN 4 haneli olmalı.', 'err'); return; } if (await pinTaken(newPin, x.id)) { toast('Bu PIN başka bir personelde var.', 'err'); return; } x.pinHash = await hashPin(newPin, x.id); }
+    x.name = x.name.trim();
+    const others = getData().staff.filter((k) => k.id !== x.id && k.active !== false && (k.perms || []).includes('personel') && k.pinHash);
+    if (S().requireLogin && !others.length && !((x.perms || []).includes('personel') && x.active !== false && x.pinHash)) { toast('Giriş zorunluyken PIN\'li, personel yetkili en az bir yönetici kalmalı.', 'err'); return; }
+    mutate((d) => { const i = d.staff.findIndex((k) => k.id === x.id); if (i >= 0) d.staff[i] = x; else d.staff.push(x); });
+    m.close();
+  } }, 'Kaydet')] });
+}
+function secPersonel() {
+  const d = getData(); const s = S();
+  const eligible = d.staff.some((k) => k.active !== false && k.pinHash && (k.perms || []).includes('personel'));
+  return [h('p', { class: 'lead' }, 'Personel ekleyin, rol ve yetki verin. Giriş zorunlu olursa herkes kendi 4 haneli PIN\'i ile girer; hesaplarda o kişinin adı görünür.'),
+    h('div', { class: 'card' },
+      h('div', { class: 'setrow' }, h('div', null, h('b', null, 'Girişte PIN zorunlu olsun'), h('small', null, eligible ? 'Açılınca program her açılışta PIN ister.' : 'Önce PIN\'i olan bir yönetici tanımlayın.')),
+        toggle(!!s.requireLogin, async (v) => {
+          if (v) {
+            if (!eligible) { toast('Önce PIN\'i olan, personel yetkili bir yönetici ekleyin.', 'err'); go(location.hash); return; }
+            const code = newRecoveryCode(); const me = d.staff.find((k) => k.active !== false && k.pinHash && (k.perms || []).includes('personel')); if (me) startSession(me.id);
+            mutate((x) => { x.settings.requireLogin = true; x.settings.recoveryCode = code; });
+            openModal({ title: 'Kurtarma kodunuz', body: h('div', null, h('p', null, 'PIN unutulursa giriş ekranında bu kodla yönetici olarak girebilirsiniz. Bir kâğıda yazıp güvenli bir yerde saklayın:'), h('div', { class: 'bigamt', style: { letterSpacing: '4px' } }, code)), footer: [h('button', { class: 'btn primary', onclick: (e) => e.target.closest('.modal-bg').remove() }, 'Yazdım, tamam')] });
+          } else mutate((x) => { x.settings.requireLogin = false; });
+        }))),
+    h('div', { class: 'tools' }, h('button', { class: 'btn primary', onclick: () => staffModal(null) }, '+ Personel ekle')),
+    h('div', { class: 'card' }, h('table', { class: 'tbl' }, h('thead', null, h('tr', null, ['Ad', 'Rol', 'PIN', 'Durum', ''].map((q) => h('th', null, q)))),
+      h('tbody', null, d.staff.map((k) => h('tr', { class: k.active === false ? 'off' : '' }, h('td', null, h('b', null, k.name)), h('td', null, (ROLES[k.role] || {}).label || k.role), h('td', null, k.pinHash ? 'Var' : h('span', { class: 'tag' }, 'Yok')), h('td', null, k.active === false ? 'Pasif' : 'Çalışıyor'),
+        h('td', { style: { textAlign: 'right' } }, h('button', { class: 'btn sm', onclick: () => staffModal(k) }, 'Düzenle'), ' ', h('button', { class: 'btn sm danger', onclick: async () => {
+          const rest = d.staff.filter((q) => q.id !== k.id && q.active !== false && q.pinHash && (q.perms || []).includes('personel'));
+          if (s.requireLogin && !rest.length) { toast('Giriş zorunluyken son yöneticiyi silemezsiniz.', 'err'); return; }
+          if (d.staff.length <= 1) { toast('En az bir personel kalmalı.', 'err'); return; }
+          if (k.id === (currentStaff() || {}).id) { toast('Kendi hesabınızı silemezsiniz.', 'err'); return; }
+          if (await confirmBox(`"${k.name}" silinsin mi?`, { danger: true, okText: 'Sil' })) mutate((x) => { x.staff = x.staff.filter((q) => q.id !== k.id); });
+        } }, 'Sil')))))))];
+}
+
 // ---------------- Veri ----------------
 function secVeri() {
   return [h('p', { class: 'lead' }, 'Tüm veriler bu bilgisayarda tutulur. Düzenli yedek alın.'),
@@ -264,12 +317,13 @@ function secVeri() {
       h('div', { class: 'setrow' }, h('div', null, h('b', null, 'Deneme verisini sıfırla'), h('small', null, 'Her şeyi silip örnek menü ve masalarla yeniden başlar.')), h('button', { class: 'btn danger', onclick: async () => { if (await confirmBox('TÜM veriler silinip örnek veriler yüklensin mi? Geri alınamaz.', { danger: true, okText: 'Sıfırla' })) { await replaceAll(seedData()); toast('Sıfırlandı.'); go('#/tables'); } } }, 'Sıfırla')))];
 }
 
-const VIEWS = { genel: secGenel, alanlar: secAlanlar, kategoriler: secKategoriler, urunler: secUrunler, odeme: secOdeme, yazicilar: secYazicilar, fis: secFis, kapanan: secKapanan, ozet: secOzet, cari: secCari, menu: secMenu, veri: secVeri };
+const VIEWS = { genel: secGenel, alanlar: secAlanlar, kategoriler: secKategoriler, urunler: secUrunler, odeme: secOdeme, yazicilar: secYazicilar, fis: secFis, kapanan: secKapanan, personel: secPersonel, ozet: secOzet, cari: secCari, menu: secMenu, veri: secVeri };
 
 export function renderSettings(section) {
   if (!VIEWS[section]) section = 'genel';
+  if (!can(needOf(section))) { const ok = SECTIONS.find(([k]) => can(needOf(k))); if (!ok) { setTimeout(() => go('#/tables'), 0); return h('div'); } section = ok[0]; }
   const title = (SECTIONS.find((x) => x[0] === section) || [])[1];
-  const nav = h('div', { class: 'snav' }, h('button', { onclick: () => go('#/tables') }, '← Açık Masalar'), SECTIONS.map(([k, l]) => h('button', { class: k === section ? 'on' : '', 'data-sec': k, onclick: () => go('#/settings/' + k) }, l)));
+  const nav = h('div', { class: 'snav' }, h('button', { onclick: () => go('#/tables') }, '← Açık Masalar'), SECTIONS.filter(([k]) => can(needOf(k))).map(([k, l]) => h('button', { class: k === section ? 'on' : '', 'data-sec': k, onclick: () => go('#/settings/' + k) }, l)));
   return h('div', { class: 'settings' }, nav, h('div', { class: 'sbody' }, h('h2', null, title), VIEWS[section]()));
 }
 void tlShort; void catById;

@@ -4,6 +4,8 @@ import { seedData } from './seed.js';
 import { uid } from './util.js';
 
 let data = null;
+let staffNameFn = null;
+export const setStaffNameFn = (f) => { staffNameFn = f; };
 const subs = new Set();
 let timer = null;
 let saveError = '';
@@ -23,6 +25,7 @@ export async function initStore() {
 function migrate() {
   const d = data;
   d.settings ||= {}; d.categories ||= []; d.items ||= []; d.tables ||= []; d.tickets ||= []; d.payMethods ||= []; d.printers ||= []; d.cari ||= []; d.history ||= []; d.counters ||= { ticket: 0 };
+  if (!d.staff || !d.staff.length) d.staff = [{ id: uid(), name: 'Yönetici', role: 'yonetici', pinHash: '', active: true, perms: ['odeme', 'indirim', 'iptal', 'tasima', 'raporlar', 'ayarlar', 'personel'] }];
   const def = seedData().settings;
   for (const [k, v] of Object.entries(def)) if (d.settings[k] === undefined) d.settings[k] = v;
 }
@@ -67,7 +70,7 @@ export function newTicket({ tableId = null, name = '', kind = 'masa' }) {
   mutate((d) => {
     d.counters.ticket = (d.counters.ticket || 0) + 1;
     id = uid();
-    d.tickets.push({ id, no: d.counters.ticket, tableId, name, kind, staff: d.settings.staffName || 'Kasa', openedAt: Date.now(), lines: [], payments: [], discountKurus: 0, note: '', status: 'open' });
+    d.tickets.push({ id, no: d.counters.ticket, tableId, name, kind, staff: (staffNameFn && staffNameFn()) || d.settings.staffName || 'Kasa', openedAt: Date.now(), lines: [], payments: [], discountKurus: 0, note: '', status: 'open' });
   }, { silent: true });
   return id;
 }

@@ -94,6 +94,7 @@ export function seedData() {
       autoKitchen: true, autoReceipt: true, askBeforePrint: false, kitchenShowPrice: false,
       receiptHeader: 'Reyhanlı / Hatay', receiptFooter: 'Afiyet olsun, yine bekleriz.', receiptWidthMm: 80,
       receiptTemplate: DEFAULT_RECEIPT, kitchenTemplate: DEFAULT_KITCHEN, receiptPrinterId: '', defaultKitchenPrinterId: '',
+      requireLogin: false, recoveryCode: '',
       cloud: { apiKey: '', projectId: 'muptela-clup', email: '' },
     },
     categories: cats, items, tables, tickets,

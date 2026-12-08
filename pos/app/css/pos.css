@@ -153,3 +153,16 @@ code.k{background:#eee;border-radius:6px;padding:1px 6px;font-size:12px}
 .sn-h{font-size:11px;font-weight:800;letter-spacing:1px;color:var(--mut);margin:12px 8px 4px}
 .sn{border:0;background:transparent;text-align:left;display:flex;align-items:center;gap:10px;padding:11px 12px;border-radius:10px;font-weight:600;color:var(--ink)}
 .sn:hover{background:#0000000a}.sn.on{background:var(--gold2);color:#2b2208}
+
+.drawer-bg{position:fixed;inset:54px 0 0 0;background:#0006;z-index:40}
+.drawer{position:absolute;left:0;top:0;bottom:0;width:250px;background:var(--cream2);box-shadow:4px 0 24px #0004;overflow:auto}
+.drawer .sidenav{width:auto;border:0}
+
+.login{position:fixed;inset:0;background:linear-gradient(160deg,var(--or),var(--or2));display:flex;align-items:center;justify-content:center;z-index:80}
+.login-card{background:var(--cream2);border-radius:22px;padding:28px 34px;text-align:center;box-shadow:0 20px 60px #0007;width:340px}
+.login-card h2{margin:10px 0 2px}.login-card .lead{color:var(--mut);margin:0 0 14px}
+.pin-dots{display:flex;gap:14px;justify-content:center;margin:6px 0}.pin-dots span{width:16px;height:16px;border-radius:50%;border:2px solid var(--or)}.pin-dots span.on{background:var(--or)}
+.pin-msg{min-height:20px;color:var(--red);font-size:13px;margin:6px 0}
+.pin-pad{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.pin-pad button{border:1px solid var(--line);background:#fff;border-radius:14px;padding:16px;font-size:22px;font-weight:700}
+.pin-pad button:active{background:var(--gold2)}
+.pill-btn{background:#ffffff1c;border:1px solid #ffffff33;color:#fff;border-radius:999px;padding:6px 14px;display:inline-flex;gap:6px;align-items:center;font-weight:600}

@@ -6,31 +6,58 @@ import { icon, toast } from './ui.js';
 import { renderTables } from './tables.js';
 import { renderTicket } from './ticket.js';
 import { renderSettings } from './settings.js';
+import { can, loginRequired, isLoggedIn, currentStaff, logout, renderLogin, staffName } from './auth.js';
+import { setStaffNameFn } from './store.js';
 
 const app = document.getElementById('app');
 let clockEl = null;
 
 export const go = (hash) => { if (location.hash === hash) render(); else location.hash = hash; };
 
+const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch { /* yok say */ } };
+let navOpen = lsGet('pos_nav') !== '0';
+let drawer = false;
+
+function sideNav(hash, close) {
+  const dec = decodeURIComponent(hash);
+  const link = (label, ic, to, on) => h('button', { class: 'sn' + (on ? ' on' : ''), onclick: () => { drawer = false; go(to); if (close) close(); } }, icon(ic), label);
+  const isTables = dec === '' || dec === '#/tables' || (dec.startsWith('#/tables/') && !dec.includes('Paket Servis'));
+  return h('div', { class: 'sidenav' },
+    h('div', { class: 'sn-h' }, 'GENEL'),
+    link('Açık Masalar', 'menu', '#/tables', isTables), link('Paket Servis', 'pack', '#/tables/' + encodeURIComponent('Paket Servis'), dec.includes('Paket Servis')),
+    ...(can('raporlar') ? [link('Cari Hesaplar', 'user2', '#/settings/cari', dec === '#/settings/cari'), link('Kapanan Hesaplar', 'check', '#/settings/kapanan', dec === '#/settings/kapanan'), link('Gün Sonu Özeti', 'star', '#/settings/ozet', dec === '#/settings/ozet')] : []),
+    ...(can('ayarlar') || can('personel') ? [h('div', { class: 'sn-h' }, 'YÖNETİM')] : []),
+    ...(can('ayarlar') ? [link('Kategoriler', 'edit', '#/settings/kategoriler', dec === '#/settings/kategoriler'), link('Ürünler', 'plus', '#/settings/urunler', dec === '#/settings/urunler'), link('Ödeme Yöntemleri', 'card', '#/settings/odeme', dec === '#/settings/odeme'), link('Yazıcılar', 'print', '#/settings/yazicilar', dec === '#/settings/yazicilar'), link('Ayarlar', 'gear', '#/settings/genel', dec === '#/settings/genel')] : []),
+    ...(can('personel') ? [link('Personel', 'user', '#/settings/personel', dec === '#/settings/personel')] : []));
+}
+
 function topBar(route) {
   clockEl = h('span', { class: 'clock' }, timeText());
+  const isTables = route[0] === 'tables';
   return h('div', { class: 'top' },
+    h('button', { class: 'icon-btn', id: 'burger', title: 'Menü', onclick: () => { if (isTables) { navOpen = !navOpen; lsSet('pos_nav', navOpen ? '1' : '0'); } else drawer = !drawer; render(); } }, icon('menu')),
     h('div', { class: 'brand' }, h('img', { src: 'assets/logo.png', alt: '' }), h('div', null, 'Müptela POS', h('small', null, S().business))),
     h('span', { class: 'badge-demo', title: 'Siparişler Müptela Club sistemine gönderilmez; bu bilgisayarda tutulur.' }, 'Yerel / deneme modu'),
     h('span', { class: 'sp' }),
     clockEl,
-    route[0] !== 'tables' ? h('button', { class: 'icon-btn', title: 'Açık masalar', onclick: () => go('#/tables') }, icon('menu')) : null,
+    loginRequired() && currentStaff() ? h('button', { class: 'pill-btn', title: 'Çıkış yap', onclick: () => { logout(); render(); } }, icon('user'), currentStaff().name, ' · Çıkış') : null,
     h('button', { class: 'icon-btn', title: 'Tam ekran', onclick: () => toggleFullscreen() }, icon('eye')),
-    h('button', { class: 'icon-btn', title: 'Ayarlar', onclick: () => go('#/settings/genel') }, icon('gear')),
   );
 }
 
 export function render() {
+  if (!isLoggedIn()) { app.replaceChildren(renderLogin(() => { location.hash = '#/tables'; render(); })); return; }
   const route = (location.hash.replace(/^#\//, '') || 'tables').split('/');
   const view = route[0] === 'ticket' ? renderTicket(route[1]) : route[0] === 'settings' ? renderSettings(route[1] || 'genel') : renderTables(decodeURIComponent(route[1] || ''));
-  const keep = document.querySelector('.main,.prods,.sbody,.lines');
-  app.replaceChildren(topBar(route), ...(Array.isArray(view) ? view : [view]));
-  void keep;
+  const kids = Array.isArray(view) ? view : [view];
+  const bar = topBar(route);
+  if (route[0] === 'tables') {
+    app.replaceChildren(bar, h('div', { class: 'shell' }, navOpen ? sideNav(location.hash) : null, h('div', { class: 'content' }, ...kids)));
+  } else {
+    const extra = drawer ? h('div', { class: 'drawer-bg', onclick: () => { drawer = false; render(); } }, h('div', { class: 'drawer', onclick: (e) => e.stopPropagation() }, sideNav(location.hash, () => {}))) : null;
+    app.replaceChildren(bar, ...kids, extra);
+  }
 }
 
 async function boot() {
@@ -39,6 +66,7 @@ async function boot() {
   } catch (e) {
     app.textContent = 'Veri yüklenemedi: ' + e; return;
   }
+  setStaffNameFn(staffName);
   subscribe(() => { if (!document.querySelector('.modal-bg')) render(); else pendingRender = true; });
   window.addEventListener('hashchange', render);
   setInterval(() => { if (clockEl) clockEl.textContent = timeText(); }, 15000);

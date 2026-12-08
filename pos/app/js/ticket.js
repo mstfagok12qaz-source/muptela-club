@@ -5,6 +5,7 @@ import { icon, toast, openModal, confirmBox, promptBox } from './ui.js';
 import { printReceipt, printKitchenNew } from './print.js';
 import { openPayment, closeTicket } from './payment.js';
 import { go } from './main.js';
+import { can } from './auth.js';
 
 let curCat = null;
 let query = '';
@@ -92,19 +93,19 @@ async function otherMenu(t) {
   const body = h('div');
   let m;
   const btn = (label, fn, cls = '') => h('button', { class: 'btn ' + cls, style: { display: 'block', width: '100%', marginBottom: '8px', textAlign: 'left', padding: '13px 16px' }, onclick: async () => { m.close(); await fn(); } }, label);
-  body.append(
-    btn('İndirim uygula', async () => {
+  body.append(...[
+    can('indirim') ? btn('İndirim uygula', async () => {
       const v = await promptBox({ title: 'İndirim', label: 'Tutar (₺) veya yüzde için % ile yazın (ör. 10%)', placeholder: '0' });
       if (v === null) return;
       const sub = ticketSub(ticketById(t.id));
       let k = 0; const s = v.trim();
       if (s.endsWith('%')) { const p = parseFloat(s.slice(0, -1).replace(',', '.')); k = Number.isFinite(p) ? Math.round(sub * p / 100) : 0; } else { k = parseTL(s); if (!Number.isFinite(k)) k = 0; }
       mutate((d) => { d.tickets.find((x) => x.id === t.id).discountKurus = Math.min(Math.max(0, k), sub); });
-    }),
+    }) : null,
     btn('Hesap notu', async () => { const v = await promptBox({ title: 'Hesap notu', label: 'Mutfak fişinde görünür', value: t.note || '', multiline: true }); if (v !== null) mutate((d) => { d.tickets.find((x) => x.id === t.id).note = v.trim(); }); }),
     btn('Hesabı yeniden adlandır', async () => { const v = await promptBox({ title: 'Hesap adı', label: 'Ad', value: t.name }); if (v && v.trim()) mutate((d) => { d.tickets.find((x) => x.id === t.id).name = v.trim(); }); }),
     btn('Mutfağa / bara şimdi gönder', async () => { const r = await sendKitchen(t.id); if (r.ok) toast(r.noPrinter ? 'Tanımlı yazıcı yok; satırlar gönderildi sayıldı.' : 'Gönderildi.'); }),
-    btn('Hesabı iptal et (sil)', async () => { if (await confirmBox('Bu hesap tamamen silinsin mi? Geri alınamaz.', { danger: true, okText: 'Sil' })) { mutate((d) => { d.tickets = d.tickets.filter((x) => x.id !== t.id); }); go('#/tables'); } }, 'danger'));
+    can('iptal') ? btn('Hesabı iptal et (sil)', async () => { if (await confirmBox('Bu hesap tamamen silinsin mi? Geri alınamaz.', { danger: true, okText: 'Sil' })) { mutate((d) => { d.tickets = d.tickets.filter((x) => x.id !== t.id); }); go('#/tables'); } }, 'danger') : null].filter(Boolean));
   m = openModal({ title: 'Diğer işlemler', body });
 }
 
@@ -161,12 +162,12 @@ export function renderTicket(id) {
     h('div', { class: 'ts-foot' },
       t.discountKurus ? h('div', { class: 'sumrow' }, h('span', null, 'İndirim'), h('span', null, '-' + tl(t.discountKurus))) : null,
       h('div', { style: { display: 'flex', gap: '8px' } },
-        h('button', { class: 'btn-take', id: 'take', style: { flex: 1 }, disabled: !t.lines.length || rem <= 0, onclick: () => openPayment(id) }, icon('card'), `Ödeme Al: ${tl(rem || ticketTotal(t))}`),
-        h('button', { class: 'btn-trash', title: 'Tüm satırları temizle', onclick: async () => { if (t.lines.length && await confirmBox('Tüm ürünler silinsin mi?', { danger: true, okText: 'Sil' })) mutate((x) => { x.tickets.find((k) => k.id === id).lines = []; }); } }, icon('trash'))),
+        can('odeme') ? h('button', { class: 'btn-take', id: 'take', style: { flex: 1 }, disabled: !t.lines.length || rem <= 0, onclick: () => openPayment(id) }, icon('card'), `Ödeme Al: ${tl(rem || ticketTotal(t))}`) : h('div', { class: 'btn-take', style: { flex: 1, background: '#8a948e', cursor: 'default' } }, `Toplam: ${tl(ticketTotal(t))}`),
+        can('iptal') ? h('button', { class: 'btn-trash', title: 'Tüm satırları temizle', onclick: async () => { if (t.lines.length && await confirmBox('Tüm ürünler silinsin mi?', { danger: true, okText: 'Sil' })) mutate((x) => { x.tickets.find((k) => k.id === id).lines = []; }); } }, icon('trash')) : null),
       h('div', { class: 'row4' },
         h('button', { onclick: () => otherMenu(t) }, icon('more'), 'Diğer'),
-        h('button', { onclick: () => moveTable(t) }, icon('move'), 'Taşı'),
-        h('button', { onclick: () => toCari(t) }, icon('user2'), 'Cariye'),
+        h('button', { onclick: () => (can('tasima') ? moveTable(t) : toast('Bu işlem için yetkiniz yok.', 'err')) }, icon('move'), 'Taşı'),
+        h('button', { onclick: () => (can('odeme') ? toCari(t) : toast('Bu işlem için yetkiniz yok.', 'err')) }, icon('user2'), 'Cariye'),
         h('button', { onclick: async () => { const r = await printReceipt(ticketById(id)); toast(r.ok ? 'Adisyon gönderildi' : r.error, r.ok ? 'ok' : 'err'); } }, icon('print'), 'Yazdır'))));
   return h('div', { class: 'tview' }, catCol, prods, side);
 }
