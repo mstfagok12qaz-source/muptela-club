@@ -6,10 +6,16 @@ import { icon, toast } from './ui.js';
 import { renderTables } from './tables.js';
 import { renderTicket } from './ticket.js';
 import { renderSettings } from './settings.js';
-import { renderKitchen, pendingCount } from './kitchen.js';
+import { renderKitchen, pendingCount, setKitchenTab, kitchenTab } from './kitchen.js';
+import { renderCash, renderStatus, renderFinance, renderLogs, renderTasks } from './extras.js';
 import { renderReports } from './reports.js';
-import { can, loginRequired, isLoggedIn, currentStaff, logout, renderLogin, staffName } from './auth.js';
-import { setStaffNameFn, newTicket } from './store.js';
+import { renderAssistant } from './integr.js';
+import { initLan } from './lan.js';
+import { initQr } from './qrguest.js';
+import { toggleBell, bellPanel, unreadCount, checkNew } from './notif.js';
+import { initCloud, renderCloudLogin, cloudLogout, cloudState } from './cloud.js';
+import { can, can2, loginRequired, isLoggedIn, currentStaff, logout, renderLogin, staffName, ROLES, accountModal, restoreSession } from './auth.js';
+import { setStaffNameFn, newTicket, logAct } from './store.js';
 
 const app = document.getElementById('app');
 let clockEl = null;
@@ -18,23 +24,49 @@ export const go = (hash) => { if (location.hash === hash) render(); else locatio
 
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch { /* yok say */ } };
-const DOCKED = ['tables', 'kitchen', 'reports'];
+const DOCKED = ['tables', 'kitchen', 'reports', 'cash', 'status', 'finance', 'logs', 'tasks', 'ai'];
 const mq = window.matchMedia('(max-width: 800px)');
 export const isMobile = () => mq.matches;
 let navOpen = lsGet('pos_nav') !== '0';
+let navMini = lsGet('pos_nav_mini') === '1';
 let drawer = false;
+
+function doLogout() {
+  if (!loginRequired()) { toast('Giriş zorunluluğu kapalı. Açmak için: Personel & Yetkiler › "Girişte şifre/PIN zorunlu olsun".', 'err'); return; }
+  logAct('Çıkış yapıldı', ''); if (S().cloudSync) cloudLogout(); logout(); drawer = false; render();
+}
 
 function sideNav(hash, close) {
   const dec = decodeURIComponent(hash);
-  const link = (label, ic, to, on, badge) => h('button', { class: 'sn' + (on ? ' on' : ''), onclick: () => { drawer = false; if (typeof to === 'function') to(); else go(to); if (close) close(); } }, icon(ic), label, badge ? h('span', { class: 'n' }, badge) : null);
+  const link = (label, ic, to, on, badge, cls) => h('button', { class: 'sn' + (on ? ' on' : '') + (cls ? ' ' + cls : ''), onclick: () => { drawer = false; if (typeof to === 'function') to(); else go(to); if (close) close(); } }, icon(ic), h('span', { class: 'sn-l' }, label), badge ? h('span', { class: 'n' }, badge) : null);
+  const at = (p) => dec === p;
   const isTables = dec === '' || dec === '#/tables' || (dec.startsWith('#/tables/') && !dec.includes('Paket Servis'));
-  return h('div', { class: 'sidenav' },
-    h('div', { class: 'sn-h' }, 'GENEL'),
-    link('Açık Masalar', 'menu', '#/tables', isTables), link('Hızlı Sipariş', 'plus', () => go('#/ticket/' + newTicket({ name: 'Hızlı Satış', kind: 'hizli' })), false), link('Hazırlanacaklar', 'dots', '#/kitchen', dec === '#/kitchen', pendingCount()), link('Paket Servis', 'pack', '#/tables/' + encodeURIComponent('Paket Servis'), dec.includes('Paket Servis')),
-    ...(can('raporlar') ? [link('Raporlar', 'star', '#/reports', dec === '#/reports'), link('Cari Hesaplar', 'user2', '#/settings/cari', dec === '#/settings/cari'), link('Kapanan Hesaplar', 'check', '#/settings/kapanan', dec === '#/settings/kapanan'), link('Gün Sonu Özeti', 'star', '#/settings/ozet', dec === '#/settings/ozet')] : []),
-    ...(can('ayarlar') || can('personel') ? [h('div', { class: 'sn-h' }, 'YÖNETİM')] : []),
-    ...(can('ayarlar') ? [link('Kategoriler', 'edit', '#/settings/kategoriler', dec === '#/settings/kategoriler'), link('Ürünler', 'plus', '#/settings/urunler', dec === '#/settings/urunler'), link('Ödeme Yöntemleri', 'card', '#/settings/odeme', dec === '#/settings/odeme'), link('Yazıcılar', 'print', '#/settings/yazicilar', dec === '#/settings/yazicilar'), link('Ayarlar', 'gear', '#/settings/genel', dec === '#/settings/genel')] : []),
-    ...(can('personel') ? [link('Personel', 'user', '#/settings/personel', dec === '#/settings/personel')] : []));
+  const st = currentStaff();
+  const grp = (t) => h('div', { class: 'sn-h' }, t);
+  const gen = [
+    ...(can2('g_acik') ? [link('Açık Masalar', 'menu', '#/tables', isTables)] : []),
+    ...(can2('g_hizli') && can2('yeni_siparis') ? [link('Hızlı Sipariş', 'plus', () => go('#/ticket/' + newTicket({ name: 'Hızlı Satış', kind: 'hizli' })), false)] : []),
+    ...(can2('g_hazirla') ? [link('Hazırlanacaklar', 'dots', () => { setKitchenTab('hazirla'); go('#/kitchen'); }, at('#/kitchen') && kitchenTab() === 'hazirla', pendingCount())] : []),
+    ...(can2('g_teslim') ? [link('Teslim Edilecekler', 'check', () => { setKitchenTab('teslim'); go('#/kitchen'); }, at('#/kitchen') && kitchenTab() === 'teslim')] : []),
+    ...(can2('g_paket') ? [link('Paket Servis', 'pack', '#/tables/' + encodeURIComponent('Paket Servis'), dec.includes('Paket Servis'))] : []),
+    ...(can('odeme') ? [link('Kasa', 'card', '#/cash', at('#/cash'))] : []),
+    ...(can('raporlar') ? [link('Raporlar', 'star', '#/reports', at('#/reports')), ...(can2('g_cari') ? [link('Cari Hesaplar', 'user2', '#/settings/cari', at('#/settings/cari'))] : []), link('Kapanan Masalar', 'check', '#/settings/kapanan', at('#/settings/kapanan')), link('Gün Sonu Özeti', 'star', '#/settings/ozet', at('#/settings/ozet'))] : []),
+  ];
+  const yon = [
+    ...(can('finans') ? [link('Finans', 'card', '#/finance', at('#/finance'))] : []),
+    ...(can('odeme') || can('ayarlar') ? [link('Ürün Durumu', 'edit', '#/status', at('#/status'))] : []),
+    link('Görevler', 'check', '#/tasks', at('#/tasks')),
+    ...(S().aiEnabled && can('raporlar') ? [link('Asistan (YZ)', 'star', '#/ai', at('#/ai'))] : []),
+    ...(can('raporlar') && can2('g_log') ? [link('Loglar', 'eye', '#/logs', at('#/logs'))] : []),
+    ...(can('ayarlar') && can2('g_ayar') ? [link('Kategoriler', 'edit', '#/settings/kategoriler', at('#/settings/kategoriler')), link('Ürünler', 'plus', '#/settings/urunler', at('#/settings/urunler')), link('Ödeme Yöntemleri', 'card', '#/settings/odeme', at('#/settings/odeme')), link('Yazıcılar', 'print', '#/settings/yazicilar', at('#/settings/yazicilar')), link('Ayarlar', 'gear', '#/settings/genel', at('#/settings/genel'))] : []),
+    ...(can('personel') ? [link('Personel Yönetimi', 'user', '#/settings/personel', at('#/settings/personel'))] : []),
+  ];
+  const who = st ? st.name : S().staffName;
+  const docked = DOCKED.includes((location.hash.replace(/^#\//, '') || 'tables').split('/')[0]) && !isMobile();
+  return h('div', { class: 'sidenav' + (docked && navMini ? ' mini' : '') }, docked ? h('button', { class: 'sn-collapse', title: navMini ? 'Menüyü genişlet' : 'Menüyü daralt', onclick: () => { navMini = !navMini; lsSet('pos_nav_mini', navMini ? '1' : '0'); render(); } }, navMini ? '»' : '«') : null, grp('GENEL'), ...gen, grp('YÖNETİM'), ...yon,
+    h('div', { class: 'usercard' }, h('div', { class: 'who' }, h('span', { class: 'av' }, (who || '?').slice(0, 1).toLocaleUpperCase('tr')), h('div', null, h('b', null, who), h('small', null, st ? (ROLES[st.role] || {}).label || '' : 'Giriş zorunlu değil'))),
+      st ? link('Hesap Ayarları', 'user', () => accountModal(), false, 0, 'acc') : null,
+      link('Çıkış Yap', 'back', () => doLogout(), false, 0, 'out')));
 }
 
 function topBar(route) {
@@ -43,32 +75,43 @@ function topBar(route) {
   return h('div', { class: 'top' },
     h('button', { class: 'icon-btn', id: 'burger', title: 'Menü', onclick: () => { if (isTables) { navOpen = !navOpen; lsSet('pos_nav', navOpen ? '1' : '0'); } else drawer = !drawer; render(); } }, icon('menu')),
     h('div', { class: 'brand' }, h('img', { src: 'assets/logo.png', alt: '' }), h('div', null, 'Müptela POS', h('small', null, S().business))),
-    h('span', { class: 'badge-demo', title: 'Siparişler Müptela Club sistemine gönderilmez; bu bilgisayarda tutulur.' }, 'Yerel / deneme modu'),
+    S().cloudSync ? h('span', { class: 'badge-demo', style: { background: cloudState.ok ? '#2e9e63' : '#E08E1B' }, title: cloudState.error || 'Hesaplar Müptela Club ile eşitleniyor.' }, cloudState.ok ? 'Club ile bağlı' : 'Bağlantı bekleniyor') : h('span', { class: 'badge-demo', title: 'Siparişler Müptela Club sistemine gönderilmez; bu bilgisayarda tutulur.' }, 'Yerel / deneme modu'),
     h('span', { class: 'sp' }),
+    can('ust') && loginRequired() ? h('button', { class: 'icon-btn', title: 'Bildirimler', onclick: () => toggleBell() }, '🔔', unreadCount() ? h('span', { class: 'bell-n' }, unreadCount()) : null) : null,
     clockEl,
-    loginRequired() && currentStaff() ? h('button', { class: 'pill-btn', title: 'Çıkış yap', onclick: () => { logout(); render(); } }, icon('user'), currentStaff().name, ' · Çıkış') : null,
+    loginRequired() && currentStaff() ? h('button', { class: 'pill-btn', title: 'Hesap ayarları', onclick: () => accountModal() }, icon('user'), currentStaff().name) : null,
+    loginRequired() && currentStaff() ? h('button', { class: 'pill-btn', title: 'Çıkış yap', onclick: () => doLogout() }, 'Çıkış') : null,
     h('button', { class: 'icon-btn', title: 'Tam ekran', onclick: () => toggleFullscreen() }, icon('eye')),
   );
 }
 
 export function render() {
-  if (!isLoggedIn()) { app.replaceChildren(renderLogin(() => { location.hash = '#/tables'; render(); })); return; }
+  if (!isLoggedIn()) { app.replaceChildren((S().cloudSync ? renderCloudLogin : renderLogin)(() => { location.hash = '#/tables'; render(); })); return; }
   const route = (location.hash.replace(/^#\//, '') || 'tables').split('/');
   if (route[0] === 'reports' && !can('raporlar')) { location.hash = '#/tables'; return; }
-  const view = route[0] === 'kitchen' ? renderKitchen() : route[0] === 'reports' ? renderReports() : route[0] === 'ticket' ? renderTicket(route[1]) : route[0] === 'settings' ? renderSettings(route[1] || 'genel') : renderTables(decodeURIComponent(route[1] || ''));
+  const NEEDS = { ai: 'raporlar', reports: 'raporlar', finance: 'finans', logs: 'raporlar', cash: 'odeme' };
+  if (NEEDS[route[0]] && !can(NEEDS[route[0]])) { location.hash = '#/tables'; return; }
+  if (route[0] === 'status' && !(can('odeme') || can('ayarlar'))) { location.hash = '#/tables'; return; }
+  document.documentElement.dataset.theme = S().darkMode ? 'dark' : 'light';
+  document.body.style.zoom = String((S().fontPct || 100) / 100);
+  document.body.classList.toggle('noanim', S().animations === false);
+  const EX = { ai: renderAssistant, cash: renderCash, status: renderStatus, finance: renderFinance, logs: renderLogs, tasks: renderTasks };
+  const view = EX[route[0]] ? EX[route[0]]() : route[0] === 'kitchen' ? renderKitchen() : route[0] === 'reports' ? renderReports() : route[0] === 'ticket' ? renderTicket(route[1]) : route[0] === 'settings' ? renderSettings(route[1] || 'genel') : renderTables(decodeURIComponent(route[1] || ''));
   const kids = Array.isArray(view) ? view : [view];
   const bar = topBar(route);
   if (DOCKED.includes(route[0]) && !isMobile()) {
-    app.replaceChildren(bar, h('div', { class: 'shell' }, navOpen ? sideNav(location.hash) : null, h('div', { class: 'content' }, ...kids)));
+    app.replaceChildren(...[bar, h('div', { class: 'shell' }, navOpen ? sideNav(location.hash) : null, h('div', { class: 'content' }, ...kids)), bellPanel()].filter(Boolean)); checkNew();
   } else {
     const extra = drawer ? h('div', { class: 'drawer-bg', onclick: () => { drawer = false; render(); } }, h('div', { class: 'drawer', onclick: (e) => e.stopPropagation() }, sideNav(location.hash, () => {}))) : null;
-    app.replaceChildren(bar, ...kids, extra);
+    app.replaceChildren(...[bar, ...kids, extra, bellPanel()].filter(Boolean)); checkNew();
   }
 }
 
 async function boot() {
   try {
     await initStore();
+    restoreSession();
+    await initCloud();
   } catch (e) {
     app.textContent = 'Veri yüklenemedi: ' + e; return;
   }
@@ -80,6 +123,7 @@ async function boot() {
   setInterval(() => { if (location.hash.startsWith('#/tables') || location.hash.startsWith('#/kitchen') || !location.hash) { if (!document.querySelector('.modal-bg')) render(); } }, 30000);
   setInterval(() => { const e = lastSaveError(); if (e) toast('Kayıt hatası: ' + e, 'err'); }, 20000);
   render();
+  initLan(); initQr();
 }
 let pendingRender = false;
 new MutationObserver(() => { if (pendingRender && !document.querySelector('.modal-bg')) { pendingRender = false; render(); } }).observe(document.body, { childList: true });

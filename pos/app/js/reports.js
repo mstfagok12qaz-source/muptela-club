@@ -8,7 +8,7 @@ let preset = 'bugun';
 let from = '', to = '';
 
 const startOfDay = (ms) => { const d = new Date(ms); d.setHours(0, 0, 0, 0); return d.getTime(); };
-function range() {
+export function rangeFor(preset, from, to) {
   const now = Date.now(); const day = 86400000; const t0 = startOfDay(now);
   if (preset === 'bugun') return [t0, t0 + day];
   if (preset === 'dun') return [t0 - day, t0];
@@ -18,6 +18,8 @@ function range() {
   const a = from ? new Date(from + 'T00:00:00').getTime() : t0; const b = to ? new Date(to + 'T00:00:00').getTime() + day : a + day;
   return [a, b];
 }
+
+const range = () => rangeFor(preset, from, to);
 
 export function computeReport(tickets, [a, b]) {
   const closed = tickets.filter((t) => t.status === 'closed' && (t.closedAt || t.openedAt) >= a && (t.closedAt || t.openedAt) < b);

@@ -1,0 +1,230 @@
+// Müptela Club bulut senkronu (Aşama 2): hesaplar Club'ın Firestore'una sunucu fonksiyonuyla yazılır,
+// diğer cihazlardaki değişiklikler çekilir. Kasa PC'si ve telefon aynı hesapları görür.
+// Yalnızca fetch kullanır; hem kurulu programda hem telefon tarayıcısında çalışır.
+import { h } from './util.js';
+import { S, getData, mutate, subscribe, logAct } from './store.js';
+import { setCloudStaff } from './auth.js';
+import { PRESETS, normalizePerms } from './perms.js';
+import { toast } from './ui.js';
+import { GRADIENTS } from './seed.js';
+import { codeOf } from './util.js';
+
+const ORDER_ROLES = ['admin', 'manager', 'cashier', 'waiter'];
+export const ROLE_LABEL = { admin: 'Müdür', manager: 'Müdür', cashier: 'Kasiyer', waiter: 'Garson' };
+export const ROLE_PERMS = { admin: PRESETS.yonetici.perms, manager: PRESETS.yonetici.perms, cashier: PRESETS.kasiyer.perms, waiter: PRESETS.garson.perms };
+
+const C = () => S().cloud;
+let tok = { id: '', exp: 0 }; let me = null; let busy = false; let timer = null; let lastSync = '';
+export const cloudState = { on: false, ok: false, error: '', lastAt: 0 };
+
+function ep() {
+  const c = C(); const tb = (c.testBase || '').replace(/\/+$/, '');
+  const p = encodeURIComponent(c.projectId);
+  if (tb) return { id: `${tb}/identity`, sec: `${tb}/secure`, fs: `${tb}/firestore/v1/projects/${p}/databases/(default)/documents`, fn: (n) => `${tb}/fn/${n}` };
+  return { id: 'https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword', sec: 'https://securetoken.googleapis.com/v1/token', fs: `https://firestore.googleapis.com/v1/projects/${p}/databases/(default)/documents`, fn: (n) => `https://${c.region || 'us-central1'}-${c.projectId}.cloudfunctions.net/${n}` };
+}
+const post = async (url, body, headers = {}) => {
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
+  let j = null; try { j = await r.json(); } catch { /* boş */ }
+  return { ok: r.ok, status: r.status, j };
+};
+
+const fsVal = (v) => {
+  if (!v) return null;
+  if ('stringValue' in v) return v.stringValue; if ('integerValue' in v) return Number(v.integerValue); if ('doubleValue' in v) return Number(v.doubleValue);
+  if ('booleanValue' in v) return v.booleanValue; if ('nullValue' in v) return null; if ('timestampValue' in v) return v.timestampValue;
+  if ('arrayValue' in v) return (v.arrayValue.values || []).map(fsVal);
+  if ('mapValue' in v) return Object.fromEntries(Object.entries(v.mapValue.fields || {}).map(([k, x]) => [k, fsVal(x)]));
+  return null;
+};
+const fsDoc = (d) => ({ id: d.name.split('/').pop(), ...Object.fromEntries(Object.entries(d.fields || {}).map(([k, v]) => [k, fsVal(v)])) });
+
+async function idToken() {
+  if (tok.id && Date.now() < tok.exp - 60000) return tok.id;
+  const c = C(); if (!c.refreshToken) throw new Error('Oturum yok.');
+  const r = await fetch(`${ep().sec}?key=${encodeURIComponent(c.apiKey)}`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: `grant_type=refresh_token&refresh_token=${encodeURIComponent(c.refreshToken)}` });
+  const j = await r.json();
+  if (!r.ok || !j.id_token) { const e = new Error('Oturum süresi doldu; yeniden giriş yapın.'); e.auth = true; throw e; }
+  tok = { id: j.id_token, exp: Date.now() + Number(j.expires_in || 3600) * 1000 };
+  if (j.refresh_token && j.refresh_token !== c.refreshToken) mutate((d) => { d.settings.cloud.refreshToken = j.refresh_token; }, { silent: true });
+  return tok.id;
+}
+async function fsGet(path) {
+  const r = await fetch(`${ep().fs}/${path}`, { headers: { Authorization: 'Bearer ' + (await idToken()) } });
+  if (r.status === 404) return null; if (!r.ok) throw new Error(`Okunamadı (${r.status}).`);
+  return fsDoc(await r.json());
+}
+async function fsList(col) {
+  const out = []; let pt = '';
+  for (let i = 0; i < 20; i++) {
+    const r = await fetch(`${ep().fs}/${col}?pageSize=300${pt ? '&pageToken=' + encodeURIComponent(pt) : ''}`, { headers: { Authorization: 'Bearer ' + (await idToken()) } });
+    if (!r.ok) throw new Error(`${col} okunamadı (${r.status}).`);
+    const j = await r.json(); (j.documents || []).forEach((d) => out.push(fsDoc(d)));
+    if (!j.nextPageToken) break; pt = j.nextPageToken;
+  }
+  return out;
+}
+async function callFn(name, data) {
+  const r = await post(ep().fn(name), { data }, { Authorization: 'Bearer ' + (await idToken()) });
+  if (!r.ok) { const e = new Error((r.j && r.j.error && r.j.error.message) || `Hata ${r.status}`); e.code = r.j && r.j.error && r.j.error.status; throw e; }
+  return r.j.result;
+}
+
+async function loadStaff(uid) {
+  const s = await fsGet(`staff/${uid}`);
+  if (!s || s.active !== true) throw new Error('Bu hesap personel olarak tanımlı değil veya pasif.');
+  if (!ORDER_ROLES.includes(s.role)) throw new Error('Bu rol POS kullanamaz (garson, kasiyer veya müdür olmalı).');
+  me = { id: 'cloud:' + uid, uid, name: s.name || s.email || 'Personel', role: s.role, perms: Array.isArray(s.perms) && s.perms.length ? normalizePerms(s.perms) : ROLE_PERMS[s.role], active: true, cloud: true };
+  setCloudStaff(me);
+  return me;
+}
+export async function cloudLogin(email, password) {
+  email = String(email || '').trim(); if (email && !email.includes('@')) email = email.toLowerCase() + '@personel.muptela.local'; // kullanıcı adı ile giriş
+  const c = C(); if (!c.apiKey || !c.projectId) return { ok: false, error: 'Firebase bilgileri eksik (Ayarlar › Club Bağlantısı).' };
+  const r = await post(`${ep().id}?key=${encodeURIComponent(c.apiKey)}`, { email, password, returnSecureToken: true });
+  if (!r.ok || !r.j || !r.j.idToken) return { ok: false, error: 'Giriş yapılamadı: e-posta veya şifre hatalı.' };
+  tok = { id: r.j.idToken, exp: Date.now() + Number(r.j.expiresIn || 3600) * 1000 };
+  mutate((d) => { d.settings.cloud.refreshToken = r.j.refreshToken; d.settings.cloud.email = email; }, { silent: true });
+  try { await loadStaff(r.j.localId); } catch (e) { cloudLogout(); return { ok: false, error: e.message }; }
+  startSync(); logAct('Club hesabıyla giriş', me.name);
+  return { ok: true, staff: me };
+}
+export async function cloudResume() {
+  if (!C().refreshToken) return false;
+  try { const t = await idToken(); const uid = JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).user_id; await loadStaff(uid); startSync(); return true; } catch { return false; }
+}
+export function cloudLogout() {
+  stopSync(); tok = { id: '', exp: 0 }; me = null; setCloudStaff(null);
+  mutate((d) => { d.settings.cloud.refreshToken = ''; }, { silent: true });
+}
+
+// ---------- Menü / masa eşitleme (Club tek kaynak; POS'a özel alanlar korunur) ----------
+export async function syncMenu() {
+  const [cats, items, tabs] = await Promise.all([fsList('menuCategories'), fsList('menuItems'), fsList('tables')]);
+  mutate((d) => {
+    if (!d.items.some((i) => i.clubOnly)) { d.categories = []; d.items = []; d.tables = []; d.settings.areas = []; d.tickets.forEach((t) => { if (t.status === 'open' && t.tableId) t.tableId = null; }); } // ilk eşitleme: örnek (demo) menü/masalar Club'unkilerle değişir
+    const ids = new Set(cats.map((k) => k.id));
+    cats.forEach((k, i) => {
+      const cur = d.categories.find((x) => x.id === k.id); const g = GRADIENTS[i % GRADIENTS.length];
+      const base = { name: String(k.name || k.title || 'Kategori'), order: Number(k.order ?? i + 1), active: k.active !== false };
+      if (cur) Object.assign(cur, base); else d.categories.push({ id: k.id, code: codeOf(base.name), c1: g[0], c2: g[1], image: '', printerId: '', ...base });
+    });
+    d.categories.forEach((x) => { if (x.fromClub !== false && !ids.has(x.id) && x.clubOnly) x.active = false; });
+    cats.forEach((k) => { const x = d.categories.find((q) => q.id === k.id); if (x) x.clubOnly = true; });
+    const iids = new Set(items.map((k) => k.id));
+    items.forEach((k) => {
+      const cur = d.items.find((x) => x.id === k.id); const img = typeof k.imageUrl === 'string' ? k.imageUrl : (typeof k.image === 'string' && /^https:/.test(k.image) ? k.image : '');
+      const base = { name: String(k.name || 'Ürün'), categoryId: k.categoryId || '', priceKurus: Number.isFinite(k.priceKurus) ? k.priceKurus : 0, active: k.active !== false, available: k.available !== false, clubOnly: true };
+      if (cur) { Object.assign(cur, base); if (img && (!cur.image || /^https:/.test(cur.image))) cur.image = img; } else d.items.push({ id: k.id, image: img, vat: 10, costKurus: 0, options: [], order: Number(k.order ?? 999), ...base });
+    });
+    d.items.forEach((x) => { if (x.clubOnly && !iids.has(x.id)) x.active = false; });
+    tabs.forEach((k, i) => {
+      const cur = d.tables.find((x) => x.id === k.id); const base = { name: String(k.name || 'Masa'), area: String(k.area || 'Salon'), order: Number(k.order ?? i + 1), active: k.active !== false };
+      if (cur) Object.assign(cur, base); else d.tables.push({ id: k.id, ...base });
+    });
+    const areas = new Set(d.settings.areas); tabs.forEach((k) => { if (k.area) areas.add(String(k.area)); }); d.settings.areas = [...areas];
+  }, { silent: true });
+  mutate(() => {});
+  return { cats: cats.length, items: items.length, tables: tabs.length };
+}
+
+// ---------- Hesap eşitleme ----------
+const strip = (t) => JSON.stringify({ n: t.name, k: t.kind, tb: t.tableId, nt: t.note, d: t.discountKurus || 0, s: t.status, l: t.lines.map((l) => [l.lid, l.itemId, l.name, l.qty, l.priceKurus, l.extraKurus || 0, l.note || '', l.sentQty || 0, (l.options || []).map((o) => o.group + ':' + o.choice)]), p: t.payments.map((p) => [p.id, p.amountKurus, p.methodId]) });
+const metaOf = (d, id) => ((d.cloudMeta ||= {})[id] ||= { rev: 0, hash: '', lids: [], pids: [] });
+
+async function restoreFromServer(id) {
+  let s = null; try { s = await fsGet(`posTickets/${id}`); } catch { return; } // ağ yoksa dokunma
+  mutate((x) => {
+    const i = x.tickets.findIndex((q) => q.id === id);
+    if (!s || s.status === 'deleted') { if (i >= 0) x.tickets.splice(i, 1); delete x.cloudMeta[id]; return; }
+    const t = { id: s.id, no: s.no, tableId: s.tableId || null, name: s.name, kind: s.kind, staff: s.staff, openedAt: s.openedAt, closedAt: s.closedAt || null, discountKurus: s.discountKurus || 0, note: s.note || '', status: s.status, lines: s.lines || [], payments: s.payments || [] };
+    if (i >= 0) x.tickets[i] = t; else x.tickets.push(t);
+    x.cloudMeta[id] = { rev: s.rev, hash: strip(t), lids: t.lines.map((l) => l.lid), pids: t.payments.map((p) => p.id) };
+  });
+}
+
+async function pushDirty() {
+  const d = getData(); d.cloudMeta ||= {};
+  const local = new Map(d.tickets.map((t) => [t.id, t]));
+  // silinenler
+  for (const id of Object.keys(d.cloudMeta)) {
+    if (local.has(id) || d.cloudMeta[id].deleted) continue;
+    try { await callFn('posKaydet', { ticket: { id, status: 'deleted', lines: [], payments: [], cancelReason: d.cloudMeta[id].cancelReason || '' }, removed: d.cloudMeta[id].lids, removedPayments: d.cloudMeta[id].pids }); } catch (e) { if (e.auth) throw e; toast('Hesap silinemedi: ' + e.message, 'err'); }
+    mutate((x) => { delete x.cloudMeta[id]; }, { silent: true });
+  }
+  for (const t of d.tickets) {
+    const m = d.cloudMeta[t.id];
+    if (!m && !t.lines.length && t.status === 'open') continue;
+    const h0 = strip(t);
+    if (m && m.hash === h0) continue;
+    const lids = t.lines.map((l) => l.lid); const pids = t.payments.map((p) => p.id);
+    const removed = m ? m.lids.filter((x) => !lids.includes(x)) : []; const removedPayments = m ? m.pids.filter((x) => !pids.includes(x)) : [];
+    let res;
+    try { res = await callFn('posKaydet', { ticket: t, removed, removedPayments }); } catch (e) {
+      if (e.auth) throw e;
+      toast('Buluta yazılamadı: ' + e.message, 'err');
+      if (/yetki|kapatılmış|silinmiş|silinemez|tamamlanmadan|Boş hesap/i.test(e.message)) await restoreFromServer(t.id); // izin verilmeyen değişiklik geri alınır; aynı hata tekrarlanmaz
+      continue;
+    }
+    const sv = res.ticket; const now = strip(t);
+    mutate((x) => {
+      const cur = x.tickets.find((q) => q.id === t.id); const mm = (x.cloudMeta[t.id] ||= {});
+      mm.rev = sv.rev; mm.lids = sv.lines.map((l) => l.lid); mm.pids = sv.payments.map((p) => p.id);
+      if (cur && strip(cur) === now) { Object.assign(cur, { no: sv.no, lines: sv.lines, payments: sv.payments, discountKurus: sv.discountKurus, status: sv.status, closedAt: sv.closedAt, name: sv.name, note: sv.note }); mm.hash = strip(cur); } else mm.hash = h0; // kullanıcı bu sırada değiştirdiyse üstüne yazma
+    }, { silent: strip(t) === strip(sv) });
+  }
+}
+
+async function pullChanges() {
+  const d = getData(); d.cloudMeta ||= {};
+  if (!lastSync) lastSync = d.cloudLastSync || new Date(Date.now() - 3 * 86400000).toISOString();
+  const r = await post(`${ep().fs.replace(/\/documents$/, '')}/documents:runQuery`, { structuredQuery: { from: [{ collectionId: 'posTickets' }], where: { fieldFilter: { field: { fieldPath: 'updatedAt' }, op: 'GREATER_THAN', value: { timestampValue: lastSync } } }, orderBy: [{ field: { fieldPath: 'updatedAt' }, direction: 'ASCENDING' }], limit: 300 } }, { Authorization: 'Bearer ' + (await idToken()) });
+  if (!r.ok) throw new Error(`Hesaplar okunamadı (${r.status}).`);
+  const docs = (r.j || []).filter((x) => x.document).map((x) => fsDoc(x.document)); if (!docs.length) return;
+  mutate((x) => {
+    for (const s of docs) {
+      const m = (x.cloudMeta[s.id] ||= { rev: 0, hash: '', lids: [], pids: [] });
+      lastSync = s.updatedAt > lastSync ? s.updatedAt : lastSync;
+      if ((m.rev || 0) >= s.rev) continue;
+      const i = x.tickets.findIndex((q) => q.id === s.id); const cur = i >= 0 ? x.tickets[i] : null;
+      if (s.status === 'deleted') { if (i >= 0) x.tickets.splice(i, 1); delete x.cloudMeta[s.id]; continue; }
+      if (cur && m.hash && strip(cur) !== m.hash) continue; // yerelde gönderilmemiş değişiklik var; sıradaki gönderimde sunucu birleştirir
+      const t = { id: s.id, no: s.no, tableId: s.tableId || null, name: s.name, kind: s.kind, staff: s.staff, openedAt: s.openedAt, closedAt: s.closedAt || null, discountKurus: s.discountKurus || 0, note: s.note || '', status: s.status, lines: s.lines || [], payments: s.payments || [] };
+      if (cur) x.tickets[i] = t; else x.tickets.push(t);
+      m.rev = s.rev; m.hash = strip(t); m.lids = t.lines.map((l) => l.lid); m.pids = t.payments.map((p) => p.id);
+    }
+    x.cloudLastSync = lastSync;
+  });
+}
+
+export async function syncOnce() {
+  if (busy || !me) return; busy = true;
+  try { await pushDirty(); await pullChanges(); cloudState.ok = true; cloudState.error = ''; cloudState.lastAt = Date.now(); }
+  catch (e) { cloudState.ok = false; cloudState.error = e.message || String(e); if (e.auth) { stopSync(); } }
+  finally { busy = false; }
+}
+let unsub = null;
+function startSync() {
+  cloudState.on = true; stopSync(); cloudState.on = true;
+  timer = setInterval(syncOnce, 3000); let deb = null; unsub = subscribe(() => { clearTimeout(deb); deb = setTimeout(syncOnce, 700); });
+  syncOnce(); const d = getData(); if (!d.items.some((i) => i.clubOnly)) syncMenu().catch((e) => toast('Menü alınamadı: ' + e.message, 'err'));
+}
+function stopSync() { clearInterval(timer); timer = null; if (unsub) unsub(); unsub = null; cloudState.on = false; }
+
+// Telefon web sürümü: cloud-config.json içindeki herkese açık Firebase bilgileri otomatik uygulanır.
+export async function initCloud() {
+  try {
+    const r = await fetch('cloud-config.json', { cache: 'no-store' });
+    if (r.ok) { const j = await r.json(); if (j.apiKey && j.projectId) mutate((d) => { Object.assign(d.settings.cloud, { apiKey: j.apiKey, projectId: j.projectId, region: j.region || 'us-central1' }); if (j.forceCloud) d.settings.cloudSync = true; }, { silent: true }); }
+  } catch { /* yok say */ }
+  if (S().cloudSync) await cloudResume();
+}
+
+// Giriş ekranı (bulut modunda)
+export function renderCloudLogin(onOk) {
+  const err = h('div', { class: 'login-err' }); const em = h('input', { class: 'inp', type: 'text', autocapitalize: 'none', autocomplete: 'username', placeholder: 'Kullanıcı adı', value: C().email || '' });
+  const pw = h('input', { class: 'inp', type: 'password', autocomplete: 'current-password', placeholder: 'Şifre' }); const btn = h('button', { class: 'btn primary', style: { width: '100%' } }, 'Giriş yap');
+  const go = async () => { btn.disabled = true; err.textContent = ''; const r = await cloudLogin(em.value.trim(), pw.value); btn.disabled = false; pw.value = ''; if (r.ok) onOk(); else err.textContent = r.error; };
+  btn.onclick = go; pw.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+  return h('div', { class: 'login' }, h('div', { class: 'login-card' }, h('img', { src: 'assets/logo.png', alt: '', style: { width: '72px', borderRadius: '14px' } }), h('h2', null, 'Müptela POS'), h('p', { class: 'lead' }, 'Club personel hesabınızla giriş yapın.'), em, pw, err, btn));
+}

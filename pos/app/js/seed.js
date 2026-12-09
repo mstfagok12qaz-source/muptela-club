@@ -14,6 +14,9 @@ export const PAY_KINDS = [
 
 export const DEFAULT_RECEIPT = `<div class="c b big">{{business}}</div>
 {{#if header}}<div class="c small">{{header}}</div>{{/if}}
+{{#if address}}<div class="c small">{{address}}</div>{{/if}}
+{{#if phone}}<div class="c small">Tel: {{phone}}</div>{{/if}}
+{{#if taxNo}}<div class="c small">Vergi No: {{taxNo}}</div>{{/if}}
 <hr>
 <div class="row"><span>Tarih</span><span>{{date}} {{time}}</span></div>
 <div class="row"><span>Hesap</span><span>#{{ticketNo}} · {{tableName}}</span></div>
@@ -27,6 +30,8 @@ export const DEFAULT_RECEIPT = `<div class="c b big">{{business}}</div>
 <hr>
 {{#if discount}}<div class="row"><span>İndirim</span><span>-{{discount}}</span></div>{{/if}}
 <div class="row b big"><span>TOPLAM</span><span>{{total}}</span></div>
+{{#if totalUsd}}<div class="row small"><span>Dolar karşılığı</span><span>{{totalUsd}}</span></div>{{/if}}
+{{#if totalEur}}<div class="row small"><span>Euro karşılığı</span><span>{{totalEur}}</span></div>{{/if}}
 {{#each payments}}<div class="row small"><span>{{name}}</span><span>{{amount}}</span></div>{{/each}}
 {{#if change}}<div class="row small"><span>Para üstü</span><span>{{change}}</span></div>{{/if}}
 {{#if remaining}}<div class="row b"><span>KALAN</span><span>{{remaining}}</span></div>{{/if}}
@@ -95,10 +100,20 @@ export function seedData() {
       receiptHeader: 'Reyhanlı / Hatay', receiptFooter: 'Afiyet olsun, yine bekleriz.', receiptWidthMm: 80,
       receiptTemplate: DEFAULT_RECEIPT, kitchenTemplate: DEFAULT_KITCHEN, receiptPrinterId: '', defaultKitchenPrinterId: '',
       requireLogin: false, recoveryCode: '',
-      cloud: { apiKey: '', projectId: 'muptela-clup', email: '' },
+      address: '', phone: '', taxNo: '', fx: { usd: 0, eur: 0 },
+      sound: 'bip', darkMode: false, coloredTiles: true, animations: true, fontPct: 100, listView: false,
+      confirmPopup: true, lineNoteMode: 'istege', cancelReasonMode: 'kapali', backAfterSend: false, askGuests: false, autoClose: true,
+      lanEnabled: false, lanPort: 8787, menuShowPrices: true, menuShowUnavail: true, menuIntro: 'Hoş geldiniz! Siparişinizi garsonumuza iletebilirsiniz.', menuBaseUrl: '',
+      displayEnabled: false, displayMonitor: 1, displayMsg: 'Hoş geldiniz', displayIdleSec: 6, displayFooter: 'Afiyet olsun',
+      webhookUrl: '', webhookSecret: '', webhookOnClose: true, webhookOnSend: false, apiOrderEnabled: false, apiToken: '',
+      aiEnabled: false, aiKey: '', aiModel: 'claude-sonnet-5-5',
+      cloudSync: false,
+      cloud: { apiKey: '', projectId: 'muptela-clup', email: '', region: 'us-central1', refreshToken: '', testBase: '' },
     },
     categories: cats, items, tables, tickets,
-    payMethods: [pm('Nakit', 'nakit', 1), pm('Kredi Kartı', 'kart', 2), pm('Yemek Kartı', 'yemek', 3), pm('Havale', 'havale', 4), pm('İkram', 'ikram', 5), pm('Cari', 'cari', 6)],
+    payMethods: [pm('Nakit', 'nakit', 1), pm('Kredi Kartı', 'kart', 2), pm('Yemek Kartı', 'yemek', 3), pm('Havale', 'havale', 4), { ...pm('İkram', 'ikram', 5), reasonMode: 'istege' }, pm('Cari', 'cari', 6)],
     printers: [], cari: [], counters: { ticket: no }, history: [],
+    cash: [], finance: [], logs: [], tasks: [], campaigns: [{ id: uid(), name: 'Yüzde 10 indirim', type: 'yuzde', value: 10, minKurus: 0, active: true }],
+    optionTemplates: [{ id: uid(), name: 'Şeker', required: false, multiple: false, choices: [{ name: 'Sade', extraKurus: 0 }, { name: 'Az şekerli', extraKurus: 0 }, { name: 'Orta', extraKurus: 0 }, { name: 'Şekerli', extraKurus: 0 }] }, { id: uid(), name: 'Boy', required: true, multiple: false, choices: [{ name: 'Küçük', extraKurus: 0 }, { name: 'Orta', extraKurus: 1000 }, { name: 'Büyük', extraKurus: 2000 }] }],
   };
 }

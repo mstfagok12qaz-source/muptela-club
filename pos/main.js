@@ -28,25 +28,205 @@ function createWindow() {
   win.webContents.on('before-input-event', (e, i) => { if (i.type === 'keyDown' && (i.key === 'F12' || (i.control && i.shift && i.key.toLowerCase() === 'i'))) win.webContents.toggleDevTools(); });
 }
 
+
+// ---------- Yerel sunucu (127.0.0.1) ve isteğe bağlı yerel ağ sunucusu (QR menü / ek ekran / dış sipariş) ----------
+const os = require('os');
+const https = require('https');
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff2': 'font/woff2' };
+const live = { menu: null, display: null, orders: [], cfg: { enabled: false, port: 8787, apiEnabled: false, apiToken: '', guest: { order: false, call: false, calls: ['Garson çağır', 'Hesap iste'] } }, guestIn: [], guestStatus: {}, rate: {}, couriers: {}, courierIn: [] };
+const rid = () => require('crypto').randomBytes(9).toString('hex');
+function rateOk(key, max, ms) { const n = Date.now(); const a = (live.rate[key] || []).filter((t) => n - t < ms); if (a.length >= max) { live.rate[key] = a; return false; } a.push(n); live.rate[key] = a; return true; }
+let lanSrv = null; let displayWin = null;
+const LAN_FILES = new Set(['/menu.html', '/display.html', '/courier.html', '/assets/logo.png']);
+let lanSrvS = null; // https (konum paylaşımı için tarayıcılar güvenli bağlantı ister)
+
+function makeHandler(lan) {
+  return (req, res) => {
+    const send = (code, type, body) => { res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' }); res.end(body); };
+    try {
+      const u = new URL(req.url, 'http://x');
+      let rel = decodeURIComponent(u.pathname);
+      if (req.method === 'OPTIONS') return send(204, 'text/plain', '');
+      if (rel === '/api/order' && req.method === 'POST') {
+        const tok = (req.headers['x-token'] || (req.headers.authorization || '').replace(/^Bearer\s+/i, '') || u.searchParams.get('token') || '');
+        if (!live.cfg.apiEnabled || !live.cfg.apiToken || tok !== live.cfg.apiToken) return send(401, 'application/json', '{"ok":false,"error":"yetkisiz"}');
+        let body = ''; let big = false;
+        req.on('data', (c) => { body += c; if (body.length > 200000) { big = true; req.destroy(); } });
+        req.on('end', () => {
+          if (big) return;
+          try {
+            const j = JSON.parse(body);
+            const items = (Array.isArray(j.items) ? j.items : []).map((x) => ({ name: String(x.name || '').slice(0, 120), qty: Math.max(1, Math.min(99, parseInt(x.qty) || 1)), note: String(x.note || '').slice(0, 200) })).filter((x) => x.name);
+            if (!items.length) return send(400, 'application/json', '{"ok":false,"error":"items bos"}');
+            const o = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: Date.now(), source: String(j.source || 'API').slice(0, 40), customer: String(j.customer || '').slice(0, 80), phone: String(j.phone || '').slice(0, 30), address: String(j.address || '').slice(0, 200), note: String(j.note || '').slice(0, 300), items };
+            if (live.orders.length < 200) live.orders.push(o);
+            send(200, 'application/json', JSON.stringify({ ok: true, id: o.id }));
+          } catch { send(400, 'application/json', '{"ok":false,"error":"gecersiz json"}'); }
+        });
+        return;
+      }
+      if (rel === '/courier.json' && req.method === 'GET') {
+        const c = live.couriers[String(u.searchParams.get('k') || '').slice(0, 64)];
+        return send(c ? 200 : 404, 'application/json', JSON.stringify(c ? { ok: true, name: c.name, orders: c.orders, at: Date.now() } : { ok: false }));
+      }
+      if ((rel === '/courier/status' || rel === '/courier/loc') && req.method === 'POST') {
+        let body = ''; let big = false;
+        req.on('data', (c) => { body += c; if (body.length > 4000) { big = true; req.destroy(); } });
+        req.on('end', () => {
+          if (big) return;
+          let j; try { j = JSON.parse(body); } catch { return send(400, 'application/json', '{"ok":false}'); }
+          const k = String(j.k || '').slice(0, 64); const c = live.couriers[k]; if (!c) return send(404, 'application/json', '{"ok":false}');
+          if (live.courierIn.length > 500) return send(429, 'application/json', '{"ok":false}');
+          if (rel === '/courier/loc') {
+            const lat = Number(j.lat); const lng = Number(j.lng); if (!(Math.abs(lat) <= 90 && Math.abs(lng) <= 180)) return send(400, 'application/json', '{"ok":false}');
+            live.courierIn.push({ type: 'loc', k, lat, lng, acc: Math.round(Number(j.acc) || 0), at: Date.now() });
+          } else {
+            const st = ['yolda', 'teslim'].includes(j.status) ? j.status : null; const oid = String(j.id || '').slice(0, 60);
+            if (!st || !c.orders.some((o) => o.id === oid)) return send(400, 'application/json', '{"ok":false}');
+            live.courierIn.push({ type: 'status', k, id: oid, status: st, at: Date.now() });
+          }
+          send(200, 'application/json', '{"ok":true}');
+        });
+        return;
+      }
+      if (rel.startsWith('/guest/')) {
+        const ip = (req.socket.remoteAddress || '').slice(0, 60); const g = live.cfg.guest || {};
+        const J = (c, o) => send(c, 'application/json', JSON.stringify(o));
+        if (rel === '/guest/status' && req.method === 'GET') { const st = live.guestStatus[String(u.searchParams.get('id') || '').slice(0, 40)]; return st ? J(200, { ok: true, status: st }) : J(404, { ok: false }); }
+        if (req.method !== 'POST') return J(405, { ok: false });
+        let body = ''; let big = false;
+        req.on('data', (c) => { body += c; if (body.length > 30000) { big = true; req.destroy(); } });
+        req.on('end', () => {
+          if (big) return;
+          let j; try { j = JSON.parse(body); } catch { return J(400, { ok: false, error: 'gecersiz' }); }
+          const table = String(j.table || '').slice(0, 40);
+          if (live.guestIn.length > 300) return J(429, { ok: false, error: 'yogun' });
+          if (rel === '/guest/order') {
+            if (!g.order || !live.menu) return J(403, { ok: false, error: 'Sipariş şu an kapalı.' });
+            if (!rateOk('o' + ip, 6, 600000)) return J(429, { ok: false, error: 'Çok sık sipariş. Lütfen garsonumuza danışın.' });
+            const byId = new Map(); (live.menu.categories || []).forEach((c) => c.items.forEach((i) => byId.set(i.id, i)));
+            const lines = []; for (const x of (Array.isArray(j.items) ? j.items.slice(0, 40) : [])) { const it = byId.get(String(x.id)); if (!it || !it.available) continue; lines.push({ id: it.id, name: it.name, price: it.price, qty: Math.max(1, Math.min(20, parseInt(x.qty) || 1)), note: String(x.note || '').slice(0, 120) }); }
+            if (!lines.length) return J(400, { ok: false, error: 'Sepet boş veya ürünler satışta değil.' });
+            const id = rid(); live.guestStatus[id] = 'bekliyor';
+            live.guestIn.push({ kind: 'order', id, at: Date.now(), table, note: String(j.note || '').slice(0, 200), lines });
+            return J(200, { ok: true, id });
+          }
+          if (rel === '/guest/call') {
+            if (!g.call) return J(403, { ok: false, error: 'Garson çağırma kapalı.' });
+            if (!rateOk('c' + ip + table, 2, 60000)) return J(429, { ok: false, error: 'Çağrınız zaten iletildi, birazdan gelecek.' });
+            const reason = (g.calls || []).includes(String(j.reason)) ? String(j.reason) : 'Garson çağır';
+            live.guestIn.push({ kind: 'call', id: rid(), at: Date.now(), table, reason });
+            return J(200, { ok: true });
+          }
+          J(404, { ok: false });
+        });
+        return;
+      }
+      if (rel === '/menu.json') return live.menu ? send(200, 'application/json', JSON.stringify(live.menu)) : send(404, 'application/json', '{}');
+      if (rel === '/display.json') return live.display ? send(200, 'application/json', JSON.stringify(live.display)) : send(404, 'application/json', '{}');
+      if (rel === '/' || rel === '') rel = lan ? '/menu.html' : '/index.html';
+      if (rel === '/menu') rel = '/menu.html';
+      if (lan && !LAN_FILES.has(rel)) return send(403, 'text/plain', 'yasak');
+      const full = path.normalize(path.join(APP_DIR, rel));
+      if (!full.startsWith(APP_DIR)) return send(403, 'text/plain', 'yasak');
+      fs.readFile(full, (err, buf) => {
+        if (err) return send(404, 'text/plain', 'bulunamadi');
+        send(200, MIME[path.extname(full).toLowerCase()] || 'application/octet-stream', buf);
+      });
+    } catch { send(400, 'text/plain', 'hatali istek'); }
+  };
+}
+
+function lanIps() {
+  const out = [];
+  for (const list of Object.values(os.networkInterfaces())) for (const n of list || []) if (n.family === 'IPv4' && !n.internal) out.push(n.address);
+  return out;
+}
+
+function postJson(urlStr, headers, bodyStr, timeoutMs = 20000) {
+  return new Promise((resolve) => {
+    let u; try { u = new URL(urlStr); } catch { return resolve({ ok: false, error: 'Adres geçersiz.' }); }
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return resolve({ ok: false, error: 'Yalnızca http/https.' });
+    const lib = u.protocol === 'https:' ? https : http;
+    const r = lib.request(u, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(bodyStr), ...headers }, timeout: timeoutMs }, (res) => {
+      let b = ''; res.on('data', (c) => { if (b.length < 200000) b += c; });
+      res.on('end', () => resolve({ ok: res.statusCode >= 200 && res.statusCode < 300, status: res.statusCode, body: b }));
+    });
+    r.on('timeout', () => { r.destroy(); resolve({ ok: false, error: 'Zaman aşımı.' }); });
+    r.on('error', (e) => resolve({ ok: false, error: e.message }));
+    r.write(bodyStr); r.end();
+  });
+}
+
+function stopLan() { return new Promise((r) => { if (lanSrvS) { try { lanSrvS.close(); } catch { /* yok say */ } lanSrvS = null; } if (!lanSrv) return r(); const s = lanSrv; lanSrv = null; s.close(() => r()); setTimeout(r, 500); }); }
+async function applyLan(cfg) {
+  live.cfg = { ...live.cfg, ...cfg };
+  const wantLan = !!live.cfg.enabled;
+  const port = Number(live.cfg.port) || 8787;
+  if (lanSrv && (!wantLan || lanSrv.__port !== port)) await stopLan();
+  if (wantLan && !lanSrv) {
+    const err = await new Promise((resolve) => {
+      const s = http.createServer(makeHandler(true));
+      s.on('error', (e) => resolve(e.code === 'EADDRINUSE' ? 'Bu port başka bir programda kullanılıyor; farklı bir port deneyin.' : e.message));
+      s.listen(port, '0.0.0.0', () => { s.__port = port; lanSrv = s; resolve(''); });
+    });
+    if (err) return { ok: false, error: err, ips: lanIps(), port };
+    // https (port+1): kurye telefonunda konum izni için gerekli; sertifika kendi imzalıdır (tarayıcı bir kez uyarı verir)
+    try { const s2 = https.createServer({ key: fs.readFileSync(path.join(__dirname, 'cert', 'lan.key')), cert: fs.readFileSync(path.join(__dirname, 'cert', 'lan.crt')) }, makeHandler(true)); s2.on('error', () => { lanSrvS = null; }); s2.listen(port + 1, '0.0.0.0', () => { lanSrvS = s2; }); } catch { /* https açılamazsa http devam eder */ }
+  }
+  return { ok: true, running: !!lanSrv, port, httpsPort: port + 1, ips: lanIps() };
+}
+
+ipcMain.handle('lan:config', (_e, cfg) => applyLan(cfg || {}));
+ipcMain.handle('lan:publish', (_e, p) => { if (p && p.menu !== undefined) live.menu = p.menu; if (p && p.display !== undefined) live.display = p.display; if (p && p.couriers !== undefined) live.couriers = p.couriers; return true; });
+ipcMain.handle('lan:courierIn', () => { const o = live.courierIn; live.courierIn = []; return o; });
+ipcMain.handle('lan:orders', () => { const o = live.orders; live.orders = []; return o; });
+ipcMain.handle('lan:guestIn', () => { const o = live.guestIn; live.guestIn = []; return o; });
+ipcMain.handle('lan:guestStatus', (_e, map) => { if (map && typeof map === 'object') for (const [k, v] of Object.entries(map)) if (k in live.guestStatus) live.guestStatus[k] = String(v).slice(0, 20); const ks = Object.keys(live.guestStatus); if (ks.length > 2000) ks.slice(0, 1000).forEach((k) => delete live.guestStatus[k]); return true; });
+ipcMain.handle('lan:status', () => ({ running: !!lanSrv, port: lanSrv ? lanSrv.__port : 0, ips: lanIps(), localPort: serverPort }));
+
+ipcMain.handle('display:list', () => require('electron').screen.getAllDisplays().map((d, i) => ({ index: i, label: `Ekran ${i + 1} (${d.bounds.width}×${d.bounds.height})${d.id === require('electron').screen.getPrimaryDisplay().id ? ' — ana' : ''}` })));
+ipcMain.handle('display:open', (_e, { monitor }) => {
+  const { screen } = require('electron');
+  const all = screen.getAllDisplays(); const d = all[Math.min(Math.max(0, monitor | 0), all.length - 1)];
+  if (displayWin && !displayWin.isDestroyed()) displayWin.close();
+  displayWin = new BrowserWindow({ x: d.bounds.x, y: d.bounds.y, width: d.bounds.width, height: d.bounds.height, frame: false, fullscreen: all.length > 1, autoHideMenuBar: true, backgroundColor: '#0E2B22', title: 'Müptela — Müşteri Ekranı', webPreferences: { contextIsolation: true, sandbox: true } });
+  displayWin.setMenuBarVisibility(false);
+  displayWin.loadURL(`http://127.0.0.1:${serverPort}/display.html`);
+  displayWin.webContents.on('before-input-event', (ev, i) => { if (i.type === 'keyDown' && i.key === 'Escape') displayWin.close(); });
+  displayWin.on('closed', () => { displayWin = null; });
+  return { ok: true, multi: all.length > 1 };
+});
+ipcMain.handle('display:close', () => { if (displayWin && !displayWin.isDestroyed()) displayWin.close(); displayWin = null; return true; });
+ipcMain.handle('display:isOpen', () => !!(displayWin && !displayWin.isDestroyed()));
+
+ipcMain.handle('app:autostart', (_e, on) => { if (process.platform !== 'win32' && process.platform !== 'darwin') return false; if (typeof on === 'boolean') app.setLoginItemSettings({ openAtLogin: on, path: process.execPath, args: [] }); return app.getLoginItemSettings().openAtLogin; });
+ipcMain.handle('file:save', async (_e, { name, text }) => {
+  const r = await dialog.showSaveDialog(win, { title: 'Kaydet', defaultPath: name });
+  if (r.canceled || !r.filePath) return { ok: false };
+  fs.writeFileSync(r.filePath, text, 'utf8');
+  return { ok: true, path: r.filePath };
+});
+
+ipcMain.handle('net:webhook', async (_e, { url, secret, body }) => postJson(url, secret ? { 'X-Muptela-Secret': String(secret) } : {}, JSON.stringify(body || {}), 8000));
+
+// Yapay zekâ: Anthropic Messages API (anahtar kullanıcının kendi anahtarıdır, yalnızca bu istekte kullanılır)
+ipcMain.handle('ai:ask', async (_e, { key, model, system, messages }) => {
+  if (!key) return { ok: false, error: 'API anahtarı girilmemiş (Ayarlar › Yapay Zeka).' };
+  const r = await postJson('https://api.anthropic.com/v1/messages', { 'x-api-key': String(key), 'anthropic-version': '2023-06-01' }, JSON.stringify({ model: model || 'claude-sonnet-5-5', max_tokens: 1200, system: String(system || '').slice(0, 30000), messages: (messages || []).slice(-12) }), 60000);
+  if (r.error) return { ok: false, error: r.error };
+  try {
+    const j = JSON.parse(r.body);
+    if (!r.ok) return { ok: false, error: (j.error && j.error.message) || ('Hata ' + r.status) };
+    return { ok: true, text: (j.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('\n') };
+  } catch { return { ok: false, error: 'Yanıt okunamadı.' }; }
+});
+
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 
 app.whenReady().then(async () => {
-  // Ekran dosyaları yalnızca bu bilgisayarın içinden (127.0.0.1) sunulur; dışarıdan erişilemez.
-  const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff2': 'font/woff2' };
   await new Promise((resolve, reject) => {
-    const srv = http.createServer((req, res) => {
-      try {
-        let rel = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-        if (rel === '/' || rel === '') rel = '/index.html';
-        const full = path.normalize(path.join(APP_DIR, rel));
-        if (!full.startsWith(APP_DIR)) { res.writeHead(403); return res.end('yasak'); }
-        fs.readFile(full, (err, buf) => {
-          if (err) { res.writeHead(404); return res.end('bulunamadi'); }
-          res.writeHead(200, { 'Content-Type': MIME[path.extname(full).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-store' });
-          res.end(buf);
-        });
-      } catch { res.writeHead(400); res.end('hatali istek'); }
-    });
+    const srv = http.createServer(makeHandler(false));
     srv.on('error', reject);
     srv.listen(0, '127.0.0.1', () => { serverPort = srv.address().port; resolve(); });
   });

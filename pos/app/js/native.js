@@ -43,3 +43,28 @@ export async function importDataFile() {
 }
 export const toggleFullscreen = () => (isNative ? N.toggleFullscreen() : document.documentElement.requestFullscreen?.());
 export const quitApp = () => (isNative ? N.quit() : window.close());
+
+// ---- Yerel ağ (QR menü, ek ekran, dış sipariş), webhook, yapay zekâ ----
+export const lanConfig = (c) => (isNative ? N.lanConfig(c) : Promise.resolve({ ok: false, error: 'Yalnızca kurulu programda.', ips: [], port: c && c.port }));
+export const lanGuestIn = () => (isNative ? N.lanGuestIn() : Promise.resolve([]));
+export const lanGuestStatus = (m) => (isNative ? N.lanGuestStatus(m) : Promise.resolve(true));
+export const lanStatus = () => (isNative ? N.lanStatus() : Promise.resolve({ running: false, port: 0, ips: [], localPort: 0 }));
+export const lanOrders = () => (isNative ? N.lanOrders() : Promise.resolve([]));
+export const displayList = () => (isNative ? N.displayList() : Promise.resolve([{ index: 0, label: 'Ekran 1 (örnek)' }]));
+export const displayOpen = (o) => (isNative ? N.displayOpen(o) : Promise.resolve({ ok: false, error: 'Yalnızca kurulu programda.' }));
+export const displayClose = () => (isNative ? N.displayClose() : Promise.resolve(true));
+export const displayIsOpen = () => (isNative ? N.displayIsOpen() : Promise.resolve(false));
+export async function lanPublish(p) {
+  if (isNative) return N.lanPublish(p);
+  try { const o = JSON.parse(localStorage.getItem('muptela_lan_snap') || '{}'); localStorage.setItem('muptela_lan_snap', JSON.stringify({ ...o, ...p })); } catch { /* yok say */ }
+  return true;
+}
+export async function saveTextFile(name, text) {
+  if (isNative) return N.saveFile({ name, text });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/html' })); a.download = name; a.click(); return { ok: true };
+}
+export const sendWebhook = (o) => (isNative ? N.webhook(o) : Promise.resolve({ ok: false, error: 'Yalnızca kurulu programda.' }));
+export const aiAsk = (o) => (isNative ? N.aiAsk(o) : Promise.resolve({ ok: false, error: 'Yapay zekâ yalnızca kurulu programda çalışır.' }));
+
+export const autostart = (on) => (isNative && N.autostart ? N.autostart(on) : Promise.resolve(null));
+export const lanCourierIn = () => (isNative ? N.lanCourierIn() : Promise.resolve([]));

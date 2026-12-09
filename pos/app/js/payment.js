@@ -1,13 +1,23 @@
 // Ödeme al penceresi
 import { h, uid, tl, parseTL } from './util.js';
-import { S, getData, mutate, ticketById, ticketTotal, ticketPaid, ticketRemaining, sortedMethods } from './store.js';
+import { S, getData, mutate, logAct, ticketById, ticketTotal, ticketPaid, ticketRemaining, sortedMethods } from './store.js';
 import { openModal, toast, promptBox } from './ui.js';
 import { printReceipt, sendKitchen } from './print.js';
 import { go } from './main.js';
+import { playSound } from './sound.js';
+import { emit, ticketPayload } from './lan.js';
+import { askReason, recordCancel, cancelReason } from './reasons.js';
+import { staffName, can } from './auth.js';
+import { notify } from './notif.js';
 
 export function closeTicket(id, { change = 0 } = {}) {
   if (S().autoKitchen) sendKitchen(id).then((r) => { if (r && r.errors && r.errors.length) toast('Mutfak fişi gönderilemedi: ' + r.errors.join('; '), 'err'); });
-  mutate((d) => { const t = d.tickets.find((x) => x.id === id); if (t) { t.status = 'closed'; t.closedAt = Date.now(); } });
+  { const t0 = ticketById(id); if (t0 && t0.reopenSnap != null) { const nowTot = ticketTotal(t0); const was = t0.reopenSnap; mutate((d) => { delete d.tickets.find((x) => x.id === id).reopenSnap; }, { silent: true }); if (nowTot !== was) { const f = (k) => (k / 100).toFixed(2).replace('.', ',') + ' ₺'; const lid = logAct('Geri açılan hesapta fiyat değişti', `${t0.name}: ${f(was)} → ${f(nowTot)}`); notify({ kind: 'fiyat', title: 'Geri açılan hesapta fiyat değişti', text: `${staffName()} · ${t0.name}: ${f(was)} → ${f(nowTot)}`, logId: lid }); } } }
+  mutate((d) => { const t = d.tickets.find((x) => x.id === id); if (t) { t.status = 'closed'; t.closedAt = Date.now(); t.closedBy = (staffName() || '');
+    for (const l of t.lines) { const it = d.items.find((i) => i.id === l.itemId); if (it && it.stock != null) { it.stock = Math.max(0, it.stock - l.qty); if (it.stock === 0) it.available = false; } } } });
+  logAct('Hesap kapatıldı', (ticketById(id) || {}).name || '');
+  try { playSound('odeme'); } catch (e) {}
+  { const tt = ticketById(id); if (tt) emit('hesap_kapandi', ticketPayload(tt)); }
   const t = ticketById(id);
   if (S().autoReceipt && t && getData().printers.some((x) => x.active !== false)) printReceipt(t, { change }).then((r) => { if (!r.ok) toast('Fiş yazdırılamadı: ' + r.error, 'err'); });
 }
@@ -40,9 +50,14 @@ export function openPayment(ticketId) {
     if (!sel) return;
     let cariName = '';
     if (sel.kind === 'cari') { cariName = await pickCari(amountKurus, t); if (!cariName) return; }
-    mutate((d) => { const x = d.tickets.find((k) => k.id === t.id); x.payments.push({ id: uid(), methodId: sel.id, methodName: sel.name + (cariName ? ' – ' + cariName : ''), kind: sel.kind, amountKurus, at: Date.now() }); });
+    let reason = '';
+    const rm = sel.reasonMode || (sel.kind === 'ikram' ? 'istege' : 'yok');
+    if (rm !== 'yok') { const r = await askReason(rm, { title: sel.name + ' açıklaması', label: `${sel.name} için açıklama` }); if (r === null) return; reason = r; }
+    mutate((d) => { const x = d.tickets.find((k) => k.id === t.id); x.payments.push({ id: uid(), methodId: sel.id, methodName: sel.name + (cariName ? ' – ' + cariName : ''), kind: sel.kind, amountKurus, at: Date.now(), reason }); });
+    if (reason) logAct(sel.name + ' açıklaması', `${t.name} ${tl(amountKurus)}: ${reason}`);
     t = ticketById(ticketId);
-    if (ticketRemaining(t) <= 0) { m.close(); closeTicket(ticketId, { change }); toast(change > 0 ? `Ödeme tamamlandı. Para üstü: ${tl(change)}` : 'Ödeme tamamlandı.'); go('#/tables'); }
+    if (ticketRemaining(t) <= 0 && S().autoClose === false) { m.close(); toast('Ödeme alındı. Hesabı kapatmak için siparişte "Hesabı Kapat"a basın.'); go(location.hash); }
+    else if (ticketRemaining(t) <= 0) { m.close(); closeTicket(ticketId, { change }); toast(change > 0 ? `Ödeme tamamlandı. Para üstü: ${tl(change)}` : 'Ödeme tamamlandı.'); go('#/tables'); }
     else { draw(); }
   }
 
@@ -60,7 +75,7 @@ export function openPayment(ticketId) {
     amt.value = (rem / 100).toFixed(2).replace('.', ',');
     body.replaceChildren(
       h('div', { class: 'kv' }, h('span', null, 'Toplam'), h('b', null, tl(ticketTotal(t)))),
-      ...t.payments.map((p) => h('div', { class: 'kv', style: { color: 'var(--green)' } }, h('span', null, p.methodName), h('span', null, tl(p.amountKurus), ' ', h('button', { class: 'btn sm', title: 'Bu ödemeyi geri al', onclick: () => { mutate((d) => { const x = d.tickets.find((k) => k.id === t.id); x.payments = x.payments.filter((q) => q.id !== p.id); }); t = ticketById(ticketId); draw(); } }, '↩')))),
+      ...t.payments.map((p) => h('div', { class: 'kv', style: { color: 'var(--green)' } }, h('span', null, p.methodName + (p.reason ? ' — ' + p.reason : '')), h('span', null, tl(p.amountKurus), ' ', h('button', { class: 'btn sm', title: 'Bu ödemeyi geri al', onclick: async () => { const rs = await cancelReason('Ödeme'); if (rs === null) return; recordCancel({ what: 'Ödeme geri alındı: ' + p.methodName, ticket: t, amountKurus: p.amountKurus, reason: rs }); mutate((d) => { const x = d.tickets.find((k) => k.id === t.id); x.payments = x.payments.filter((q) => q.id !== p.id); }); t = ticketById(ticketId); draw(); } }, '↩')))),
       h('div', { class: 'kv big' }, h('span', null, 'Kalan'), h('span', { 'data-rem': rem }, tl(rem))),
       h('div', { class: 'paygrid' }, methods.map((x) => h('button', { class: 'pm' + (sel && sel.id === x.id ? ' on' : ''), onclick: () => { sel = x; draw(); } }, x.name))),
       h('label', { class: 'fld' }, h('span', { class: 'fld-l' }, 'Alınan tutar'), amt),

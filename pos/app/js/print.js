@@ -29,7 +29,8 @@ export function receiptVars(t, { change = 0 } = {}) {
   const s = S();
   const rem = ticketRemaining(t);
   return {
-    business: s.business, header: s.receiptHeader, footer: s.receiptFooter, date: dateText(), time: timeText(),
+    business: s.business, header: s.receiptHeader, footer: s.receiptFooter, address: s.address || '', phone: s.phone || '', taxNo: s.taxNo || '', date: dateText(), time: timeText(),
+    totalUsd: s.fx && s.fx.usd > 0 ? '$' + (ticketTotal(t) / 100 / s.fx.usd).toFixed(2) : '', totalEur: s.fx && s.fx.eur > 0 ? '€' + (ticketTotal(t) / 100 / s.fx.eur).toFixed(2) : '',
     ticketNo: t.no, tableName: t.name, staff: t.staff,
     lines: t.lines.map((l) => ({ qty: l.qty, name: l.name, total: tl(lineTotal(l)), price: tl(l.priceKurus + (l.extraKurus || 0)), options: optText(l), note: l.note || '' })),
     subtotal: tl(ticketSub(t)), discount: t.discountKurus ? tl(t.discountKurus) : '', total: tl(ticketTotal(t)),

@@ -2,6 +2,7 @@
 import { loadData, saveData } from './native.js';
 import { seedData } from './seed.js';
 import { uid } from './util.js';
+import * as PERMS_MOD from './perms.js';
 
 let data = null;
 let staffNameFn = null;
@@ -24,9 +25,11 @@ export async function initStore() {
 
 function migrate() {
   const d = data;
-  d.settings ||= {}; d.categories ||= []; d.items ||= []; d.tables ||= []; d.tickets ||= []; d.payMethods ||= []; d.printers ||= []; d.cari ||= []; d.history ||= []; d.counters ||= { ticket: 0 };
-  if (!d.staff || !d.staff.length) d.staff = [{ id: uid(), name: 'Yönetici', role: 'yonetici', pinHash: '', active: true, perms: ['odeme', 'indirim', 'iptal', 'tasima', 'raporlar', 'ayarlar', 'personel'] }];
+  d.settings ||= {}; d.categories ||= []; d.items ||= []; d.tables ||= []; d.tickets ||= []; d.payMethods ||= []; d.printers ||= []; d.cari ||= []; d.cash ||= []; d.finance ||= []; d.logs ||= []; d.tasks ||= []; d.campaigns ||= []; d.optionTemplates ||= []; d.history ||= []; d.counters ||= { ticket: 0 };
+  if (!d.staff || !d.staff.length) d.staff = [{ id: uid(), name: 'Yönetici', username: 'yonetici', role: 'yonetici', pinHash: '', passHash: '', active: true, perms: PERMS_MOD.ALL_KEYS }];
   const def = seedData().settings;
+  const { normalizePerms } = PERMS_MOD; d.staff.forEach((s) => { s.perms = normalizePerms(s.perms); s.days ||= [1, 2, 3, 4, 5, 6, 0]; s.shiftStart ||= ''; s.shiftEnd ||= ''; s.shared ||= false; });
+  d.settings.cloud = { ...def.cloud, ...(d.settings.cloud || {}) }; d.cloudMeta ||= {};
   for (const [k, v] of Object.entries(def)) if (d.settings[k] === undefined) d.settings[k] = v;
 }
 
@@ -77,3 +80,13 @@ export function newTicket({ tableId = null, name = '', kind = 'masa' }) {
 
 export const sortedCats = () => data.categories.filter((c) => c.active !== false).sort((a, b) => (a.order || 0) - (b.order || 0));
 export const sortedMethods = (all = false) => data.payMethods.filter((m) => all || m.active !== false).sort((a, b) => (a.order || 0) - (b.order || 0));
+
+// İşlem günlüğü (Loglar ekranı)
+export function logAct(action, detail = '') {
+  if (!data) return;
+  const id = uid();
+  data.logs.push({ id, at: Date.now(), staff: (staffNameFn && staffNameFn()) || data.settings.staffName || '', action, detail });
+  if (data.logs.length > 20000) data.logs.splice(0, data.logs.length - 20000);
+  clearTimeout(timer); timer = setTimeout(flush, 250);
+  return id;
+}

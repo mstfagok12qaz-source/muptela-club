@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Müşteri Ekranı</title>
+<style>
+:root{--g:#0E2B22;--g2:#153d30;--gold:#C8A24A;--gl:#E6CF8E;--cream:#F4ECD8}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--g);color:#fff;overflow:hidden;cursor:none}
+.top{display:flex;align-items:center;gap:14px;padding:18px 28px;background:var(--g2)}
+.top img{width:54px;height:54px;border-radius:12px;background:#fff;object-fit:cover}.top h1{margin:0;font-size:26px}.top .sp{flex:1}.top .clk{font-size:26px;color:var(--gl);font-weight:700}
+.main{height:calc(100% - 90px);display:flex}
+.ord{flex:1;padding:22px 28px;display:flex;flex-direction:column;min-width:0}
+.ord h2{margin:0 0 10px;color:var(--gl);font-size:22px}
+.lines{flex:1;overflow:hidden}
+.ln{display:flex;gap:14px;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.12);font-size:26px;align-items:baseline}
+.ln .q{color:var(--gold);font-weight:800;min-width:48px}.ln .n{flex:1;min-width:0}.ln small{display:block;font-size:16px;color:#cfd8d3}.ln .p{font-weight:700}
+.sum{border-top:2px solid var(--gold);padding-top:14px;font-size:24px}
+.sum .r{display:flex;justify-content:space-between;margin:4px 0}.sum .t{font-size:44px;font-weight:800;color:var(--gl)}
+.idle{flex:1;position:relative;display:flex;align-items:center;justify-content:center;text-align:center;padding:30px}
+.idle .bg{position:absolute;inset:0;background-size:cover;background-position:center;opacity:.35;transition:opacity .8s}
+.idle .box{position:relative}.idle h2{font-size:64px;margin:0 0 10px}.idle p{font-size:28px;color:var(--gl);margin:6px 0}
+.idle .slide{font-size:34px;font-weight:700}.foot{position:fixed;bottom:12px;left:0;right:0;text-align:center;color:#9fb2a9;font-size:16px}
+</style></head><body>
+<div class="top"><img id="logo" src="assets/logo.png" alt="" onerror="this.style.display='none'"><h1 id="biz"></h1><span class="sp"></span><span class="clk" id="clk"></span></div>
+<div class="main" id="main"></div><div class="foot" id="foot"></div>
+<script>
+(function(){
+var D=null,si=0,last=0;
+function money(k){return (k/100).toLocaleString('tr-TR',{minimumFractionDigits:2,maximumFractionDigits:2})+' ₺';}
+function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e;}
+function tick(){document.getElementById('clk').textContent=new Date().toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'});}
+function draw(){
+  var m=document.getElementById('main');m.textContent='';if(!D)return;
+  document.getElementById('biz').textContent=D.business||'';document.getElementById('foot').textContent=D.footer||'';
+  var t=D.ticket;
+  if(t&&t.lines&&t.lines.length){
+    var o=el('div','ord');o.appendChild(el('h2','',t.name+(t.no?'  ·  #'+t.no:'')));
+    var ls=el('div','lines');t.lines.forEach(function(l){var r=el('div','ln');r.appendChild(el('span','q',l.qty+'×'));var n=el('span','n',l.name);if(l.sub)n.appendChild(el('small','',l.sub));r.appendChild(n);r.appendChild(el('span','p',money(l.total)));ls.appendChild(r);});
+    o.appendChild(ls);var s=el('div','sum');
+    if(t.discount){var r1=el('div','r');r1.appendChild(el('span','','İndirim'));r1.appendChild(el('span','','-'+money(t.discount)));s.appendChild(r1);}
+    if(t.paid){var r2=el('div','r');r2.appendChild(el('span','','Ödenen'));r2.appendChild(el('span','',money(t.paid)));s.appendChild(r2);}
+    var r3=el('div','r t');r3.appendChild(el('span','',t.paid?'Kalan':'Toplam'));r3.appendChild(el('span','',money(t.paid?t.remaining:t.total)));s.appendChild(r3);o.appendChild(s);m.appendChild(o);
+  } else {
+    var i=el('div','idle');var sl=(D.slides||[]);var cur=sl.length?sl[si%sl.length]:null;
+    var bg=el('div','bg');if(cur&&cur.image)bg.style.backgroundImage='url('+cur.image+')';i.appendChild(bg);
+    var b=el('div','box');b.appendChild(el('h2','',D.message||'Hoş geldiniz'));
+    if(cur){b.appendChild(el('p','slide',cur.name+(cur.price?'  —  '+money(cur.price):'')));}
+    i.appendChild(b);m.appendChild(i);
+  }
+}
+function poll(){fetch('display.json',{cache:'no-store'}).then(function(r){return r.ok?r.json():null;}).then(function(d){if(d){D=d;}draw();}).catch(function(){});}
+setInterval(poll,1000);(function loop(){setTimeout(function(){si++;if(!(D&&D.ticket&&D.ticket.lines&&D.ticket.lines.length))draw();loop();},((D&&D.idleSec)||6)*1000);})();setInterval(tick,5000);tick();poll();
+})();
+</script></body></html>

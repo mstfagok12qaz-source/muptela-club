@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Müptela Kurye</title>
+<style>
+:root{--g:#12291e;--gold:#C8A24A;--cream:#F4ECD8;--red:#B3382C}*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,sans-serif;background:var(--cream);color:#1d1d1d}
+header{background:var(--g);color:#fff;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:5}
+header b{font-size:18px}.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#888;margin-right:6px}.dot.on{background:#2e9e63}
+main{padding:12px;max-width:640px;margin:0 auto}
+.card{background:#fff;border-radius:16px;padding:14px;margin-bottom:12px;box-shadow:0 2px 8px #0001}.card.new{border:2px solid var(--gold);background:#fff7e0}
+.card h3{margin:0 0 4px}.muted{color:#666;font-size:14px}.row{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+button,a.btn{border:0;border-radius:12px;padding:13px 16px;font-size:16px;font-weight:800;background:var(--g);color:#fff;text-decoration:none;flex:1;text-align:center}
+button.alt,a.alt{background:#e8dfc7;color:var(--g)}button.ok{background:#2e9e63}
+.bar{background:#fff;border-radius:16px;padding:12px;margin-bottom:12px;display:flex;gap:10px;align-items:center}.bar button{flex:none}
+.pill{display:inline-block;background:#e8dfc7;border-radius:99px;padding:3px 10px;font-size:13px;margin-right:6px}
+</style></head><body>
+<header><b>🛵 <span id="nm">Kurye</span></b><span><span class="dot" id="dot"></span><small id="st">bağlanıyor</small></span></header>
+<main>
+<div class="bar"><div style="flex:1"><b>Konumumu paylaş</b><div class="muted" id="locst">Kapalı</div></div><button id="locbtn" onclick="toggleLoc()">Aç</button></div>
+<div id="list"></div></main>
+<script>
+var K=new URLSearchParams(location.search).get('k')||'',seen={},first=true,watchId=null,lastSent=0,wake=null;
+function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+function money(k){return (k/100).toFixed(2).replace('.',',')+' ₺'}
+function beep(){try{var a=new (window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator(),g=a.createGain();o.connect(g);g.connect(a.destination);o.frequency.value=880;g.gain.value=.25;o.start();setTimeout(function(){o.stop()},350)}catch(e){}if(navigator.vibrate)navigator.vibrate([300,150,300])}
+function post(p,b){b.k=K;return fetch(p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(function(r){return r.json()})}
+function render(d){document.getElementById('nm').textContent=d.name;var L=document.getElementById('list');L.textContent='';
+ if(!d.orders.length){L.appendChild(el('div','muted','Şu an size atanmış sipariş yok.'));return}
+ d.orders.forEach(function(o){var c=el('div','card'+(o.isNew?' new':''));c.appendChild(el('h3','', '#'+o.no+' · '+o.customer));
+  c.appendChild(el('div','muted',(o.phone?'📞 '+o.phone+' · ':'')+money(o.total)+(o.pay?' · '+o.pay:'')));
+  if(o.address)c.appendChild(el('div','',o.address));if(o.note)c.appendChild(el('div','muted','Not: '+o.note));
+  c.appendChild(el('div','muted',o.items));
+  c.appendChild(el('span','pill',o.deliv==='yolda'?'Yolda':'Hazırlanıyor'));
+  var r=el('div','row');
+  if(o.phone){var a=el('a','btn alt','📞 Ara');a.href='tel:'+o.phone;r.appendChild(a)}
+  if(o.address){var m=el('a','btn alt','🗺 Yol tarifi');m.target='_blank';m.href='https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(o.address);r.appendChild(m)}
+  if(o.deliv!=='yolda'){var y=el('button','','🛵 Yola çıktım');y.onclick=function(){post('courier/status',{id:o.id,status:'yolda'}).then(poll)};r.appendChild(y)}
+  var t=el('button','ok','✓ Teslim ettim');t.onclick=function(){if(confirm('Teslim edildi olarak işaretlensin mi?'))post('courier/status',{id:o.id,status:'teslim'}).then(poll)};r.appendChild(t);
+  c.appendChild(r);L.appendChild(c)})}
+function poll(){fetch('courier.json?k='+encodeURIComponent(K),{cache:'no-store'}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(d){
+  document.getElementById('dot').className='dot on';document.getElementById('st').textContent='bağlı';
+  var fresh=false;d.orders.forEach(function(o){if(!seen[o.id]){seen[o.id]=1;if(!first){o.isNew=true;fresh=true}}});first=false;
+  if(fresh){beep();document.title='🔔 Yeni sipariş!'}else document.title='Müptela Kurye';render(d)}).catch(function(){document.getElementById('dot').className='dot';document.getElementById('st').textContent='bağlantı yok'})}
+function toggleLoc(){var b=document.getElementById('locbtn'),s=document.getElementById('locst');
+ if(watchId!=null){navigator.geolocation.clearWatch(watchId);watchId=null;b.textContent='Aç';s.textContent='Kapalı';if(wake){wake.release();wake=null}return}
+ if(!navigator.geolocation){s.textContent='Bu tarayıcı konumu desteklemiyor.';return}
+ if(!window.isSecureContext){s.textContent='Konum için güvenli (https) bağlantı gerekir. POS ekranındaki "https" bağlantısını açın.';return}
+ s.textContent='İzin bekleniyor…';
+ watchId=navigator.geolocation.watchPosition(function(p){b.textContent='Kapat';s.textContent='Paylaşılıyor · doğruluk ±'+Math.round(p.coords.accuracy)+' m';
+   if(Date.now()-lastSent>8000){lastSent=Date.now();post('courier/loc',{lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy})}},
+  function(e){watchId=null;s.textContent=e.code===1?'Konum izni verilmedi.':'Konum alınamadı.';b.textContent='Aç'},{enableHighAccuracy:true,maximumAge:5000,timeout:20000});
+ if(navigator.wakeLock)navigator.wakeLock.request('screen').then(function(w){wake=w}).catch(function(){})}
+document.addEventListener('click',function once(){document.removeEventListener('click',once);try{new (window.AudioContext||window.webkitAudioContext)().resume()}catch(e){}});
+poll();setInterval(poll,4000);
+</script></body></html>

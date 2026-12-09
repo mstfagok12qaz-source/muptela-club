@@ -1,21 +1,26 @@
 // Masa / sipariş ekranı
 import { h, uid, tl, tlShort, parseTL, norm, agoText, codeOf } from './util.js';
-import { S, getData, mutate, ticketById, itemById, catById, sortedCats, lineTotal, ticketSub, ticketTotal, ticketPaid, ticketRemaining, openTickets } from './store.js';
+import { S, getData, mutate, logAct, ticketById, itemById, catById, sortedCats, lineTotal, ticketSub, ticketTotal, ticketPaid, ticketRemaining, openTickets } from './store.js';
 import { icon, toast, openModal, confirmBox, promptBox } from './ui.js';
 import { printReceipt, sendKitchen } from './print.js';
 import { openPayment, closeTicket } from './payment.js';
 import { go } from './main.js';
 import { can } from './auth.js';
+import { deliveryModal } from './delivery.js';
+import { cancelReason, recordCancel, askReason } from './reasons.js';
+import { emit, ticketPayload } from './lan.js';
 
 let mTab = 'prod'; // telefonda: 'prod' | 'order'
 let curCat = null;
 let query = '';
+let favTab = false;
 
 const optSub = (l) => [...(l.options || []).map((o) => o.choice + (o.extraKurus ? ` (+${tlShort(o.extraKurus)})` : '')), l.note ? 'Not: ' + l.note : ''].filter(Boolean).join(' · ');
 
 async function sendKitchenToast(id) {
   const r = await sendKitchen(id);
   if (!r.ok) toast('Mutfak fişi gönderilemedi: ' + r.errors.join('; '), 'err');
+  else { const tt = ticketById(id); if (tt) emit('mutfaga_gonderildi', ticketPayload(tt)); }
   return r;
 }
 
@@ -32,7 +37,7 @@ function addLine(tid, item, { qty = 1, options = [], note = '', extraKurus = 0 }
 
 // Ürün / satır düzenleme penceresi. line verilirse düzenleme, yoksa yeni ekleme.
 function openItemModal(tid, item, line) {
-  let qty = line ? line.qty : 1;
+  let qty = line ? line.qty : 1; let portion = 1;
   const picks = {}; // grup adı -> seçilen seçenek adları
   (line ? line.options : []).forEach((o) => { (picks[o.group] ||= []).push(o.choice); });
   const note = h('textarea', { class: 'inp', rows: 2, placeholder: 'Örn. şekersiz, buz olmasın…' }, line ? line.note : '');
@@ -45,6 +50,7 @@ function openItemModal(tid, item, line) {
       h('div', { class: 'two', style: { marginBottom: '10px' } },
         h('label', { class: 'fld' }, h('span', { class: 'fld-l' }, 'Adet'), h('input', { type: 'number', min: 1, class: 'inp', value: qty, onchange: (e) => { qty = Math.max(1, parseInt(e.target.value) || 1); draw(); } })),
         h('div', { class: 'fld' }, h('span', { class: 'fld-l' }, 'Birim fiyat'), h('div', { style: { padding: '9px 0', fontWeight: 800, fontSize: '18px' } }, tl(item.priceKurus)))),
+      item.portions && !line ? h('div', { class: 'og' }, h('h4', null, 'Porsiyon'), h('div', { class: 'chs' }, [[1, '1 Porsiyon'], [1.5, '1,5 Porsiyon'], [0.5, 'Yarım']].map(([f, lab]) => h('button', { class: 'ch' + (portion === f ? ' on' : ''), onclick: () => { portion = f; draw(); } }, lab)))) : null,
       ...(item.options || []).map((g) => h('div', { class: 'og' }, h('h4', null, g.name + (g.required ? ' *' : '')),
         h('div', { class: 'chs' }, g.choices.map((c) => {
           const on = (picks[g.name] || []).includes(c.name);
@@ -54,22 +60,23 @@ function openItemModal(tid, item, line) {
             draw();
           } }, c.name + (c.extraKurus ? ` +${tlShort(c.extraKurus)}` : ''));
         })))),
-      h('label', { class: 'fld' }, h('span', { class: 'fld-l' }, 'Not'), note),
+      S().lineNoteMode === 'kapali' ? null : h('label', { class: 'fld' }, h('span', { class: 'fld-l' }, 'Açıklama' + (S().lineNoteMode === 'zorunlu' ? ' (zorunlu)' : ' (isteğe bağlı)')), note),
       h('label', { class: 'fld' }, h('span', { class: 'fld-l' }, 'Ekstra ücret (₺)'), manual));
   }
   draw();
   function save() {
+    if (S().lineNoteMode === 'zorunlu' && !note.value.trim()) { toast('Açıklama yazmalısınız.', 'err'); return; }
     for (const g of item.options || []) if (g.required && !(picks[g.name] || []).length) { toast(`"${g.name}" seçmelisiniz.`, 'err'); return; }
     const options = [];
     for (const g of item.options || []) for (const cn of picks[g.name] || []) { const c = g.choices.find((x) => x.name === cn); if (c) options.push({ group: g.name, choice: c.name, extraKurus: c.extraKurus || 0 }); }
     let man = manual.value.trim() ? parseTL(manual.value) : 0; if (!Number.isFinite(man)) man = 0;
     if (line) {
       mutate((d) => { const l = d.tickets.find((x) => x.id === tid).lines.find((x) => x.lid === line.lid); l.qty = qty; l.options = options; l.note = note.value.trim(); l.manualExtra = man; l.extraKurus = man + options.reduce((a, o) => a + o.extraKurus, 0); });
-    } else addLine(tid, item, { qty, options, note: note.value.trim(), extraKurus: man });
+    } else addLine(tid, portion === 1 ? item : { ...item, priceKurus: Math.round(item.priceKurus * portion), name: item.name + (portion === 0.5 ? ' (Yarım)' : ' (1,5)') }, { qty, options, note: note.value.trim(), extraKurus: man });
     m.close();
   }
   const foot = [];
-  if (line) foot.push(h('button', { class: 'btn danger', style: { marginRight: 'auto' }, onclick: () => { mutate((d) => { const t = d.tickets.find((x) => x.id === tid); t.lines = t.lines.filter((x) => x.lid !== line.lid); }); m.close(); } }, 'Satırı sil'));
+  if (line) foot.push(h('button', { class: 'btn danger', style: { marginRight: 'auto' }, onclick: async () => { const reason = await cancelReason(line.name); if (reason === null) return; recordCancel({ what: 'Satır silindi: ' + line.qty + '× ' + line.name, ticket: ticketById(tid), amountKurus: lineTotal(line), reason }); mutate((d) => { const t = d.tickets.find((x) => x.id === tid); t.lines = t.lines.filter((x) => x.lid !== line.lid); }); m.close(); } }, 'Satırı sil'));
   foot.push(h('button', { class: 'btn ghost', onclick: () => m.close() }, 'Vazgeç'), h('button', { class: 'btn primary', id: 'item-save', onclick: save }, 'Kaydet'));
   const onKey = (e) => { if (e.key === 'Enter' && e.target.tagName !== 'TEXTAREA' && m && m.el.isConnected && document.querySelectorAll('.modal-bg').length === 1) { e.preventDefault(); save(); } };
   document.addEventListener('keydown', onKey);
@@ -98,10 +105,17 @@ async function otherMenu(t) {
       if (s.endsWith('%')) { const p = parseFloat(s.slice(0, -1).replace(',', '.')); k = Number.isFinite(p) ? Math.round(sub * p / 100) : 0; } else { k = parseTL(s); if (!Number.isFinite(k)) k = 0; }
       mutate((d) => { d.tickets.find((x) => x.id === t.id).discountKurus = Math.min(Math.max(0, k), sub); });
     }) : null,
+    can('indirim') ? btn('Kampanya uygula', async () => {
+      const cs = getData().campaigns.filter((c) => c.active !== false); if (!cs.length) { toast('Tanımlı kampanya yok (Ayarlar › Kampanyalar).', 'err'); return; }
+      const sub = ticketSub(ticketById(t.id)); const body2 = h('div'); let m2;
+      cs.forEach((c) => body2.append(h('button', { class: 'btn', style: { display: 'block', width: '100%', marginBottom: '8px', textAlign: 'left' }, onclick: () => { if (c.minKurus && sub < c.minKurus) { toast('Asgari tutar: ' + tl(c.minKurus), 'err'); return; } const k = c.type === 'yuzde' ? Math.round(sub * c.value / 100) : c.value; mutate((d) => { d.tickets.find((x) => x.id === t.id).discountKurus = Math.min(k, sub); }); logAct('Kampanya', c.name); m2.close(); } }, c.name + ' — ' + (c.type === 'yuzde' ? '%' + c.value : tl(c.value)))));
+      m2 = openModal({ title: 'Kampanya seç', body: body2 });
+    }) : null,
     btn('Hesap notu', async () => { const v = await promptBox({ title: 'Hesap notu', label: 'Mutfak fişinde görünür', value: t.note || '', multiline: true }); if (v !== null) mutate((d) => { d.tickets.find((x) => x.id === t.id).note = v.trim(); }); }),
     btn('Hesabı yeniden adlandır', async () => { const v = await promptBox({ title: 'Hesap adı', label: 'Ad', value: t.name }); if (v && v.trim()) mutate((d) => { d.tickets.find((x) => x.id === t.id).name = v.trim(); }); }),
     btn('Mutfağa / bara şimdi gönder', async () => { const r = await sendKitchenToast(t.id); if (r.ok) toast(r.noPrinter ? 'Tanımlı yazıcı yok; satırlar gönderildi sayıldı.' : 'Gönderildi.'); }),
-    can('iptal') ? btn('Hesabı iptal et (sil)', async () => { if (await confirmBox('Bu hesap tamamen silinsin mi? Geri alınamaz.', { danger: true, okText: 'Sil' })) { mutate((d) => { d.tickets = d.tickets.filter((x) => x.id !== t.id); }); go('#/tables'); } }, 'danger') : null].filter(Boolean));
+    t.kind === 'paket' ? btn('Teslimat / Kurye', () => deliveryModal(t.id)) : null,
+    can('iptal') ? btn('Hesabı iptal et (sil)', async () => { if (await confirmBox('Bu hesap tamamen silinsin mi? Geri alınamaz.', { danger: true, okText: 'Sil' })) { const reason = await cancelReason('Hesap'); if (reason === null) return; const tt = ticketById(t.id); recordCancel({ what: 'Hesap silindi', ticket: tt, amountKurus: tt ? ticketTotal(tt) : 0, reason }); mutate((d) => { if (d.cloudMeta && d.cloudMeta[t.id]) d.cloudMeta[t.id].cancelReason = reason; d.tickets = d.tickets.filter((x) => x.id !== t.id); }); go('#/tables'); } }, 'danger') : null].filter(Boolean));
   m = openModal({ title: 'Diğer işlemler', body });
 }
 
@@ -133,15 +147,17 @@ export function renderTicket(id) {
 
   const back = async () => { if (S().autoKitchen && t.lines.length) await sendKitchenToast(id); go('#/tables'); };
 
-  const catCol = h('div', { class: 'cats' }, cats.map((c) => h('button', { class: 'cat' + (c.id === curCat && !query ? ' on' : ''), style: { background: `linear-gradient(135deg,${c.c1},${c.c2})` }, onclick: () => { curCat = c.id; query = ''; go(location.hash); } },
+  const hasFav = d.items.some((i) => i.fav && i.active !== false);
+  const favBtn = hasFav ? h('button', { class: 'cat' + (favTab && !query ? ' on' : ''), style: { background: 'linear-gradient(135deg,#C8A24A,#8f6f1f)' }, onclick: () => { favTab = true; query = ''; go(location.hash); } }, h('span', { class: 'cd' }, '★'), h('span', null, 'Favoriler')) : null;
+  const catCol = h('div', { class: 'cats' }, favBtn, cats.map((c) => h('button', { class: 'cat' + (c.id === curCat && !query && !favTab ? ' on' : ''), style: { background: `linear-gradient(135deg,${c.c1},${c.c2})` }, onclick: () => { favTab = false; curCat = c.id; query = ''; go(location.hash); } },
     h('span', { class: 'cd' }, c.image ? h('img', { src: c.image }) : c.code), h('span', null, c.name))));
 
   const q = norm(query);
-  const items = d.items.filter((i) => i.active !== false && (q ? norm(i.name).includes(q) : i.categoryId === curCat)).sort((a, b) => (a.order || 0) - (b.order || 0));
-  const search = h('input', { class: 'inp', placeholder: 'Ürün ara…', value: query, style: { marginBottom: '12px', maxWidth: '360px' }, oninput: (e) => { query = e.target.value; const pos = e.target.selectionStart; go(location.hash); const n = document.querySelector('.prods .inp'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } } });
-  const prods = h('div', { class: 'prods' }, search, h('div', { class: 'pgrid' }, items.map((it) => {
+  const items = d.items.filter((i) => i.active !== false && (q ? (norm(i.name).includes(q) || (i.barcode && i.barcode === query.trim())) : favTab ? i.fav : i.categoryId === curCat)).sort((a, b) => (a.order || 0) - (b.order || 0));
+  const search = h('input', { class: 'inp', placeholder: 'Ürün ara…', value: query, style: { marginBottom: '12px', maxWidth: '360px' }, onkeydown: (e) => { if (e.key === 'Enter') { const it = d.items.find((i) => i.active !== false && i.barcode && i.barcode === e.target.value.trim()); if (it && it.available !== false) { addLine(id, it, { qty: 1 }); query = ''; go(location.hash); } } }, oninput: (e) => { query = e.target.value; const pos = e.target.selectionStart; go(location.hash); const n = document.querySelector('.prods .inp'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } } });
+  const prods = h('div', { class: 'prods' }, search, h('div', { class: 'pgrid' + (S().listView ? ' plist' : '') + (S().coloredTiles === false ? ' plain' : '') }, items.map((it) => {
     const c = catById(it.categoryId) || { c1: '#888', c2: '#555', code: '' };
-    return h('button', { class: 'prod' + (it.available === false ? ' off' : ''), 'data-item': it.name, style: { background: `linear-gradient(135deg,${c.c1},${c.c2})` }, onclick: () => { if (it.available === false) { toast('Bu ürün şu an kapalı.', 'err'); return; } openItemModal(id, it); } },
+    return h('button', { class: 'prod' + (it.available === false ? ' off' : ''), 'data-item': it.name, style: { background: `linear-gradient(135deg,${c.c1},${c.c2})` }, onclick: () => { if (it.available === false) { toast('Bu ürün şu an kapalı.', 'err'); return; } if (S().confirmPopup === false && !(it.options || []).length && !it.portions) { addLine(id, it, { qty: 1 }); } else openItemModal(id, it); } },
       h('div', { class: 'pi', style: it.image ? { backgroundImage: `url(${it.image})`, fontSize: 0 } : {} }, it.image ? '' : codeOf(it.name)),
       h('span', { class: 'pp' }, tlShort(it.priceKurus)), h('span', { class: 'pn' }, it.name));
   })));
@@ -157,9 +173,10 @@ export function renderTicket(id) {
     t.payments.length ? h('div', { class: 'pays' }, h('b', null, 'Ödemeler'), t.payments.map((p) => h('div', { class: 'pr' }, h('span', null, p.methodName), h('span', null, tl(p.amountKurus))))) : null,
     h('div', { class: 'ts-foot' },
       t.discountKurus ? h('div', { class: 'sumrow' }, h('span', null, 'İndirim'), h('span', null, '-' + tl(t.discountKurus))) : null,
+      (S().autoClose === false && t.lines.length && rem <= 0) ? h('button', { class: 'btn-take', id: 'closebtn', style: { background: 'var(--green)', marginBottom: '8px', width: '100%' }, onclick: () => { closeTicket(id); go('#/tables'); } }, 'Hesabı Kapat') : null,
       h('div', { style: { display: 'flex', gap: '8px' } },
         can('odeme') ? h('button', { class: 'btn-take', id: 'take', style: { flex: 1 }, disabled: !t.lines.length || rem <= 0, onclick: () => openPayment(id) }, icon('card'), `Ödeme Al: ${tl(rem || ticketTotal(t))}`) : h('div', { class: 'btn-take', style: { flex: 1, background: '#8a948e', cursor: 'default' } }, `Toplam: ${tl(ticketTotal(t))}`),
-        can('iptal') ? h('button', { class: 'btn-trash', title: 'Tüm satırları temizle', onclick: async () => { if (t.lines.length && await confirmBox('Tüm ürünler silinsin mi?', { danger: true, okText: 'Sil' })) mutate((x) => { x.tickets.find((k) => k.id === id).lines = []; }); } }, icon('trash')) : null),
+        can('iptal') ? h('button', { class: 'btn-trash', title: 'Tüm satırları temizle', onclick: async () => { if (t.lines.length && await confirmBox('Tüm ürünler silinsin mi?', { danger: true, okText: 'Sil' })) { const reason = await cancelReason('Tüm ürünler'); if (reason === null) return; recordCancel({ what: 'Tüm satırlar silindi', ticket: t, amountKurus: ticketSub(t), reason }); mutate((x) => { x.tickets.find((k) => k.id === id).lines = []; }); } } }, icon('trash')) : null),
       h('div', { class: 'row4' },
         h('button', { onclick: () => otherMenu(t) }, icon('more'), 'Diğer'),
         h('button', { onclick: () => (can('tasima') ? moveTable(t) : toast('Bu işlem için yetkiniz yok.', 'err')) }, icon('move'), 'Taşı'),

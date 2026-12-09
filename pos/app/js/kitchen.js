@@ -9,6 +9,9 @@ let catFilter = '';
 const optText = (l) => [...(l.options || []).map((o) => o.choice), l.note ? 'Not: ' + l.note : ''].filter(Boolean).join(' · ');
 const lineCat = (l) => { const it = itemById(l.itemId); return it ? it.categoryId : ''; };
 
+export const setKitchenTab = (t) => { tab = t; };
+export const kitchenTab = () => tab;
+
 export function pendingCount() {
   return openTickets().reduce((a, t) => a + t.lines.filter((l) => l.qty - (l.doneQty || 0) > 0).length, 0);
 }

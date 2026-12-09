@@ -5,7 +5,9 @@ import { icon, toast, promptBox } from './ui.js';
 import { printReceipt } from './print.js';
 import { openPayment } from './payment.js';
 import { go } from './main.js';
-import { can } from './auth.js';
+import { can, can2, currentStaff } from './auth.js';
+import { qrBar } from './qrguest.js';
+import { paketModal, courierOf, DELIV, couriersMap } from './delivery.js';
 
 const OPEN = 'Açık Masalar', PAKET = 'Paket Servis';
 
@@ -19,7 +21,8 @@ function card(t) {
   return h('div', { class: 'tcard ' + color(t), onclick: () => go('#/ticket/' + t.id), 'data-ticket': t.no },
     h('div', { class: 't1' }, h('div', null, h('div', { class: 'name' }, t.name), h('div', { class: 'no' }, '#' + t.no)),
       h('span', { class: 'pill' }, icon('user'), t.staff)),
-    h('div', { class: 'pills' }, h('span', { class: 'pill' }, agoText(t.openedAt)), t.kind === 'paket' ? h('span', { class: 'pill' }, icon('pack'), 'Paket') : null),
+    h('div', { class: 'pills' }, h('span', { class: 'pill' }, agoText(t.openedAt)), t.kind === 'paket' ? h('span', { class: 'pill' }, icon('pack'), 'Paket') : null, t.kind === 'paket' && courierOf(t) ? h('span', { class: 'pill' }, '🛵 ' + courierOf(t).name + ' · ' + (DELIV[t.deliv] || 'Hazırlanıyor')) : null),
+    t.kind === 'paket' && t.customer && t.customer.address ? h('div', { class: 'addr' }, '📍 ' + t.customer.address) : null,
     h('div', { class: 'tot' }, tl(ticketTotal(t))),
     h('div', { class: 'acts' },
       can('odeme') ? h('button', { class: 'btn-pay', onclick: (e) => { e.stopPropagation(); openPayment(t.id); } }, icon('card'), 'Öde') : null,
@@ -41,18 +44,20 @@ export function renderTables(area) {
     if (!open.length) kids.push(h('div', { class: 'hint' }, 'Açık hesap yok. Bir alan sekmesinden masa seçerek sipariş başlatın.'));
     else kids.push(h('div', { class: 'grid' }, open.map(card)));
   } else if (area === PAKET) {
-    const list = open.filter((t) => t.kind === 'paket');
+    const me = currentStaff(); const onlyMine = me && me.role === 'kurye' && !can2('kurye_ata');
+    const list = open.filter((t) => t.kind === 'paket' && (!onlyMine || t.courierId === me.id));
     kids.push(h('div', { class: 'grid' },
-      h('div', { class: 'tcard empty', onclick: async () => { const n = await promptBox({ title: 'Yeni paket siparişi', label: 'Müşteri adı / not', placeholder: 'Örn. Ahmet - 0532…' }); if (n === null) return; go('#/ticket/' + newTicket({ name: n.trim() || 'PAKET', kind: 'paket' })); } }, icon('plus'), h('div', { class: 'name' }, 'Yeni paket')),
+      h('div', { class: 'tcard empty', onclick: () => paketModal((id) => go('#/ticket/' + id)) }, icon('plus'), h('div', { class: 'name' }, 'Yeni paket')),
       list.map(card)));
   } else {
     const tbs = d.tables.filter((t) => t.area === area && t.active !== false).sort((a, b) => a.order - b.order);
     kids.push(h('div', { class: 'grid' }, tbs.map((tb) => {
-      const t = open.find((x) => x.tableId === tb.id);
-      if (t) return card(t);
+      const ts = open.filter((x) => x.tableId === tb.id);
+      if (ts.length) return ts.map(card);
       return h('div', { class: 'tcard empty', 'data-table': tb.name, onclick: () => go('#/ticket/' + newTicket({ tableId: tb.id, name: tb.name })) }, h('div', { class: 'name' }, tb.name), h('div', { class: 'no' }, 'Boş'));
     })));
   }
-  return [bar, h('div', { class: 'main' }, kids)];
+  if (area === PAKET && can2('kurye_ata')) kids.unshift(h('div', { class: 'tools', style: { marginBottom: '10px' } }, h('button', { class: 'btn', onclick: couriersMap }, '🗺 Kurye Haritası')));
+  return [bar, h('div', { class: 'main' }, qrBar(), kids)];
 }
 void tlShort;

@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Menü</title>
+<style>
+:root{--g:#0E2B22;--g2:#153d30;--gold:#C8A24A;--cream:#F4ECD8;--card:#FBF7EC;--ink:#1c2420;--mut:#6b756f}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--cream);color:var(--ink)}
+header{background:var(--g);color:#fff;padding:18px 16px 14px;text-align:center}
+header img{width:64px;height:64px;border-radius:14px;object-fit:cover;background:#fff}
+header h1{margin:8px 0 2px;font-size:20px}header p{margin:0;color:#E6CF8E;font-size:13px}
+.masa{display:inline-block;margin-top:8px;background:var(--gold);color:var(--g);padding:3px 12px;border-radius:99px;font-weight:700;font-size:13px}
+.bar{position:sticky;top:0;z-index:5;background:var(--g2);padding:8px 10px;display:flex;gap:8px;overflow-x:auto;scrollbar-width:none}
+.bar button{flex:none;border:0;border-radius:99px;padding:8px 14px;background:rgba(255,255,255,.1);color:#fff;font-size:14px;font-weight:600}
+.bar button.on{background:var(--gold);color:var(--g)}
+.wrap{max-width:760px;margin:0 auto;padding:12px 12px 40px}
+input.q{width:100%;padding:11px 14px;border:1px solid #d9cfb4;border-radius:12px;font-size:15px;background:#fff;margin-bottom:6px}
+h2{margin:20px 4px 8px;font-size:18px;color:var(--g)}
+.it{display:flex;gap:12px;background:var(--card);border-radius:14px;padding:10px;margin-bottom:10px;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+.it.off{opacity:.5}
+.it .im{flex:none;width:84px;height:84px;border-radius:12px;background:linear-gradient(135deg,var(--g),var(--g2));color:var(--gold);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:22px;background-size:cover;background-position:center}
+.it .tx{flex:1;min-width:0}.it b{display:block;font-size:16px}.it small{display:block;color:var(--mut);margin-top:2px;font-size:13px}
+.pr{margin-top:6px;font-weight:800;color:var(--g)}.tag{display:inline-block;background:#B3382C;color:#fff;border-radius:6px;padding:1px 7px;font-size:11px;margin-left:6px}
+.msg{text-align:center;color:var(--mut);padding:40px 10px}
+.cart{position:fixed;left:0;right:0;bottom:0;background:var(--g);color:#fff;padding:10px 14px;display:flex;gap:10px;align-items:center;z-index:9}
+.cart .sp{flex:1;font-weight:700}.cart button{border:0;border-radius:12px;padding:12px 16px;font-weight:800;font-size:15px;background:var(--gold);color:var(--g)}
+.cart button.alt{background:rgba(255,255,255,.15);color:#fff}
+.qty{display:flex;align-items:center;gap:6px;margin-top:6px}.qty button{width:34px;height:34px;border:0;border-radius:10px;background:var(--g);color:#fff;font-size:20px;font-weight:800}
+.qty span{min-width:22px;text-align:center;font-weight:800}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:20;display:flex;align-items:flex-end}.sheet>div{background:var(--cream);width:100%;max-height:85vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px;max-width:760px;margin:0 auto}
+.sheet h3{margin:0 0 10px;color:var(--g)}.sheet .btn{display:block;width:100%;border:0;border-radius:12px;padding:14px;margin-top:8px;font-size:16px;font-weight:800;background:var(--g);color:#fff}
+.sheet .btn.alt{background:#fff;color:var(--g);border:1px solid #d9cfb4}.sheet textarea{width:100%;border:1px solid #d9cfb4;border-radius:12px;padding:10px;font:inherit;margin-top:6px}
+.row2{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #e6dcc0}
+.wrap{padding-bottom:90px}
+</style></head><body>
+<header><img id="logo" src="assets/logo.png" alt="" onerror="this.style.display='none'"><h1 id="biz"></h1><p id="intro"></p><span id="masa" class="masa" hidden></span></header>
+<div class="bar" id="bar"></div>
+<div class="cart" id="cartbar" style="display:none"></div><div class="wrap"><input class="q" id="q" placeholder="Ara…" type="search"><div id="list"><div class="msg">Menü yükleniyor…</div></div></div>
+<script>
+(function(){
+var D=null,cur='',cart={},canOrder=false,canCall=false,tbl=new URLSearchParams(location.search).get('masa')||'';
+function money(k){return (k/100).toLocaleString('tr-TR',{minimumFractionDigits:(k%100?2:0),maximumFractionDigits:2})+' ₺';}
+function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e;}
+function norm(s){return String(s||'').toLocaleLowerCase('tr').replace(/ı/g,'i');}
+function chg(i,d){var c=cart[i.id]||(cart[i.id]={id:i.id,name:i.name,price:i.price,qty:0});c.qty=Math.max(0,Math.min(20,c.qty+d));if(!c.qty)delete cart[i.id];render();bar2();}
+function cnt(){var n=0,t=0;for(var k in cart){n+=cart[k].qty;t+=cart[k].qty*cart[k].price;}return[n,t];}
+function bar2(){var b=document.getElementById('cartbar');b.textContent='';var c=cnt();
+  if(canCall){var cb=el('button','alt','🔔 Garson çağır');cb.onclick=callSheet;b.appendChild(cb);}
+  if(canOrder&&c[0]){var sp=el('div','sp',c[0]+' ürün'+(D.showPrices?' · '+money(c[1]):''));b.appendChild(sp);var ob=el('button','','Sepeti gör');ob.onclick=cartSheet;b.appendChild(ob);}
+  else if(canOrder){b.appendChild(el('div','sp','Ürün ekleyerek sipariş verebilirsiniz'));}
+  b.style.display=(canCall||canOrder)?'flex':'none';}
+function sheet(build){var s=el('div','sheet');var p=el('div');s.appendChild(p);s.onclick=function(e){if(e.target===s)s.remove();};build(p,function(){s.remove();});document.body.appendChild(s);}
+function post(path,body){return fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||'Hata');return j;});});}
+function tableAsk(p){var inp=document.createElement('input');inp.className='q';inp.placeholder='Masa numaranız / adı';inp.value=tbl;inp.oninput=function(){tbl=inp.value.trim();};if(!tbl){p.appendChild(el('small','','Masanız QR koddan otomatik gelmediyse yazın.'));p.appendChild(inp);}else p.appendChild(el('div','masa','Masa '+tbl));}
+function callSheet(){sheet(function(p,close){p.appendChild(el('h3','','Garson çağır'));tableAsk(p);(D.guest.calls||[]).forEach(function(r){var b=el('button','btn',r);b.onclick=function(){if(!tbl){alert('Lütfen masa numaranızı yazın.');return;}post('guest/call',{table:tbl,reason:r}).then(function(){p.textContent='';p.appendChild(el('h3','','Çağrınız iletildi 👍'));p.appendChild(el('p','','Garsonumuz birazdan masanızda.'));var k=el('button','btn alt','Kapat');k.onclick=close;p.appendChild(k);}).catch(function(e){alert(e.message);});};p.appendChild(b);});});}
+function cartSheet(){sheet(function(p,close){p.appendChild(el('h3','','Siparişiniz'));tableAsk(p);var c=cnt();
+  Object.keys(cart).forEach(function(k){var x=cart[k];p.appendChild(el('div','row2',x.qty+'× '+x.name+(D.showPrices?'   '+money(x.qty*x.price):'')));});
+  if(D.showPrices)p.appendChild(el('div','row2','Toplam: '+money(c[1])));
+  var nt=document.createElement('textarea');nt.rows=2;nt.maxLength=200;nt.placeholder='Siparişe not (isteğe bağlı)';p.appendChild(nt);
+  var ok=el('button','btn','Siparişi gönder');ok.onclick=function(){if(!tbl){alert('Lütfen masa numaranızı yazın.');return;}ok.disabled=true;
+    post('guest/order',{table:tbl,note:nt.value,items:Object.keys(cart).map(function(k){return{id:cart[k].id,qty:cart[k].qty};})}).then(function(j){cart={};render();bar2();track(p,j.id,close);}).catch(function(e){ok.disabled=false;alert(e.message);});};
+  p.appendChild(ok);var cl=el('button','btn alt','Vazgeç');cl.onclick=close;p.appendChild(cl);});}
+function track(p,id,close){p.textContent='';p.appendChild(el('h3','','Siparişiniz alındı'));var st=el('p','','Garsonumuz onaylıyor…');p.appendChild(st);var k=el('button','btn alt','Kapat');k.onclick=function(){stop=true;close();};p.appendChild(k);var stop=false;
+  (function poll(){if(stop)return;fetch('guest/status?id='+encodeURIComponent(id),{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){var s=j.status;if(s==='onaylandi'){st.textContent='Siparişiniz onaylandı, hazırlanıyor. Afiyet olsun! 🍽️';return;}if(s==='reddedildi'){st.textContent='Siparişiniz alınamadı. Lütfen garsonumuza danışın.';return;}setTimeout(poll,3000);}).catch(function(){setTimeout(poll,5000);});})();}
+function render(){
+  var list=document.getElementById('list');list.textContent='';var q=norm(document.getElementById('q').value);
+  D.categories.forEach(function(c){
+    if(!q&&cur&&c.name!==cur)return;
+    var items=c.items.filter(function(i){return (!q||norm(i.name).indexOf(q)>=0||norm(i.desc).indexOf(q)>=0)&&(D.showUnavail||i.available);});
+    if(!items.length)return;
+    list.appendChild(el('h2','',c.name));
+    items.forEach(function(i){
+      var r=el('div','it'+(i.available?'':' off'));var im=el('div','im',i.image?'':(i.name||'?').slice(0,1).toLocaleUpperCase('tr'));
+      if(i.image)im.style.backgroundImage='url('+i.image+')';
+      var tx=el('div','tx');var b=el('b','',i.name);if(!i.available)b.appendChild(el('span','tag','Tükendi'));tx.appendChild(b);
+      if(i.desc)tx.appendChild(el('small','',i.desc));
+      if(D.showPrices)tx.appendChild(el('div','pr',money(i.price)));
+      if(canOrder&&i.available&&i.id){var q=el('div','qty');var mi=el('button','','−'),pl=el('button','','+'),n=el('span','',String(cart[i.id]?cart[i.id].qty:0));mi.onclick=function(){chg(i,-1);};pl.onclick=function(){chg(i,1);};q.appendChild(mi);q.appendChild(n);q.appendChild(pl);tx.appendChild(q);}
+      r.appendChild(im);r.appendChild(tx);list.appendChild(r);
+    });
+  });
+  if(!list.children.length)list.appendChild(el('div','msg','Sonuç bulunamadı.'));
+}
+function build(){
+  document.title=D.business+' — Menü';document.getElementById('biz').textContent=D.business;document.getElementById('intro').textContent=D.intro||'';
+  var m=new URLSearchParams(location.search).get('masa');if(m){var s=document.getElementById('masa');s.textContent='Masa '+m;s.hidden=false;}
+  var bar=document.getElementById('bar');bar.textContent='';
+  var all=el('button','on','Tümü');all.onclick=function(){cur='';sync();render();};bar.appendChild(all);
+  D.categories.forEach(function(c){var b=el('button','',c.name);b.onclick=function(){cur=c.name;document.getElementById('q').value='';sync();render();};bar.appendChild(b);});
+  function sync(){Array.prototype.forEach.call(bar.children,function(b){b.className=(b.textContent===(cur||'Tümü'))?'on':'';});}
+  document.getElementById('q').oninput=function(){render();};
+  render();
+}
+function ok(d){D=d;var live=!window.__MENU__&&/^https?:/.test(location.protocol);D.guest=D.guest||{};canOrder=live&&!!D.guest.order;canCall=live&&!!D.guest.call;build();bar2();}
+if(window.__MENU__){ok(window.__MENU__);}
+else fetch('menu.json',{cache:'no-store'}).then(function(r){if(!r.ok)throw 0;return r.json();}).then(ok).catch(function(){document.getElementById('list').innerHTML='<div class="msg">Menü şu an yüklenemedi. Lütfen garsonumuza danışın.</div>';});
+})();
+</script></body></html>

@@ -1,17 +1,27 @@
 // Ayarlar ekranı (bölümler)
 import { h, uid, tl, tlShort, parseTL, codeOf, clone, fileToSmallDataUrl, dataUrlToSmall, dayKey, dateText, timeText } from './util.js';
-import { S, getData, mutate, replaceAll, catById, sortedMethods, printerById } from './store.js';
+import { S, getData, mutate, logAct, replaceAll, catById, sortedMethods, printerById } from './store.js';
 import { icon, toast, openModal, confirmBox, promptBox, field, toggle } from './ui.js';
 import { GRADIENTS, PAY_KINDS, DEFAULT_RECEIPT, DEFAULT_KITCHEN, seedData } from './seed.js';
-import { listPrinters, appInfo, exportData, importDataFile, importMenu, fetchImage, isNative } from './native.js';
+import { listPrinters, appInfo, exportData, importDataFile, importMenu, fetchImage, isNative, autostart } from './native.js';
 import { printReceipt, testPrint, previewHtml, sampleReceiptVars, renderTemplate, htmlDoc, kitchenVars } from './print.js';
 import { go } from './main.js';
-import { can, PERMS, ROLES, hashPin, pinTaken, newRecoveryCode, currentStaff, startSession } from './auth.js';
+import { MODES } from './reasons.js';
+import { renderClosed } from './closed.js';
+import { secKurye, secMenuQr, secEkEkran, secEntegrasyon, secAi, secBulut, aiDescribe } from './integr.js';
+import { PRESETS, GROUPS } from './perms.js';
+import { can, hashPin, pinTaken, newRecoveryCode, currentStaff, startSession, usernameTaken, hasCredential } from './auth.js';
 
-const SECTIONS = [['genel', 'Genel'], ['alanlar', 'Masalar & Alanlar'], ['kategoriler', 'Kategoriler'], ['urunler', 'Ürünler'], ['odeme', 'Ödeme Yöntemleri'], ['yazicilar', 'Yazıcılar'], ['fis', 'Fiş Şablonu'], ['kapanan', 'Kapanan Hesaplar'], ['ozet', 'Gün Sonu Özeti'], ['cari', 'Cari Hesaplar'], ['menu', 'Menüyü Müptela Club\'tan Al'], ['personel', 'Personel & Yetkiler'], ['veri', 'Yedek / Veri']];
+const SECTIONS = [['genel', 'Genel'], ['alanlar', 'Masalar & Alanlar'], ['kategoriler', 'Kategoriler'], ['urunler', 'Ürünler'], ['odeme', 'Ödeme Yöntemleri'], ['yazicilar', 'Yazıcılar'], ['fis', 'Fiş Şablonu'], ['kapanan', 'Kapanan Hesaplar'], ['ozet', 'Gün Sonu Özeti'], ['cari', 'Cari Hesaplar'], ['menu', 'Menüyü Müptela Club\'tan Al'], ['bulut', 'Club Bağlantısı'], ['menuqr', 'QR Menü'], ['kurye', 'Kurye'], ['ekekran', 'Ek Ekran'], ['entegrasyon', 'Entegrasyon'], ['ai', 'Yapay Zeka'], ['opsiyon', 'Ürün Ek Seçenekleri'], ['kampanya', 'Kampanyalar'], ['personel', 'Personel & Yetkiler'], ['veri', 'Yedek / Veri']];
 const NEED = { kapanan: 'raporlar', ozet: 'raporlar', cari: 'raporlar', personel: 'personel' };
 const needOf = (k) => NEED[k] || 'ayarlar';
 
+function autoStartRow() {
+  const wrap = h('div');
+  if (!isNative) return h('div', { class: 'setrow' }, h('div', null, h('b', null, 'Bilgisayar açılınca programı otomatik başlat'), h('small', null, 'Yalnızca Windows kurulum programında çalışır.')));
+  autostart().then((v) => { if (v === null) return; wrap.replaceChildren(rowSwitch('Bilgisayar açılınca programı otomatik başlat', 'Windows oturumu açılınca Müptela POS kendiliğinden açılır.', !!v, async (on) => { const r = await autostart(on); toast(r ? 'Otomatik başlatma açık.' : 'Otomatik başlatma kapalı.'); })); });
+  return wrap;
+}
 const rowSwitch = (title, desc, checked, on) => h('div', { class: 'setrow' }, h('div', null, h('b', null, title), desc ? h('small', null, desc) : null), toggle(checked, on));
 const swatch = (c) => h('span', { class: 'swatch', style: { background: `linear-gradient(135deg,${c.c1},${c.c2})` } }, c.image ? h('img', { src: c.image }) : c.code);
 const inp = (v, onchange, props = {}) => { const i = h('input', { class: 'inp', value: v ?? '', ...props }); i.addEventListener('change', () => onchange(i.value)); return i; };
@@ -23,19 +33,42 @@ function reorder(list, id, dir) { // list: sıralı dizi
 }
 
 // ---------------- Genel ----------------
+const setS = (k, v) => mutate((d) => { d.settings[k] = v; }, { silent: true });
+const card = (title, ...kids) => h('div', { class: 'card' }, title ? h('b', { style: { display: 'block', marginBottom: '8px', fontSize: '16px' } }, title) : null, ...kids);
 function secGenel() {
   const s = S();
   const info = h('div', { class: 'card' }, h('b', null, 'Program bilgisi'), h('div', { id: 'info', style: { color: 'var(--mut)', marginTop: '6px' } }, 'Yükleniyor…'));
   appInfo().then((i) => { const e = info.querySelector('#info'); if (e) e.textContent = `Sürüm ${i.version} · Veri dosyası: ${i.dataFile}`; });
   return [
-    h('div', { class: 'card' },
-      h('div', { class: 'two' }, field('İşletme adı (fişte görünür)', inp(s.business, (v) => mutate((d) => { d.settings.business = v.trim() || d.settings.business; }, { silent: true }))), field('Kasiyer / garson adı (yeni hesaplarda)', inp(s.staffName, (v) => mutate((d) => { d.settings.staffName = v.trim() || 'Kasa'; }, { silent: true })))),
-      h('div', { class: 'two' }, field('Masa rengi: turuncuya dönme süresi (dk)', inp(s.warnMin, (v) => mutate((d) => { d.settings.warnMin = Math.max(1, parseInt(v) || 30); }, { silent: true }), { type: 'number' })), field('Masa rengi: kırmızıya dönme süresi (dk)', inp(s.alertMin, (v) => mutate((d) => { d.settings.alertMin = Math.max(1, parseInt(v) || 60); }, { silent: true }), { type: 'number' })))),
-    h('div', { class: 'card' },
-      rowSwitch('Masadan çıkarken mutfağa/bara otomatik gönder', 'Yeni eklenen ürünler kategorisine bağlı yazıcıdan çıkar.', s.autoKitchen, (v) => mutate((d) => { d.settings.autoKitchen = v; }, { silent: true })),
-      rowSwitch('Ödeme tamamlanınca fişi otomatik yazdır', null, s.autoReceipt, (v) => mutate((d) => { d.settings.autoReceipt = v; }, { silent: true })),
-      rowSwitch('Yazdırmadan önce Windows yazdırma penceresini göster', 'Kapalıysa sessiz (pencere açmadan) yazdırır.', s.askBeforePrint, (v) => mutate((d) => { d.settings.askBeforePrint = v; }, { silent: true })),
-      rowSwitch('Mutfak fişinde fiyat göster', null, s.kitchenShowPrice, (v) => mutate((d) => { d.settings.kitchenShowPrice = v; }, { silent: true }))),
+    card('İşletme bilgileri (fişte görünür)',
+      h('div', { class: 'two' }, field('İşletme adı', inp(s.business, (v) => setS('business', v.trim() || s.business))), field('Kasiyer adı (giriş zorunlu değilken)', inp(s.staffName, (v) => setS('staffName', v.trim() || 'Kasa')))),
+      h('div', { class: 'three' }, field('Adres', inp(s.address, (v) => setS('address', v.trim()))), field('Telefon', inp(s.phone, (v) => setS('phone', v.trim()))), field('Vergi no', inp(s.taxNo, (v) => setS('taxNo', v.trim()))))),
+    card('Masa süre renkleri',
+      h('div', { class: 'two' }, field('Turuncuya dönme süresi (dk)', inp(s.warnMin, (v) => setS('warnMin', Math.max(1, parseInt(v) || 30)), { type: 'number' })), field('Kırmızıya dönme süresi (dk)', inp(s.alertMin, (v) => setS('alertMin', Math.max(1, parseInt(v) || 60)), { type: 'number' })))),
+    card('Sesli uyarılar',
+      field('Ödeme ve mutfak uyarı sesi', sel([['yok', 'Ses yok'], ['bip', 'Bip'], ['zil', 'Zil']], s.sound, (v) => { setS('sound', v); import('./sound.js').then((m) => m.playSound('odeme')); }))),
+    card('Görünüm',
+      rowSwitch('Karanlık mod', 'Göz yormayan koyu tema.', s.darkMode, (v) => { setS('darkMode', v); go(location.hash); }),
+      rowSwitch('Renkli ürün kutuları', 'Kapalıysa ürünler tek renk görünür.', s.coloredTiles, (v) => setS('coloredTiles', v)),
+      rowSwitch('Ürünleri liste görünümünde göster', 'Küçük kutular yerine alt alta liste.', s.listView, (v) => setS('listView', v)),
+      rowSwitch('Animasyonlar', null, s.animations !== false, (v) => { setS('animations', v); go(location.hash); }),
+      field('Yazı boyutu', sel([['90', '%90'], ['100', '%100'], ['110', '%110'], ['125', '%125'], ['150', '%150']], String(s.fontPct), (v) => { setS('fontPct', Number(v)); go(location.hash); }))),
+    card('Sipariş ayarları',
+      rowSwitch('Ürüne dokununca adet/not penceresini aç', 'Kapalıysa seçeneği olmayan ürün doğrudan 1 adet eklenir.', s.confirmPopup !== false, (v) => setS('confirmPopup', v)),
+      h('div', { class: 'setrow' }, h('div', null, h('b', null, 'Sipariş açıklaması (garson notu)'), h('small', null, 'Ürün eklerken açıklama kutusu: kapatılabilir, isteğe bağlı bırakılabilir ya da zorunlu yapılabilir.')), sel(MODES.map(([k, l]) => [k, k === 'kapali' ? 'Gösterme' : l.replace('Sor (boş geçilebilir)', 'İsteğe bağlı')]), s.lineNoteMode || 'istege', (v) => setS('lineNoteMode', v))),
+      h('div', { class: 'setrow' }, h('div', null, h('b', null, 'İptallerde açıklama'), h('small', null, 'Hesap silme, satır silme ve ödeme geri alma sırasında sebep sorulur. Sebepler Loglar\'da görünür.')), sel(MODES, s.cancelReasonMode || 'kapali', (v) => setS('cancelReasonMode', v))),
+      rowSwitch('Siparişi onayladıktan sonra açık masalara dön', 'Mutfağa gönderilince Açık Masalar ekranına geçer.', s.backAfterSend, (v) => setS('backAfterSend', v)),
+      rowSwitch('Hızlı siparişte kişi sayısını sor', null, s.askGuests, (v) => setS('askGuests', v)),
+      rowSwitch('Masadan çıkarken mutfağa/bara otomatik gönder', 'Yeni eklenen ürünler kategorisine bağlı yazıcıdan çıkar.', s.autoKitchen, (v) => setS('autoKitchen', v))),
+    card('Otomasyon ve yazdırma',
+      rowSwitch('Ödeme tamamlanınca hesabı otomatik kapat', 'Kapalıysa hesap açık kalır, "Hesabı Kapat" ile kapatırsınız.', s.autoClose !== false, (v) => setS('autoClose', v)),
+      rowSwitch('Ödeme tamamlanınca fişi otomatik yazdır', null, s.autoReceipt, (v) => setS('autoReceipt', v)),
+      autoStartRow(),
+      rowSwitch('Yazdırmadan önce Windows yazdırma penceresini göster', 'Kapalıysa sessiz yazdırır.', s.askBeforePrint, (v) => setS('askBeforePrint', v)),
+      rowSwitch('Mutfak fişinde fiyat göster', null, s.kitchenShowPrice, (v) => setS('kitchenShowPrice', v))),
+    card('Adisyonda döviz karşılığı',
+      h('p', { style: { color: 'var(--mut)', margin: '0 0 8px' } }, '1 dolar / 1 euro kaç ₺ olduğunu yazın; fişte toplamın karşılığı görünür. 0 = gösterme.'),
+      h('div', { class: 'two' }, field('1 USD = ₺', inp(s.fx.usd || '', (v) => mutate((d) => { d.settings.fx.usd = Math.max(0, parseFloat(String(v).replace(',', '.')) || 0); }, { silent: true }), { inputmode: 'decimal' })), field('1 EUR = ₺', inp(s.fx.eur || '', (v) => mutate((d) => { d.settings.fx.eur = Math.max(0, parseFloat(String(v).replace(',', '.')) || 0); }, { silent: true }), { inputmode: 'decimal' })))),
     info];
 }
 
@@ -99,7 +132,7 @@ function textToGroups(t) {
   return gs.filter((x) => x.choices.length);
 }
 function itemModal(item, catId) {
-  const it = item ? clone(item) : { id: uid(), name: '', categoryId: catId || (getData().categories[0] || {}).id, priceKurus: 0, image: '', vat: 10, costKurus: 0, active: true, available: true, options: [], order: 999 };
+  const it = item ? clone(item) : { id: uid(), name: '', categoryId: catId || (getData().categories[0] || {}).id, priceKurus: 0, image: '', vat: 10, costKurus: 0, active: true, available: true, options: [], order: 999, fav: false, barcode: '', stock: null, portions: false };
   const isNew = !item; const body = h('div'); let m;
   const file = h('input', { type: 'file', accept: 'image/*', style: { display: 'none' }, onchange: async (e) => { const f = e.target.files[0]; if (f) { try { it.image = await fileToSmallDataUrl(f, 420); draw(); } catch (x) { toast(String(x.message || x), 'err'); } } } });
   const opt = h('textarea', { class: 'inp', rows: 8, placeholder: '# Şeker *\nSade\nAz şekerli\nŞekerli\n\n# Ekstra +\nSüt | 5\nKaramel | 10' }, groupsToText(it.options));
@@ -110,6 +143,11 @@ function itemModal(item, catId) {
       h('div', { class: 'two' }, field('Ürün adı', nm), field('Fiyat (₺)', price)),
       field('Kategori', sel(getData().categories.map((c) => [c.id, c.name]), it.categoryId, (v) => { it.categoryId = v; })),
       h('div', { class: 'setrow' }, h('div', { class: 'tools', style: { margin: 0 } }, file, it.image ? h('img', { src: it.image, style: { width: '64px', height: '64px', objectFit: 'cover', borderRadius: '10px' } }) : h('span', { class: 'tag' }, 'Resim yok'), h('button', { class: 'btn sm', onclick: () => file.click() }, it.image ? 'Resmi değiştir' : 'Resim ekle'), it.image ? h('button', { class: 'btn sm', onclick: () => { it.image = ''; draw(); } }, 'Kaldır') : null)),
+      field('Açıklama (QR menüde görünür)', h('div', { class: 'tools', style: { margin: 0 } }, h('input', { class: 'inp', id: 'it-desc', value: it.desc || '', placeholder: 'Örn. Taze çekilmiş, süt köpüklü', oninput: (e) => { it.desc = e.target.value; } }), S().aiKey ? h('button', { class: 'btn sm', onclick: async (e) => { if (!it.name.trim()) { toast('Önce ürün adını yazın.', 'err'); return; } e.target.disabled = true; const r = await aiDescribe(it.name, (getData().categories.find((c) => c.id === it.categoryId) || {}).name); e.target.disabled = false; if (r.ok) { it.desc = r.text.trim(); const i = document.getElementById('it-desc'); if (i) i.value = it.desc; } else toast(r.error, 'err'); } }, 'YZ yaz') : null)),
+      h('div', { class: 'two' }, field('Barkod', h('input', { class: 'inp', value: it.barcode || '', oninput: (e) => { it.barcode = e.target.value.trim(); } })), field('Stok adedi (boş = takip yok)', h('input', { class: 'inp', inputmode: 'numeric', value: it.stock == null ? '' : it.stock, oninput: (e) => { const n = parseInt(e.target.value); it.stock = Number.isFinite(n) ? n : null; } }))),
+      rowSwitch('Favori ürün (Favoriler sekmesinde görünür)', null, !!it.fav, (v) => { it.fav = v; }),
+      rowSwitch('Porsiyon seçimi (1 / 1,5 / yarım)', null, !!it.portions, (v) => { it.portions = v; }),
+      getData().optionTemplates.length ? field('Hazır seçenek grubu ekle', sel([['', 'Seçin…'], ...getData().optionTemplates.map((t) => [t.id, t.name])], '', (v) => { const t = getData().optionTemplates.find((q) => q.id === v); if (t) { opt.value = (opt.value.trim() ? opt.value.trim() + '\n\n' : '') + groupsToText([t]); } })) : null,
       field('Seçenek grupları', opt, 'Satır başına bir seçenek. "# Grup adı" başlık; sonuna * = zorunlu, + = birden fazla seçilebilir. Ek ücret için "Ad | 5".'),
       rowSwitch('Satışta', null, it.active !== false, (v) => { it.active = v; }), rowSwitch('Stokta var (kapatılırsa satılamaz)', null, it.available !== false, (v) => { it.available = v; }));
   }
@@ -134,11 +172,12 @@ function secUrunler() {
 // ---------------- Ödeme yöntemleri ----------------
 function secOdeme() {
   const ms = sortedMethods(true);
-  return [h('p', { class: 'lead' }, 'Ödeme ekranında görünen yöntemler. "Tür" fişte ve muhasebede nasıl sayılacağını belirler.'),
+  return [h('p', { class: 'lead' }, 'Ödeme ekranında görünen yöntemler. "Tür" fişte ve muhasebede nasıl sayılacağını belirler. "Açıklama": bu yöntemle ödeme alınırken sebep sorulsun mu (örn. İkram için zorunlu yapabilirsiniz).'),
     h('div', { class: 'tools' }, h('button', { class: 'btn primary', onclick: () => mutate((d) => { d.payMethods.push({ id: uid(), name: 'Yeni yöntem', kind: 'diger', active: true, order: Math.max(0, ...d.payMethods.map((x) => x.order)) + 1 }); }) }, '+ Yöntem ekle')),
-    h('div', { class: 'card' }, h('table', { class: 'tbl' }, h('thead', null, h('tr', null, ['Ad', 'Tür', 'Açık', 'Sıra', ''].map((x) => h('th', null, x)))),
+    h('div', { class: 'card' }, h('table', { class: 'tbl' }, h('thead', null, h('tr', null, ['Ad', 'Tür', 'Açıklama', 'Açık', 'Sıra', ''].map((x) => h('th', null, x)))),
       h('tbody', null, ms.map((m) => h('tr', { class: m.active === false ? 'off' : '' }, h('td', null, inp(m.name, (v) => mutate((d) => { d.payMethods.find((k) => k.id === m.id).name = v.trim() || m.name; }, { silent: true }))),
         h('td', null, sel(PAY_KINDS.map((k) => [k.id, k.label]), m.kind, (v) => mutate((d) => { d.payMethods.find((k) => k.id === m.id).kind = v; }, { silent: true }))),
+        h('td', null, sel([['yok', 'Sorma'], ['istege', 'İsteğe bağlı'], ['zorunlu', 'Zorunlu']], m.reasonMode || (m.kind === 'ikram' ? 'istege' : 'yok'), (v) => mutate((d) => { d.payMethods.find((k) => k.id === m.id).reasonMode = v; }, { silent: true }))),
         h('td', null, toggle(m.active !== false, (v) => mutate((d) => { d.payMethods.find((k) => k.id === m.id).active = v; }))),
         h('td', null, h('button', { class: 'btn sm', onclick: () => reorder(ms, m.id, -1) }, '↑'), ' ', h('button', { class: 'btn sm', onclick: () => reorder(ms, m.id, 1) }, '↓')),
         h('td', null, h('button', { class: 'btn sm danger', onclick: async () => { if (await confirmBox(`"${m.name}" silinsin mi?`, { danger: true, okText: 'Sil' })) mutate((d) => { d.payMethods = d.payMethods.filter((k) => k.id !== m.id); }); } }, 'Sil')))))))];
@@ -217,15 +256,7 @@ function secOzet() {
 }
 
 // ---------------- Kapanan hesaplar ----------------
-function secKapanan() {
-  const d = getData();
-  const closed = d.tickets.filter((t) => t.status === 'closed').sort((a, b) => (b.closedAt || 0) - (a.closedAt || 0)).slice(0, 200);
-  return [h('p', { class: 'lead' }, 'Kapanan hesapların son 200 tanesi. Fişi tekrar yazdırabilir veya hesabı yeniden açabilirsiniz.'),
-    h('div', { class: 'card' }, closed.length ? h('table', { class: 'tbl' }, h('thead', null, h('tr', null, ['No', 'Hesap', 'Tarih', 'Tutar', 'Ödeme', ''].map((x) => h('th', null, x)))),
-      h('tbody', null, closed.map((t) => h('tr', null, h('td', null, '#' + t.no), h('td', null, t.name), h('td', null, dateText(t.closedAt || t.openedAt) + ' ' + timeText(t.closedAt || t.openedAt)), h('td', null, tl(t.payments.reduce((a, p) => a + p.amountKurus, 0))), h('td', null, [...new Set(t.payments.map((p) => p.methodName.split(' – ')[0]))].join(', ')),
-        h('td', { style: { textAlign: 'right' } }, h('button', { class: 'btn sm', onclick: async () => { const r = await printReceipt(t); toast(r.ok ? 'Fiş gönderildi' : r.error, r.ok ? 'ok' : 'err'); } }, 'Fişi yazdır'), ' ',
-          h('button', { class: 'btn sm', onclick: async () => { if (d.tickets.some((x) => x.status === 'open' && t.tableId && x.tableId === t.tableId)) { toast('Bu masada açık hesap var.', 'err'); return; } if (await confirmBox('Hesap yeniden açılsın mı? Ödemeleri silinir.', { okText: 'Aç' })) { mutate((x) => { const k = x.tickets.find((z) => z.id === t.id); k.status = 'open'; k.payments = []; delete k.closedAt; }); go('#/ticket/' + t.id); } } }, 'Yeniden aç')))))) : h('div', { class: 'hint' }, 'Kapanan hesap yok.'))];
-}
+function secKapanan() { return renderClosed(); }
 
 // ---------------- Cari ----------------
 function secCari() {
@@ -263,53 +294,127 @@ function secMenu() {
 }
 
 // ---------------- Personel & yetkiler ----------------
+const DAYS = [[1, 'Pazartesi'], [2, 'Salı'], [3, 'Çarşamba'], [4, 'Perşembe'], [5, 'Cuma'], [6, 'Cumartesi'], [0, 'Pazar']];
+const isUst = (k) => (k.perms || []).includes('ust_yonetici');
 function staffModal(st) {
-  const x = st ? clone(st) : { id: uid(), name: '', role: 'garson', pinHash: '', active: true, perms: [...ROLES.garson.perms] };
-  let newPin = ''; const body = h('div'); let m;
+  if (st && isUst(st) && !can('ust')) { toast('Üst düzey yönetici hesabını yalnızca üst düzey yönetici değiştirebilir.', 'err'); return; }
+  const x = st ? clone(st) : { id: uid(), name: '', username: '', role: 'garson', pinHash: '', passHash: '', active: true, perms: [...PRESETS.garson.perms], days: [1, 2, 3, 4, 5, 6, 0], shiftStart: '', shiftEnd: '', shared: false };
+  let newPin = '', newPass = ''; const body = h('div'); let m; const open = new Set(['siparis']);
   const name = h('input', { class: 'inp', value: x.name, oninput: (e) => { x.name = e.target.value; } });
-  const pin = h('input', { class: 'inp', type: 'password', inputmode: 'numeric', maxlength: 4, placeholder: x.pinHash ? '•••• (değiştirmek için yeni 4 hane)' : '4 haneli PIN', oninput: (e) => { newPin = e.target.value.replace(/\D/g, '').slice(0, 4); e.target.value = newPin; } });
+  const user = h('input', { class: 'inp', value: x.username || '', autocapitalize: 'none', autocomplete: 'off', placeholder: 'örn. mehmet', oninput: (e) => { x.username = e.target.value.replace(/\s/g, '').toLocaleLowerCase('tr'); e.target.value = x.username; } });
+  const mail = h('input', { class: 'inp', type: 'email', value: x.email || '', placeholder: 'İsteğe bağlı', autocapitalize: 'none', oninput: (e) => { x.email = e.target.value.trim().toLocaleLowerCase('tr'); } });
+  const pass = h('input', { class: 'inp', type: 'password', autocomplete: 'new-password', placeholder: x.passHash ? '•••••• (değiştirmek için yeni şifre)' : 'En az 4 karakter', oninput: (e) => { newPass = e.target.value; } });
+  const eye = h('button', { type: 'button', class: 'pw-eye', onclick: () => { pass.type = pass.type === 'password' ? 'text' : 'password'; } }, '\u{1F441}');
+  const pin = h('input', { class: 'inp', type: 'password', inputmode: 'numeric', maxlength: 4, placeholder: x.pinHash ? '•••• (değiştirmek için yeni 4 hane)' : 'İsteğe bağlı 4 haneli PIN', oninput: (e) => { newPin = e.target.value.replace(/\D/g, '').slice(0, 4); e.target.value = newPin; } });
+  const time = (key) => h('input', { class: 'inp', type: 'time', value: x[key] || '', onchange: (e) => { x[key] = e.target.value; } });
+  const setPerms = (keys, on) => { const cur = new Set(x.perms); keys.forEach((k) => (on ? cur.add(k) : cur.delete(k))); x.perms = [...cur]; x.role = 'ozel'; };
   function draw() {
     body.replaceChildren(
-      h('div', { class: 'two' }, field('Ad', name), field('PIN (4 hane)', pin)),
-      field('Rol (yetkileri hazır doldurur)', sel(Object.entries(ROLES).map(([k, r]) => [k, r.label]), x.role, (v) => { x.role = v; x.perms = [...ROLES[v].perms]; draw(); })),
-      h('div', { class: 'card' }, h('b', null, 'Yetkiler'), PERMS.map(([k, lab]) => h('div', { class: 'setrow' }, h('span', null, lab), toggle(x.perms.includes(k), (v) => { x.perms = v ? [...new Set([...x.perms, k])] : x.perms.filter((q) => q !== k); })))),
+      h('div', { class: 'card' }, h('b', null, 'Başlık'),
+        field('Çalışan Adı', name), field('Çalışan Kullanıcı Adı', user, 'Çalışanınız bu kullanıcı adı ile giriş yapacak. E-posta gerekmez.'),
+        field('Çalışan E-postası (isteğe bağlı)', mail, 'E-posta ile de giriş yapabilir. Yetki e-postaya bağlı değildir, yetkileri siz verirsiniz.'), field('Çalışan Şifresi', h('span', { class: 'pw-wrap' }, pass, eye)), field('Çalışan Pin kodu (ortak cihazlar için)', pin)),
+      h('div', { class: 'card' }, h('b', null, 'Çalışanın Mesai Günleri'), h('small', { style: { display: 'block', color: 'var(--mut)' } }, 'Seçili gün/saat dışında bu çalışan giriş yapamaz (personel yönetimi yetkisi olanlar hariç). Saat boşsa gün boyu.'),
+        DAYS.map(([n, l]) => h('div', { class: 'setrow' }, h('span', null, l), toggle(x.days.includes(n), (v) => { x.days = v ? [...new Set([...x.days, n])] : x.days.filter((q) => q !== n); }))),
+        h('div', { class: 'two' }, field('İşbaşı Saati', time('shiftStart')), field('İş sonu Saati', time('shiftEnd'))),
+        rowSwitch('Ortak cihaz hesabı', 'Bu hesapla açılan ortak cihazlarda çalışanların kendi PIN kodu ile giriş yapması gerekir (kilitleme ekranı).', !!x.shared, (v) => { x.shared = v; })),
+      h('div', { class: 'card' }, h('b', null, 'Çalışan Yetkileri'), h('div', { class: 'hint' }, 'Hızlı başlamak için hazır rollerden birini seçebilir veya detaylı yetki ayarlarından özelleştirebilirsiniz.'),
+        h('div', { class: 'rolegrid' }, Object.entries(PRESETS).map(([k, r]) => h('button', { type: 'button', class: 'rolecard' + (x.role === k ? ' on' : ''), disabled: k === 'ust' && !can('ust'), title: k === 'ust' && !can('ust') ? 'Bu rolü yalnızca üst düzey yönetici verebilir' : '', onclick: () => { x.role = k; if (k !== 'ozel') x.perms = [...r.perms]; draw(); } }, h('b', null, r.label), h('small', null, r.desc)))),
+        h('b', { style: { display: 'block', margin: '12px 0 6px' } }, 'Detaylı Yetki Ayarları'),
+        GROUPS.map((g) => {
+          const keys = g.items.map((i) => i[0]); const n = keys.filter((k) => x.perms.includes(k)).length; const isOpen = open.has(g.id);
+          return h('div', { class: 'permgrp' + (isOpen ? ' open' : '') },
+            h('button', { type: 'button', class: 'pg-head', onclick: () => { if (open.has(g.id)) open.delete(g.id); else open.add(g.id); draw(); } }, h('span', null, g.title), h('span', { class: 'pg-n' }, `${n}/${keys.length}`)),
+            isOpen ? h('div', { class: 'pg-body' }, h('div', { class: 'tools' }, g.id === 'ust' && !can('ust') ? h('small', { class: 'hint' }, 'Bu yetkiyi yalnızca üst düzey yönetici verebilir.') : [h('button', { type: 'button', class: 'btn sm primary', onclick: () => { setPerms(keys, true); draw(); } }, '✓ Hepsini Seç'), h('button', { type: 'button', class: 'btn sm danger', onclick: () => { setPerms(keys, false); draw(); } }, '✕ Temizle')]),
+              g.items.map(([k, lab, , todo]) => h('label', { class: 'pg-item' }, h('input', { type: 'checkbox', checked: x.perms.includes(k), disabled: g.id === 'ust' && !can('ust'), onchange: (e) => { setPerms([k], e.target.checked); draw(); } }), h('span', null, lab, todo ? h('em', { class: 'soon' }, ' · yakında') : null)))) : null);
+        })),
       rowSwitch('Çalışıyor (kapalıysa giriş yapamaz)', null, x.active !== false, (v) => { x.active = v; }));
   }
   draw();
-  m = openModal({ title: st ? 'Personeli düzenle' : 'Yeni personel', body, footer: [h('button', { class: 'btn ghost', onclick: () => m.close() }, 'Vazgeç'), h('button', { class: 'btn primary', onclick: async () => {
+  m = openModal({ title: st ? 'Çalışanı düzenle' : 'Yeni çalışan', wide: true, body, footer: [h('button', { class: 'btn ghost', onclick: () => m.close() }, 'Vazgeç'), h('button', { class: 'btn primary', onclick: async () => {
     if (!x.name.trim()) { toast('Ad yazın.', 'err'); return; }
-    if (newPin) { if (newPin.length !== 4) { toast('PIN 4 haneli olmalı.', 'err'); return; } if (await pinTaken(newPin, x.id)) { toast('Bu PIN başka bir personelde var.', 'err'); return; } x.pinHash = await hashPin(newPin, x.id); }
+    if (x.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x.email)) { toast('Geçerli bir e-posta yazın.', 'err'); return; }
+    if (x.email && getData().staff.some((k) => k.id !== x.id && ((k.email || '').toLocaleLowerCase('tr') === x.email || (k.username || '').toLocaleLowerCase('tr') === x.email))) { toast('Bu e-posta başka bir çalışanda var.', 'err'); return; }
+    if (x.passHash && !x.username && !x.email) { toast('Şifre için kullanıcı adı veya e-posta yazın.', 'err'); return; }
+    if (x.username && usernameTaken(x.username, x.id)) { toast('Bu kullanıcı adı başka bir çalışanda var.', 'err'); return; }
+    if (newPass) { if (newPass.length < 4) { toast('Şifre en az 4 karakter olmalı.', 'err'); return; } x.passHash = await hashPin(newPass, x.id); }
+    if (newPin) { if (newPin.length !== 4) { toast('PIN 4 haneli olmalı.', 'err'); return; } if (await pinTaken(newPin, x.id)) { toast('Bu PIN başka bir çalışanda var.', 'err'); return; } x.pinHash = await hashPin(newPin, x.id); }
+    // Üst düzey yetkiyi yalnızca üst düzey yönetici verebilir/alabilir (müdür kendini yükseltemez)
+    if (!can('ust')) { x.perms = x.perms.filter((p) => p !== 'ust_yonetici'); if (st && isUst(st)) { toast('Bu hesabı değiştirme yetkiniz yok.', 'err'); return; } if (x.role === 'ust') x.role = 'ozel'; }
     x.name = x.name.trim();
-    const others = getData().staff.filter((k) => k.id !== x.id && k.active !== false && (k.perms || []).includes('personel') && k.pinHash);
-    if (S().requireLogin && !others.length && !((x.perms || []).includes('personel') && x.active !== false && x.pinHash)) { toast('Giriş zorunluyken PIN\'li, personel yetkili en az bir yönetici kalmalı.', 'err'); return; }
+    const mgr = (q) => q.active !== false && (q.perms || []).includes('calisan_duzenle') && hasCredential(q);
+    const others = getData().staff.filter((k) => k.id !== x.id && mgr(k));
+    if (S().requireLogin && !others.length && !mgr(x)) { toast('Giriş zorunluyken şifre/PIN\'i olan, "Çalışan Düzenleme" yetkili en az bir yönetici kalmalı.', 'err'); return; }
     mutate((d) => { const i = d.staff.findIndex((k) => k.id === x.id); if (i >= 0) d.staff[i] = x; else d.staff.push(x); });
+    logAct(st ? 'Çalışan düzenlendi' : 'Çalışan eklendi', x.name);
     m.close();
   } }, 'Kaydet')] });
 }
 function secPersonel() {
   const d = getData(); const s = S();
-  const eligible = d.staff.some((k) => k.active !== false && k.pinHash && (k.perms || []).includes('personel'));
-  return [h('p', { class: 'lead' }, 'Personel ekleyin, rol ve yetki verin. Giriş zorunlu olursa herkes kendi 4 haneli PIN\'i ile girer; hesaplarda o kişinin adı görünür.'),
+  const eligible = d.staff.some((k) => k.active !== false && hasCredential(k) && (k.perms || []).includes('calisan_duzenle'));
+  return [h('p', { class: 'lead' }, 'Personel ekleyin; kullanıcı adı, şifre (ve istenirse PIN) verin, rol ve yetkilerini belirleyin. Giriş zorunlu olursa herkes kendi bilgileriyle girer, hesaplarda o kişinin adı görünür.'),
     h('div', { class: 'card' },
-      h('div', { class: 'setrow' }, h('div', null, h('b', null, 'Girişte PIN zorunlu olsun'), h('small', null, eligible ? 'Açılınca program her açılışta PIN ister.' : 'Önce PIN\'i olan bir yönetici tanımlayın.')),
+      h('div', { class: 'setrow' }, h('div', null, h('b', null, 'Girişte şifre / PIN zorunlu olsun'), h('small', null, eligible ? 'Açılınca program her açılışta giriş ister. Menüdeki "Çıkış Yap" ile oturum kapatılır.' : 'Önce şifresi veya PIN\'i olan bir yönetici tanımlayın (Yönetici satırında Düzenle).')),
         toggle(!!s.requireLogin, async (v) => {
           if (v) {
-            if (!eligible) { toast('Önce PIN\'i olan, personel yetkili bir yönetici ekleyin.', 'err'); go(location.hash); return; }
-            const code = newRecoveryCode(); const me = d.staff.find((k) => k.active !== false && k.pinHash && (k.perms || []).includes('personel')); if (me) startSession(me.id);
+            if (!eligible) { toast('Önce şifre/PIN\'i olan, personel yetkili bir yönetici ekleyin.', 'err'); go(location.hash); return; }
+            const code = newRecoveryCode(); const me = d.staff.find((k) => k.active !== false && hasCredential(k) && (k.perms || []).includes('calisan_duzenle')); if (me) startSession(me.id);
             mutate((x) => { x.settings.requireLogin = true; x.settings.recoveryCode = code; });
-            openModal({ title: 'Kurtarma kodunuz', body: h('div', null, h('p', null, 'PIN unutulursa giriş ekranında bu kodla yönetici olarak girebilirsiniz. Bir kâğıda yazıp güvenli bir yerde saklayın:'), h('div', { class: 'bigamt', style: { letterSpacing: '4px' } }, code)), footer: [h('button', { class: 'btn primary', onclick: (e) => e.target.closest('.modal-bg').remove() }, 'Yazdım, tamam')] });
-          } else mutate((x) => { x.settings.requireLogin = false; });
+            logAct('Giriş zorunluluğu açıldı', '');
+            openModal({ title: 'Kurtarma kodunuz', body: h('div', null, h('p', null, 'Şifre/PIN unutulursa giriş ekranında bu kodla yönetici olarak girebilirsiniz. Bir kâğıda yazıp güvenli bir yerde saklayın:'), h('div', { class: 'bigamt', style: { letterSpacing: '4px' } }, code)), footer: [h('button', { class: 'btn primary', onclick: (e) => e.target.closest('.modal-bg').remove() }, 'Yazdım, tamam')] });
+          } else { mutate((x) => { x.settings.requireLogin = false; }); logAct('Giriş zorunluluğu kapatıldı', ''); }
         }))),
     h('div', { class: 'tools' }, h('button', { class: 'btn primary', onclick: () => staffModal(null) }, '+ Personel ekle')),
-    h('div', { class: 'card' }, h('table', { class: 'tbl' }, h('thead', null, h('tr', null, ['Ad', 'Rol', 'PIN', 'Durum', ''].map((q) => h('th', null, q)))),
-      h('tbody', null, d.staff.map((k) => h('tr', { class: k.active === false ? 'off' : '' }, h('td', null, h('b', null, k.name)), h('td', null, (ROLES[k.role] || {}).label || k.role), h('td', null, k.pinHash ? 'Var' : h('span', { class: 'tag' }, 'Yok')), h('td', null, k.active === false ? 'Pasif' : 'Çalışıyor'),
-        h('td', { style: { textAlign: 'right' } }, h('button', { class: 'btn sm', onclick: () => staffModal(k) }, 'Düzenle'), ' ', h('button', { class: 'btn sm danger', onclick: async () => {
-          const rest = d.staff.filter((q) => q.id !== k.id && q.active !== false && q.pinHash && (q.perms || []).includes('personel'));
+    h('div', { class: 'card' }, h('table', { class: 'tbl' }, h('thead', null, h('tr', null, ['Ad', 'Kullanıcı adı', 'Rol', 'Şifre', 'PIN', 'Durum', ''].map((q) => h('th', null, q)))),
+      h('tbody', null, d.staff.map((k) => h('tr', { class: k.active === false ? 'off' : '' }, h('td', null, h('b', null, k.name)), h('td', null, k.username || h('span', { class: 'tag' }, 'Yok')), h('td', null, (PRESETS[k.role] || {}).label || k.role), h('td', null, k.passHash ? 'Var' : h('span', { class: 'tag' }, 'Yok')), h('td', null, k.pinHash ? 'Var' : h('span', { class: 'tag' }, 'Yok')), h('td', null, k.active === false ? 'Pasif' : 'Çalışıyor'),
+        h('td', { style: { textAlign: 'right' } }, isUst(k) && !can('ust') ? h('span', { class: 'tag' }, '🔒 Korumalı') : [h('button', { class: 'btn sm', onclick: () => staffModal(k) }, 'Düzenle'), ' ', h('button', { class: 'btn sm danger', onclick: async () => {
+          const rest = d.staff.filter((q) => q.id !== k.id && q.active !== false && hasCredential(q) && (q.perms || []).includes('calisan_duzenle'));
           if (s.requireLogin && !rest.length) { toast('Giriş zorunluyken son yöneticiyi silemezsiniz.', 'err'); return; }
           if (d.staff.length <= 1) { toast('En az bir personel kalmalı.', 'err'); return; }
           if (k.id === (currentStaff() || {}).id) { toast('Kendi hesabınızı silemezsiniz.', 'err'); return; }
-          if (await confirmBox(`"${k.name}" silinsin mi?`, { danger: true, okText: 'Sil' })) mutate((x) => { x.staff = x.staff.filter((q) => q.id !== k.id); });
-        } }, 'Sil')))))))];
+          if (await confirmBox(`"${k.name}" silinsin mi?`, { danger: true, okText: 'Sil' })) { mutate((x) => { x.staff = x.staff.filter((q) => q.id !== k.id); }); logAct('Personel silindi', k.name); }
+        } }, 'Sil')]))))))];
+}
+
+// ---------------- Ürün ek seçenekleri (hazır gruplar) ----------------
+function secOpsiyon() {
+  const d = getData();
+  const edit = (t) => {
+    const x = t ? clone(t) : { id: uid(), name: '', required: false, multiple: false, choices: [] };
+    const txt = h('textarea', { class: 'inp', rows: 8, placeholder: 'Satır başına bir seçenek. Ek ücret: "Süt | 5"' }, x.choices.map((c) => c.name + (c.extraKurus ? ' | ' + c.extraKurus / 100 : '')).join('\n'));
+    const nm = h('input', { class: 'inp', value: x.name, oninput: (e) => { x.name = e.target.value; } });
+    const body = h('div'); let m;
+    const draw = () => body.replaceChildren(field('Grup adı', nm), rowSwitch('Seçilmesi zorunlu', null, x.required, (v) => { x.required = v; }), rowSwitch('Birden fazla seçilebilir', null, x.multiple, (v) => { x.multiple = v; }), field('Seçenekler', txt));
+    draw();
+    m = openModal({ title: t ? 'Grubu düzenle' : 'Yeni seçenek grubu', body, footer: [h('button', { class: 'btn ghost', onclick: () => m.close() }, 'Vazgeç'), h('button', { class: 'btn primary', onclick: () => {
+      if (!x.name.trim()) { toast('Grup adı yazın.', 'err'); return; }
+      x.choices = txt.value.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => { const [n, e] = l.split('|'); const k = e ? parseTL(e) : 0; return { name: n.trim(), extraKurus: Number.isFinite(k) ? k : 0 }; });
+      if (!x.choices.length) { toast('En az bir seçenek yazın.', 'err'); return; }
+      x.name = x.name.trim(); mutate((dd) => { const i = dd.optionTemplates.findIndex((q) => q.id === x.id); if (i >= 0) dd.optionTemplates[i] = x; else dd.optionTemplates.push(x); }); m.close();
+    } }, 'Kaydet')] });
+  };
+  return [h('p', { class: 'lead' }, 'Sık kullanılan seçenek gruplarını (Şeker, Boy, Ekstra…) bir kez tanımlayın; ürün düzenlerken tek tıkla ekleyin.'),
+    h('div', { class: 'tools' }, h('button', { class: 'btn primary', onclick: () => edit(null) }, '+ Grup ekle')),
+    h('div', { class: 'card' }, d.optionTemplates.length ? h('table', { class: 'tbl' }, h('thead', null, h('tr', null, ['Grup', 'Seçenekler', 'Zorunlu', ''].map((q) => h('th', null, q)))), h('tbody', null, d.optionTemplates.map((t) => h('tr', null, h('td', null, h('b', null, t.name)), h('td', null, t.choices.map((c) => c.name).join(', ')), h('td', null, t.required ? 'Evet' : '—'),
+      h('td', { style: { textAlign: 'right' } }, h('button', { class: 'btn sm', onclick: () => edit(t) }, 'Düzenle'), ' ', h('button', { class: 'btn sm danger', onclick: async () => { if (await confirmBox(`"${t.name}" silinsin mi? (Ürünlerdeki kopyalar kalır.)`, { danger: true, okText: 'Sil' })) mutate((x) => { x.optionTemplates = x.optionTemplates.filter((q) => q.id !== t.id); }); } }, 'Sil')))))) : h('div', { class: 'hint' }, 'Grup yok.'))];
+}
+
+// ---------------- Kampanyalar ----------------
+function secKampanya() {
+  const d = getData();
+  const edit = (c) => {
+    const x = c ? clone(c) : { id: uid(), name: '', type: 'yuzde', value: 10, minKurus: 0, active: true };
+    const body = h('div'); let m;
+    const draw = () => body.replaceChildren(field('Kampanya adı', h('input', { class: 'inp', value: x.name, placeholder: 'Örn. Öğrenci indirimi', oninput: (e) => { x.name = e.target.value; } })),
+      h('div', { class: 'two' }, field('Tür', sel([['yuzde', 'Yüzde (%)'], ['tutar', 'Tutar (₺)']], x.type, (v) => { x.type = v; })), field('Değer', h('input', { class: 'inp', inputmode: 'decimal', value: x.type === 'yuzde' ? x.value : x.value / 100, oninput: (e) => { const n = parseFloat(String(e.target.value).replace(',', '.')) || 0; x.value = x.type === 'yuzde' ? n : Math.round(n * 100); } }))),
+      field('Asgari hesap tutarı (₺, 0 = sınırsız)', h('input', { class: 'inp', inputmode: 'decimal', value: x.minKurus / 100, oninput: (e) => { x.minKurus = Math.round((parseFloat(String(e.target.value).replace(',', '.')) || 0) * 100); } })), rowSwitch('Aktif', null, x.active !== false, (v) => { x.active = v; }));
+    draw();
+    m = openModal({ title: c ? 'Kampanyayı düzenle' : 'Yeni kampanya', body, footer: [h('button', { class: 'btn ghost', onclick: () => m.close() }, 'Vazgeç'), h('button', { class: 'btn primary', onclick: () => { if (!x.name.trim()) { toast('Ad yazın.', 'err'); return; } x.name = x.name.trim(); mutate((dd) => { const i = dd.campaigns.findIndex((q) => q.id === x.id); if (i >= 0) dd.campaigns[i] = x; else dd.campaigns.push(x); }); m.close(); } }, 'Kaydet')] });
+  };
+  return [h('p', { class: 'lead' }, 'Hazır indirim kuralları. Sipariş ekranında Diğer › Kampanya uygula ile tek dokunuşta hesaba uygulanır.'),
+    h('div', { class: 'tools' }, h('button', { class: 'btn primary', onclick: () => edit(null) }, '+ Kampanya ekle')),
+    h('div', { class: 'card' }, d.campaigns.length ? h('table', { class: 'tbl' }, h('thead', null, h('tr', null, ['Kampanya', 'İndirim', 'Asgari tutar', 'Durum', ''].map((q) => h('th', null, q)))), h('tbody', null, d.campaigns.map((c) => h('tr', { class: c.active === false ? 'off' : '' }, h('td', null, h('b', null, c.name)), h('td', null, c.type === 'yuzde' ? '%' + c.value : tl(c.value)), h('td', null, c.minKurus ? tl(c.minKurus) : '—'), h('td', null, c.active === false ? 'Pasif' : 'Aktif'),
+      h('td', { style: { textAlign: 'right' } }, h('button', { class: 'btn sm', onclick: () => edit(c) }, 'Düzenle'), ' ', h('button', { class: 'btn sm danger', onclick: async () => { if (await confirmBox(`"${c.name}" silinsin mi?`, { danger: true, okText: 'Sil' })) mutate((x) => { x.campaigns = x.campaigns.filter((q) => q.id !== c.id); }); } }, 'Sil')))))) : h('div', { class: 'hint' }, 'Kampanya yok.'))];
 }
 
 // ---------------- Veri ----------------
@@ -321,7 +426,7 @@ function secVeri() {
       h('div', { class: 'setrow' }, h('div', null, h('b', null, 'Deneme verisini sıfırla'), h('small', null, 'Her şeyi silip örnek menü ve masalarla yeniden başlar.')), h('button', { class: 'btn danger', onclick: async () => { if (await confirmBox('TÜM veriler silinip örnek veriler yüklensin mi? Geri alınamaz.', { danger: true, okText: 'Sıfırla' })) { await replaceAll(seedData()); toast('Sıfırlandı.'); go('#/tables'); } } }, 'Sıfırla')))];
 }
 
-const VIEWS = { genel: secGenel, alanlar: secAlanlar, kategoriler: secKategoriler, urunler: secUrunler, odeme: secOdeme, yazicilar: secYazicilar, fis: secFis, kapanan: secKapanan, personel: secPersonel, ozet: secOzet, cari: secCari, menu: secMenu, veri: secVeri };
+const VIEWS = { genel: secGenel, alanlar: secAlanlar, kategoriler: secKategoriler, urunler: secUrunler, odeme: secOdeme, yazicilar: secYazicilar, fis: secFis, kapanan: secKapanan, personel: secPersonel, opsiyon: secOpsiyon, bulut: secBulut, menuqr: secMenuQr, kurye: secKurye, ekekran: secEkEkran, entegrasyon: secEntegrasyon, ai: secAi, kampanya: secKampanya, ozet: secOzet, cari: secCari, menu: secMenu, veri: secVeri };
 
 export function renderSettings(section) {
   if (!VIEWS[section]) section = 'genel';
