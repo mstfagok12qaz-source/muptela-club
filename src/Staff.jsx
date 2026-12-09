@@ -17,10 +17,13 @@ import StaffMenu from './StaffMenu.jsx';
 import PrinterSettings from './StaffPrint.jsx';
 import Accounting from './StaffAccounting.jsx';
 import QrPoster from './QrPoster.jsx';
+import StaffCourier from './StaffCourier.jsx';
 
-const ROLE_NAME = { admin: 'Müdür', manager: 'Müdür', cashier: 'Kasiyer', kitchen: 'Mutfak', owner: 'İşletme sahibi', waiter: 'Garson', barista: 'Barista', cook: 'Aşçı' };
+const ROLE_NAME = { admin: 'Müdür', manager: 'Müdür', cashier: 'Kasiyer', kitchen: 'Mutfak', owner: 'İşletme sahibi', courier: 'Kurye', waiter: 'Garson', barista: 'Barista', cook: 'Aşçı' };
 
 // Yönetim paneli kategorileri: [kimlik, başlık, simge, içindeki sekmeler]
+// Yönetici bu bölümlere basınca POS ekranı açılır (aynı oturum, tekrar giriş yok).
+const POS_GO = { yon: '/pos/', menu: '/pos/#/settings/urunler', fin: '/pos/#/reports' };
 const TAB_GROUPS = [
   ['op', 'Operasyon', 'siparis', ['siparis', 'masa', 'tara']],
   ['mus', 'Müşteriler', 'musteri', ['musteri', 'rapor', 'bildirim', 'qr']],
@@ -35,7 +38,7 @@ function RO({ on, children }) {
   return <><p className="hint">Salt okunur görünüm: işletme sahibi bu ekranda değişiklik yapamaz.</p><fieldset disabled className="ro-box">{children}</fieldset></>;
 }
 
-export default function Staff({ user, staff: s, settings, exit }) {
+function StaffMain({ user, staff: s, settings, exit }) {
   // Yönetici rolü kaldırıldı: eski 'admin' belgeleri Müdür olarak çalışır.
   const staff = { ...s, role: s.role === 'admin' ? 'manager' : s.role, name: s.name || user.email };
   const kitchen = staff.role === 'kitchen';
@@ -65,7 +68,7 @@ export default function Staff({ user, staff: s, settings, exit }) {
   const avail = grouped ? TAB_GROUPS.map(([gid, gl, gi, ids]) => [gid, gl, gi, tabs.filter((it) => ids.includes(it[0]))]).filter((g) => g[3].length) : [];
   const curGroup = avail.find((g) => g[3].some((it) => it[0] === tab));
   const barTabs = grouped ? avail.map(([gid, gl, gi]) => [gid, gid === 'op' && waiting ? `${gl} (${waiting})` : gl, gi]) : tabs;
-  const goGroup = (gid) => { const g = avail.find((x) => x[0] === gid); if (!g) return; go(lastIn[gid] && g[3].some((it) => it[0] === lastIn[gid]) ? lastIn[gid] : g[3][0][0]); };
+  const goGroup = (gid) => { if (manager && POS_GO[gid]) { window.location.href = POS_GO[gid]; return; } const g = avail.find((x) => x[0] === gid); if (!g) return; go(lastIn[gid] && g[3].some((it) => it[0] === lastIn[gid]) ? lastIn[gid] : g[3][0][0]); };
   return (
     <div className="app app-wide">
       <header className="topbar">
@@ -823,4 +826,9 @@ function PlanRow({ p, w, toggle }) {
       <div className="row-r2"><button className="btn btn-sm">Kaydet</button><button type="button" className="btn btn-sm btn-ghost" onClick={() => setEdit(false)}>Vazgeç</button></div>
     </form>
   );
+}
+
+// Kurye rolü kendi ekranını görür; diğerleri mevcut paneli.
+export default function Staff(p) {
+  return p.staff && p.staff.role === 'courier' ? <StaffCourier user={p.user} staff={p.staff} exit={p.exit} /> : <StaffMain {...p} />;
 }

@@ -46,3 +46,10 @@ Ayarlar › Kurye › "Club kurye hesabı eşleştirme": kuryeyi Club'taki "Kury
 ## 0.8.1
 - Kasa: nakit / kart (POS girişi) / Ödeal POS / Trendyol / havale ayrı gösterilir; Ödeal ve Trendyol kasa-kart dışındadır. "Elimdeki nakit" sayımı girilince kasa fazlası/eksiği otomatik hesaplanır.
 - Bulut modunda kategori/ürün düzenlemeleri (resim dahil) Club'a yazılır, Club'taki menü dakikada bir gelir.
+
+## 0.8.2
+- Club içinde /pos/ olarak açılınca Club oturumu otomatik devralınır (tekrar giriş yok). Menüde "Club paneline dön"; Çıkış Yap Club'a döner.
+
+## 0.9.0
+- Gün Sonu (Kasa'nın yanında, kasiyer de doldurur): sistem toplamları + saydığınız nakit/POS kredi, nakit ve kart farkı, gelir-gider ve günün tahmini kârı. Kapp alanları yok; Ödeal ve Trendyol kasa/kart dışı. Club bağlıyken Club'un gün sonu kayıtlarına (acctDays) yazılır.
+- Personel (Club bağlıyken): liste Club'tan gelir; POS'tan eklenir/düzenlenir. Kullanıcı adı ve şifreyle giriş; zaten üye olanın e-postası yazılırsa o kişi kendi hesabıyla da, verilen kullanıcı adıyla da girer. Club'taki kurye rollü kişiler POS'ta otomatik kurye olur.

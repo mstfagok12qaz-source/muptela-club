@@ -11,6 +11,7 @@ import { renderClosed, showCancels } from './closed.js';
 import { bizDay, currentHour, hourText, setDayEnd, pendingChange } from './bizday.js';
 import { secKurye, secTrendyol, secMenuQr, secEkEkran, secEntegrasyon, secAi, secBulut, aiDescribe } from './integr.js';
 import { PRESETS, GROUPS } from './perms.js';
+import { cloudOn, cloudStaffList, cloudSaveStaff } from './cloud.js';
 import { can, hashPin, pinTaken, newRecoveryCode, currentStaff, startSession, usernameTaken, hasCredential } from './auth.js';
 
 const SECTIONS = [['genel', 'Genel'], ['alanlar', 'Masalar & Alanlar'], ['kategoriler', 'Kategoriler'], ['urunler', 'Ürünler'], ['odeme', 'Ödeme Yöntemleri'], ['yazicilar', 'Yazıcılar'], ['fis', 'Fiş Şablonu'], ['kapanan', 'Kapanan Hesaplar'], ['ozet', 'Gün Sonu Özeti'], ['cari', 'Cari Hesaplar'], ['menu', 'Menüyü Müptela Club\'tan Al'], ['bulut', 'Club Bağlantısı'], ['menuqr', 'QR Menü'], ['kurye', 'Kurye'], ['trendyol', 'Trendyol'], ['ekekran', 'Ek Ekran'], ['entegrasyon', 'Entegrasyon'], ['ai', 'Yapay Zeka'], ['opsiyon', 'Ürün Ek Seçenekleri'], ['kampanya', 'Kampanyalar'], ['personel', 'Personel & Yetkiler'], ['veri', 'Yedek / Veri']];
@@ -307,7 +308,7 @@ const isUst = (k) => (k.perms || []).includes('ust_yonetici');
 function staffModal(st) {
   if (st && isUst(st) && !can('ust')) { toast('Üst düzey yönetici hesabını yalnızca üst düzey yönetici değiştirebilir.', 'err'); return; }
   const x = st ? clone(st) : { id: uid(), name: '', username: '', role: 'garson', pinHash: '', passHash: '', active: true, perms: [...PRESETS.garson.perms], days: [1, 2, 3, 4, 5, 6, 0], shiftStart: '', shiftEnd: '', shared: false };
-  let newPin = '', newPass = ''; const body = h('div'); let m; const open = new Set(['siparis']);
+  let newPin = '', newPass = '', linkEmail = ''; const body = h('div'); let m; const open = new Set(['siparis']); const CL = cloudOn();
   const name = h('input', { class: 'inp', value: x.name, oninput: (e) => { x.name = e.target.value; } });
   const user = h('input', { class: 'inp', value: x.username || '', autocapitalize: 'none', autocomplete: 'off', placeholder: 'örn. mehmet', oninput: (e) => { x.username = e.target.value.replace(/\s/g, '').toLocaleLowerCase('tr'); e.target.value = x.username; } });
   const mail = h('input', { class: 'inp', type: 'email', value: x.email || '', placeholder: 'İsteğe bağlı', autocapitalize: 'none', oninput: (e) => { x.email = e.target.value.trim().toLocaleLowerCase('tr'); } });
@@ -320,7 +321,7 @@ function staffModal(st) {
     body.replaceChildren(
       h('div', { class: 'card' }, h('b', null, 'Başlık'),
         field('Çalışan Adı', name), field('Çalışan Kullanıcı Adı', user, 'Çalışanınız bu kullanıcı adı ile giriş yapacak. E-posta gerekmez.'),
-        field('Çalışan E-postası (isteğe bağlı)', mail, 'E-posta ile de giriş yapabilir. Yetki e-postaya bağlı değildir, yetkileri siz verirsiniz.'), field('Çalışan Şifresi', h('span', { class: 'pw-wrap' }, pass, eye)), field('Çalışan Pin kodu (ortak cihazlar için)', pin)),
+        ...(CL ? [(!st || !st.cloud) ? field('Mevcut Club üyesinin e-postası (varsa)', h('input', { class: 'inp', type: 'email', autocapitalize: 'none', placeholder: 'Boş bırakırsanız yeni hesap açılır', oninput: (e) => { linkEmail = e.target.value.trim().toLocaleLowerCase('tr'); } }), 'Üyelik e-postasını yazarsanız o kişi yeni şifre gerekmeden aynı hesabıyla çalışır; ayrıca bu kullanıcı adıyla da girer.') : null, field('Çalışan Şifresi', h('span', { class: 'pw-wrap' }, pass, eye)), h('small', { class: 'hint' }, 'Şifre en az 6 karakter; boş bırakırsanız değişmez.')] : [field('Çalışan E-postası (isteğe bağlı)', mail, 'E-posta ile de giriş yapabilir. Yetki e-postaya bağlı değildir, yetkileri siz verirsiniz.'), field('Çalışan Şifresi', h('span', { class: 'pw-wrap' }, pass, eye)), field('Çalışan Pin kodu (ortak cihazlar için)', pin)])),
       h('div', { class: 'card' }, h('b', null, 'Çalışanın Mesai Günleri'), h('small', { style: { display: 'block', color: 'var(--mut)' } }, 'Seçili gün/saat dışında bu çalışan giriş yapamaz (personel yönetimi yetkisi olanlar hariç). Saat boşsa gün boyu.'),
         DAYS.map(([n, l]) => h('div', { class: 'setrow' }, h('span', null, l), toggle(x.days.includes(n), (v) => { x.days = v ? [...new Set([...x.days, n])] : x.days.filter((q) => q !== n); }))),
         h('div', { class: 'two' }, field('İşbaşı Saati', time('shiftStart')), field('İş sonu Saati', time('shiftEnd'))),
@@ -340,6 +341,14 @@ function staffModal(st) {
   draw();
   m = openModal({ title: st ? 'Çalışanı düzenle' : 'Yeni çalışan', wide: true, body, footer: [h('button', { class: 'btn ghost', onclick: () => m.close() }, 'Vazgeç'), h('button', { class: 'btn primary', onclick: async () => {
     if (!x.name.trim()) { toast('Ad yazın.', 'err'); return; }
+    if (CL) {
+      if (!/^[a-z0-9][a-z0-9._-]{2,23}$/.test(x.username || '')) { toast('Kullanıcı adı 3-24 karakter: küçük harf, rakam, nokta, tire, alt çizgi.', 'err'); return; }
+      const isNew = !x.cloud; if (isNew && !linkEmail && newPass.length < 6) { toast('Şifre en az 6 karakter olmalı.', 'err'); return; }
+      if (newPass && newPass.length < 6) { toast('Şifre en az 6 karakter olmalı.', 'err'); return; }
+      if (!can('ust')) { x.perms = x.perms.filter((p) => p !== 'ust_yonetici'); if (x.role === 'ust') x.role = 'ozel'; }
+      try { await cloudSaveStaff(x, newPass, linkEmail); } catch (e) { toast('Kaydedilemedi: ' + e.message, 'err'); return; }
+      logAct(isNew ? 'Çalışan eklendi (Club)' : 'Çalışan düzenlendi (Club)', x.name); toast('Kaydedildi.'); m.close(); cloudStaffCache = null; go(location.hash); return;
+    }
     if (x.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x.email)) { toast('Geçerli bir e-posta yazın.', 'err'); return; }
     if (x.email && getData().staff.some((k) => k.id !== x.id && ((k.email || '').toLocaleLowerCase('tr') === x.email || (k.username || '').toLocaleLowerCase('tr') === x.email))) { toast('Bu e-posta başka bir çalışanda var.', 'err'); return; }
     if (x.passHash && !x.username && !x.email) { toast('Şifre için kullanıcı adı veya e-posta yazın.', 'err'); return; }
@@ -357,7 +366,20 @@ function staffModal(st) {
     m.close();
   } }, 'Kaydet')] });
 }
+let cloudStaffCache = null; let cloudStaffErr = '';
+function loadCloudStaff() { cloudStaffCache = cloudStaffCache || []; cloudStaffList().then((l) => { cloudStaffCache = l; cloudStaffErr = ''; go(location.hash); }).catch((e) => { cloudStaffErr = e.message || 'Liste alınamadı.'; go(location.hash); }); }
+function secPersonelCloud() {
+  if (cloudStaffCache === null) loadCloudStaff();
+  const list = cloudStaffCache || [];
+  return [h('p', { class: 'lead' }, 'Personel Club hesaplarında tutulur: burada eklediğiniz kişi kullanıcı adı ve şifreyle hem POS\'a hem Club uygulamasına girer. Zaten Club üyesi olan birine kullanıcı adı vermek için "Mevcut Club üyesinin e-postası"nı yazın; üyenin kendi girişi bozulmaz.'),
+    cloudStaffErr ? h('div', { class: 'card hint' }, cloudStaffErr) : null,
+    h('div', { class: 'tools' }, h('button', { class: 'btn primary', onclick: () => staffModal(null) }, '+ Personel ekle'), h('button', { class: 'btn', onclick: () => { cloudStaffCache = null; go(location.hash); } }, 'Yenile')),
+    h('div', { class: 'card' }, h('table', { class: 'tbl' }, h('thead', null, h('tr', null, ['Ad', 'Kullanıcı adı', 'Rol', 'Durum', ''].map((q) => h('th', null, q)))),
+      h('tbody', null, list.map((k) => h('tr', { class: k.active === false ? 'off' : '' }, h('td', null, h('b', null, k.name)), h('td', null, k.username || h('span', { class: 'tag' }, 'Yok')), h('td', null, (PRESETS[k.role] || {}).label || k.role), h('td', null, k.active === false ? 'Pasif' : 'Aktif'),
+        h('td', { style: { textAlign: 'right' } }, h('button', { class: 'btn sm', onclick: () => staffModal(k) }, 'Düzenle')))))))];
+}
 function secPersonel() {
+  if (cloudOn()) return secPersonelCloud();
   const d = getData(); const s = S();
   const eligible = d.staff.some((k) => k.active !== false && hasCredential(k) && (k.perms || []).includes('calisan_duzenle'));
   return [h('p', { class: 'lead' }, 'Personel ekleyin; kullanıcı adı, şifre (ve istenirse PIN) verin, rol ve yetkilerini belirleyin. Giriş zorunlu olursa herkes kendi bilgileriyle girer, hesaplarda o kişinin adı görünür.'),

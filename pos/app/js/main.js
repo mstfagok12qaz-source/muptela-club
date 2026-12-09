@@ -7,6 +7,7 @@ import { renderTables } from './tables.js';
 import { renderTicket } from './ticket.js';
 import { renderSettings } from './settings.js';
 import { renderKitchen, pendingCount, setKitchenTab, kitchenTab } from './kitchen.js';
+import { renderDayEnd } from './gunsonu.js';
 import { renderCash, renderStatus, renderFinance, renderLogs, renderTasks } from './extras.js';
 import { renderReports } from './reports.js';
 import { renderAssistant } from './integr.js';
@@ -34,7 +35,7 @@ let drawer = false;
 
 function doLogout() {
   if (!loginRequired()) { toast('Giriş zorunluluğu kapalı. Açmak için: Personel & Yetkiler › "Girişte şifre/PIN zorunlu olsun".', 'err'); return; }
-  logAct('Çıkış yapıldı', ''); if (S().cloudSync) cloudLogout(); logout(); drawer = false; render();
+  logAct('Çıkış yapıldı', ''); if (S().cloudSync) cloudLogout(); logout(); drawer = false; render(); if (S().cloudSync && location.pathname.indexOf('/pos') === 0) location.href = '/';
 }
 
 function sideNav(hash, close) {
@@ -50,7 +51,7 @@ function sideNav(hash, close) {
     ...(can2('g_hazirla') ? [link('Hazırlanacaklar', 'dots', () => { setKitchenTab('hazirla'); go('#/kitchen'); }, at('#/kitchen') && kitchenTab() === 'hazirla', pendingCount())] : []),
     ...(can2('g_teslim') ? [link('Teslim Edilecekler', 'check', () => { setKitchenTab('teslim'); go('#/kitchen'); }, at('#/kitchen') && kitchenTab() === 'teslim')] : []),
     ...(can2('g_paket') ? [link('Paket Servis', 'pack', '#/tables/' + encodeURIComponent('Paket Servis'), dec.includes('Paket Servis'))] : []),
-    ...(can('odeme') ? [link('Kasa', 'card', '#/cash', at('#/cash'))] : []),
+    ...(can('odeme') ? [link('Kasa', 'card', '#/cash', at('#/cash')), link('Gün Sonu', 'star', '#/dayend', at('#/dayend'))] : []),
     ...(can('raporlar') ? [link('Raporlar', 'star', '#/reports', at('#/reports')), ...(can2('g_cari') ? [link('Cari Hesaplar', 'user2', '#/settings/cari', at('#/settings/cari'))] : []), link('Kapanan Masalar', 'check', '#/settings/kapanan', at('#/settings/kapanan')), link('Gün Sonu Özeti', 'star', '#/settings/ozet', at('#/settings/ozet'))] : []),
   ];
   const yonItems = {
@@ -75,6 +76,7 @@ function sideNav(hash, close) {
   return h('div', { class: 'sidenav' + (docked && navMini ? ' mini' : '') }, docked ? h('button', { class: 'sn-collapse', title: navMini ? 'Menüyü genişlet' : 'Menüyü daralt', onclick: () => { navMini = !navMini; lsSet('pos_nav_mini', navMini ? '1' : '0'); render(); } }, navMini ? '»' : '«') : null, fold('genel', 'GENEL', gen), ...(yon.length ? [fold('yonetim', 'YÖNETİM', yon)] : []),
     h('div', { class: 'usercard' }, h('div', { class: 'who' }, h('span', { class: 'av' }, (who || '?').slice(0, 1).toLocaleUpperCase('tr')), h('div', null, h('b', null, who), h('small', null, st ? (ROLES[st.role] || {}).label || '' : 'Giriş zorunlu değil'))),
       st ? link('Hesap Ayarları', 'user', () => accountModal(), false, 0, 'acc') : null,
+      S().cloudSync && location.pathname.indexOf('/pos') === 0 ? link('Club paneline dön', 'back', () => { location.href = '/'; }, false, 0, 'club') : null,
       link('Çıkış Yap', 'back', () => doLogout(), false, 0, 'out')));
 }
 
@@ -98,13 +100,13 @@ export function render() {
   if (!isLoggedIn()) { app.replaceChildren((S().cloudSync ? renderCloudLogin : renderLogin)(() => { location.hash = '#/tables'; render(); })); return; }
   const route = (location.hash.replace(/^#\//, '') || 'tables').split('/');
   if (route[0] === 'reports' && !can('raporlar')) { location.hash = '#/tables'; return; }
-  const NEEDS = { ai: 'raporlar', reports: 'raporlar', finance: 'finans', logs: 'raporlar', cash: 'odeme' };
+  const NEEDS = { ai: 'raporlar', reports: 'raporlar', finance: 'finans', logs: 'raporlar', cash: 'odeme', dayend: 'odeme' };
   if (NEEDS[route[0]] && !can(NEEDS[route[0]])) { location.hash = '#/tables'; return; }
   if (route[0] === 'status' && !(can('odeme') || can('ayarlar'))) { location.hash = '#/tables'; return; }
   document.documentElement.dataset.theme = S().darkMode ? 'dark' : 'light';
   document.body.style.zoom = String((S().fontPct || 100) / 100);
   document.body.classList.toggle('noanim', S().animations === false);
-  const EX = { ai: renderAssistant, cash: renderCash, status: renderStatus, finance: renderFinance, logs: renderLogs, tasks: renderTasks };
+  const EX = { ai: renderAssistant, dayend: renderDayEnd, cash: renderCash, status: renderStatus, finance: renderFinance, logs: renderLogs, tasks: renderTasks };
   const view = EX[route[0]] ? EX[route[0]]() : route[0] === 'kitchen' ? renderKitchen() : route[0] === 'reports' ? renderReports() : route[0] === 'ticket' ? renderTicket(route[1]) : route[0] === 'settings' ? renderSettings(route[1] || 'genel') : renderTables(decodeURIComponent(route[1] || ''));
   const kids = Array.isArray(view) ? view : [view];
   const bar = topBar(route);

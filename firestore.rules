@@ -14,7 +14,7 @@ service cloud.firestore {
     // Mutfak, garson, barista ve aşçı dahil aktif tüm personel (yalnızca sipariş ekranı için).
     function isActiveStaff() {
       return signedIn() && exists(staffPath()) && get(staffPath()).data.active == true
-        && get(staffPath()).data.role in ['admin', 'manager', 'cashier', 'kitchen', 'waiter', 'barista', 'cook'];
+        && get(staffPath()).data.role in ['admin', 'manager', 'cashier', 'kitchen', 'waiter', 'barista', 'cook', 'courier'];
     }
     // İşletme sahibi: yalnızca muhasebe raporlarını OKUR (başka hiçbir veriye erişemez).
     function isOwner() {
@@ -505,5 +505,22 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time;
       allow update, delete: if false;
     }
+    // ---------- Kurye (club-asama2) ----------
+    // Kurye yalnızca KENDİ siparişlerini okur; yazma yalnızca Cloud Functions ile (kuryeAta/kuryeDurum/kuryeKonum).
+    // Kasa personeli hepsini okur (POS harita ve durum için).
+    function isCourier() {
+      return signedIn() && exists(staffPath()) && get(staffPath()).data.active == true && get(staffPath()).data.role == 'courier';
+    }
+    match /kuryeSiparis/{id} {
+      allow read: if isStaff() || isOwner() || (isCourier() && resource.data.courierUid == request.auth.uid);
+      allow write: if false;
+    }
+    match /kuryeKonum/{uid} {
+      allow read: if isStaff() || isOwner();
+      allow write: if false;
+    }
+
+    // ---------- POS hesapları (club-asama2): yalnızca Cloud Functions yazar ----------
+    match /posTickets/{id} { allow read: if isActiveStaff(); allow write: if false; }
   }
 }

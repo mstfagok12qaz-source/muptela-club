@@ -17,6 +17,9 @@ export const ROLE_PERMS = { admin: PRESETS.yonetici.perms, manager: PRESETS.yone
 
 const C = () => S().cloud;
 let tok = { id: '', exp: 0 }; let me = null; let busy = false; let timer = null; let lastSync = '';
+export const cloudOn = () => !!me;
+export const cloudFn = (n, d) => callFn(n, d);
+export const cloudGet = (path) => fsGet(path);
 export const cloudState = { on: false, ok: false, error: '', lastAt: 0 };
 
 function ep() {
@@ -81,9 +84,16 @@ async function loadStaff(uid) {
   return me;
 }
 export async function cloudLogin(email, password) {
-  email = String(email || '').trim(); if (email && !email.includes('@')) email = email.toLowerCase() + '@personel.muptela.local'; // kullanıcı adı ile giriş
+  email = String(email || '').trim();
   const c = C(); if (!c.apiKey || !c.projectId) return { ok: false, error: 'Firebase bilgileri eksik (Ayarlar › Club Bağlantısı).' };
-  const r = await post(`${ep().id}?key=${encodeURIComponent(c.apiKey)}`, { email, password, returnSecureToken: true });
+  let r;
+  if (email && !email.includes('@')) { // kullanıcı adı: sunucu fonksiyonu gerçek hesabı bulur (üyenin e-postası da olabilir)
+    const f = await post(ep().fn('kullaniciGiris'), { data: { username: email.toLowerCase(), password, apiKey: c.apiKey } });
+    if (!f.ok || !f.j || !f.j.result || !f.j.result.idToken) return { ok: false, error: (f.j && f.j.error && f.j.error.message) || 'Giriş yapılamadı: kullanıcı adı veya şifre hatalı.' };
+    r = { ok: true, j: f.j.result };
+  } else {
+    r = await post(`${ep().id}?key=${encodeURIComponent(c.apiKey)}`, { email, password, returnSecureToken: true });
+  }
   if (!r.ok || !r.j || !r.j.idToken) return { ok: false, error: 'Giriş yapılamadı: e-posta veya şifre hatalı.' };
   tok = { id: r.j.idToken, exp: Date.now() + Number(r.j.expiresIn || 3600) * 1000 };
   mutate((d) => { d.settings.cloud.refreshToken = r.j.refreshToken; d.settings.cloud.email = email; }, { silent: true });
@@ -132,6 +142,35 @@ export async function syncMenu() {
 }
 
 
+
+// ---------- Personel (Club tek kaynak; POS Personel ekranı buraya yazar) ----------
+const ROLE_FROM_CLUB = { admin: 'yonetici', manager: 'yonetici', cashier: 'kasiyer', waiter: 'garson', kitchen: 'mutfak', courier: 'kurye' };
+const ROLE_TO_CLUB = (x) => (x.role === 'ust' || x.role === 'yonetici' ? 'manager' : x.role === 'kasiyer' ? 'cashier' : x.role === 'garson' ? 'waiter' : x.role === 'mutfak' ? 'kitchen' : x.role === 'kurye' ? 'courier' : ((x.perms || []).includes('calisan_duzenle') ? 'manager' : 'cashier'));
+export async function cloudStaffList() {
+  const l = await fsList('staff');
+  return l.filter((s) => s.role !== 'owner').map((s) => {
+    const preset = ROLE_FROM_CLUB[s.role] || 'ozel'; const pp = (PRESETS[preset] || {}).perms || [];
+    const perms = Array.isArray(s.perms) && s.perms.length ? normalizePerms(s.perms) : [...pp];
+    const same = perms.length === pp.length && perms.every((k) => pp.includes(k));
+    return { id: s.id, cloud: true, name: s.name || s.email || '', username: s.username || '', email: s.email || '', role: same ? preset : 'ozel', perms, active: s.active !== false, days: Array.isArray(s.days) && s.days.length ? s.days : [1, 2, 3, 4, 5, 6, 0], shiftStart: s.shiftStart || '', shiftEnd: s.shiftEnd || '', kind: s.kind || '', clubRole: s.role };
+  });
+}
+export async function cloudSaveStaff(x, password, linkEmail) {
+  return callFn('personelKaydet', { uid: x.cloud ? x.id : '', username: x.username, name: x.name, role: ROLE_TO_CLUB(x), perms: x.perms, days: x.days, shiftStart: x.shiftStart, shiftEnd: x.shiftEnd, active: x.active !== false, password: password || '', linkEmail: linkEmail || '' });
+}
+// Club'ta "Kurye" rollü personel POS'ta otomatik kurye olur (elle eşleştirme gerekmez).
+async function mirrorCouriers() {
+  const cs = await loadClubCouriers();
+  mutate((d) => {
+    cs.forEach((k) => {
+      let q = d.staff.find((x) => x.cloudUid === k.uid);
+      if (!q) { q = { id: 'c_' + k.uid, name: k.name, username: k.username, role: 'kurye', pinHash: '', passHash: '', active: true, perms: [...PRESETS.kurye.perms], days: [1, 2, 3, 4, 5, 6, 0], shiftStart: '', shiftEnd: '', shared: false, cloudUid: k.uid }; d.staff.push(q); }
+      else { q.name = k.name; q.active = true; }
+    });
+    d.staff.forEach((q) => { if (q.cloudUid && !cs.some((k) => k.uid === q.cloudUid)) q.active = false; });
+  }, { silent: true });
+}
+
 // ---------- Menü yazma (POS düzenlemesi Club'a gider) ----------
 const catPayload = (c) => ({ name: c.name, order: c.order, active: c.active !== false, imageUrl: c.image || '' });
 const itemPayload = (i) => ({ name: i.name, categoryId: i.categoryId, priceKurus: i.priceKurus, costKurus: i.costKurus || 0, vat: i.vat ?? 10, order: i.order ?? 999, active: i.active !== false, available: i.available !== false, imageUrl: i.image || '', options: i.options || [] });
@@ -151,7 +190,7 @@ async function pushMenu() {
 let lastMenuPull = 0;
 async function menuRound() {
   if (Date.now() - lastMenuPull < 60000) return; lastMenuPull = Date.now();
-  await pushMenu(); await syncMenu(); seedMenuMeta();
+  await pushMenu(); await syncMenu(); seedMenuMeta(); try { await mirrorCouriers(); } catch { /* yetki yoksa yok say */ }
 }
 
 // ---------- Hesap eşitleme ----------
@@ -278,13 +317,43 @@ function startSync() {
 }
 function stopSync() { clearInterval(timer); timer = null; if (unsub) unsub(); unsub = null; cloudState.on = false; }
 
+
+// ---------- Club oturumunu devral (aynı adreste /pos/ çalışırken tekrar giriş istemez) ----------
+// Club (Firebase SDK) oturumu aynı sitenin IndexedDB/localStorage alanında durur; yenileme anahtarı POS'a aktarılır.
+const idbRead = (apiKey) => new Promise((resolve) => {
+  try {
+    const rq = indexedDB.open('firebaseLocalStorageDb');
+    rq.onerror = () => resolve(null);
+    rq.onsuccess = () => {
+      try {
+        const db = rq.result; if (!db.objectStoreNames.contains('firebaseLocalStorage')) { db.close(); return resolve(null); }
+        const g = db.transaction('firebaseLocalStorage', 'readonly').objectStore('firebaseLocalStorage').get(`firebase:authUser:${apiKey}:[DEFAULT]`);
+        g.onsuccess = () => { db.close(); resolve(g.result ? g.result.value : null); }; g.onerror = () => { db.close(); resolve(null); };
+      } catch { resolve(null); }
+    };
+  } catch { resolve(null); }
+});
+export async function clubSession(apiKey) {
+  let v = await idbRead(apiKey);
+  if (!v) { try { v = JSON.parse(localStorage.getItem(`firebase:authUser:${apiKey}:[DEFAULT]`) || 'null'); } catch { v = null; } }
+  const rt = v && v.stsTokenManager && v.stsTokenManager.refreshToken;
+  return rt ? { uid: v.uid, refreshToken: rt, email: v.email || '' } : null;
+}
+
 // Telefon web sürümü: cloud-config.json içindeki herkese açık Firebase bilgileri otomatik uygulanır.
 export async function initCloud() {
   try {
     const r = await fetch('cloud-config.json', { cache: 'no-store' });
     if (r.ok) { const j = await r.json(); if (j.apiKey && j.projectId) mutate((d) => { Object.assign(d.settings.cloud, { apiKey: j.apiKey, projectId: j.projectId, region: j.region || 'us-central1' }); if (j.forceCloud) d.settings.cloudSync = true; }, { silent: true }); }
   } catch { /* yok say */ }
-  if (S().cloudSync) await cloudResume();
+  if (S().cloudSync) {
+    // Club'a giriş yapılmışsa o oturum kullanılır (hesap değişmişse POS da değişir).
+    try {
+      const cs = await clubSession(C().apiKey);
+      if (cs && cs.refreshToken && cs.refreshToken !== C().refreshToken) { tok = { id: '', exp: 0 }; mutate((d) => { d.settings.cloud.refreshToken = cs.refreshToken; if (cs.email) d.settings.cloud.email = cs.email; }, { silent: true }); }
+    } catch { /* yok say */ }
+    await cloudResume();
+  }
 }
 
 // Giriş ekranı (bulut modunda)

@@ -785,3 +785,12 @@ exports.sifirlaOnay = onCall({ timeoutSeconds: 540, memory: '1GiB' }, async (req
   }
   return { ok: true };
 });
+
+// ---- POS + KURYE + MENÜ (club-asama2) ----
+const { onDocumentWritten } = require('firebase-functions/v2/firestore');
+const { getAuth } = require('firebase-admin/auth');
+Object.assign(exports, require('./pos')({ db, onCall, HttpsError, FieldValue, staffOf, bad }));
+Object.assign(exports, require('./personel')({ db, auth: getAuth(), onCall, HttpsError, FieldValue, staffOf, bad }));
+Object.assign(exports, require('./menu')({ db, onCall, HttpsError, FieldValue, staffOf, bad }));
+Object.assign(exports, require('./kurye')({ db, onCall, HttpsError, FieldValue, staffOf, bad, onDocumentWritten, getMessaging }));
+Object.assign(exports, require('./gunsonu')({ db, onCall, HttpsError, FieldValue, staffOf, bad }));
