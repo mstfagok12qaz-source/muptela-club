@@ -16,7 +16,7 @@ import { initTgo } from './tgo.js';
 import { initQr } from './qrguest.js';
 import { toggleBell, bellPanel, unreadCount, checkNew } from './notif.js';
 import { renderClubEmbed, CLUB_TABS } from './clubview.js';
-import { initCloud, renderCloudLogin, cloudLogout, cloudState } from './cloud.js';
+import { initCloud, renderCloudLogin, cloudLogout, clubSignOut, cloudState } from './cloud.js';
 import { can, can2, loginRequired, isLoggedIn, currentStaff, logout, renderLogin, staffName, ROLES, accountModal, restoreSession } from './auth.js';
 import { setStaffNameFn, newTicket, logAct } from './store.js';
 
@@ -34,9 +34,9 @@ let navOpen = lsGet('pos_nav') !== '0';
 let navMini = lsGet('pos_nav_mini') === '1';
 let drawer = false;
 
-function doLogout() {
-  if (!loginRequired()) { toast('Giriş zorunluluğu kapalı. Açmak için: Personel & Yetkiler › "Girişte şifre/PIN zorunlu olsun".', 'err'); return; }
-  logAct('Çıkış yapıldı', ''); if (S().cloudSync) cloudLogout(); logout(); drawer = false; render(); if (S().cloudSync && location.pathname.indexOf('/pos') === 0) location.href = '/';
+async function doLogout() {
+  if (!S().cloudSync && !loginRequired()) { toast('Giriş zorunluluğu kapalı. Açmak için: Personel & Yetkiler › "Girişte şifre/PIN zorunlu olsun".', 'err'); return; }
+  logAct('Çıkış yapıldı', ''); if (S().cloudSync) { cloudLogout(); await clubSignOut(); } logout(); drawer = false; render(); if (S().cloudSync && location.pathname.indexOf('/pos') === 0) location.href = '/';
 }
 
 function sideNav(hash, close) {

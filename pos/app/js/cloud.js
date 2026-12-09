@@ -106,6 +106,14 @@ export async function cloudResume() {
   if (!C().refreshToken) return false;
   try { const t = await idToken(); const uid = JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).user_id; await loadStaff(uid); startSync(); return true; } catch { return false; }
 }
+// Club oturumunu da kapatır (yoksa POS yeniden otomatik giriş yapar / Club ekranı geri POS'a atar).
+export const clubSignOut = () => new Promise((resolve) => {
+  try {
+    const key = `firebase:authUser:${C().apiKey}:[DEFAULT]`; const rq = indexedDB.open('firebaseLocalStorageDb');
+    rq.onerror = () => resolve(); rq.onsuccess = () => { try { const db = rq.result; if (!db.objectStoreNames.contains('firebaseLocalStorage')) { db.close(); return resolve(); } const tx = db.transaction('firebaseLocalStorage', 'readwrite'); tx.objectStore('firebaseLocalStorage').delete(key); tx.oncomplete = () => { db.close(); resolve(); }; tx.onerror = () => { db.close(); resolve(); }; } catch { resolve(); } };
+    setTimeout(resolve, 1500);
+  } catch { resolve(); }
+});
 export function cloudLogout() {
   stopSync(); tok = { id: '', exp: 0 }; me = null; setCloudStaff(null);
   mutate((d) => { d.settings.cloud.refreshToken = ''; }, { silent: true });
