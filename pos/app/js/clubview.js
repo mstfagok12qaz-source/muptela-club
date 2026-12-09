@@ -13,5 +13,5 @@ export function renderClubEmbed(tab) {
   const t = 'sipay'; const b = base();
   if (!b) return h('div', { class: 'content' }, h('p', null, 'Club bağlantısı yapılmamış.'));
   return h('div', { class: 'club-embed', style: { height: 'calc(100vh - 64px)', width: '100%' } },
-    h('iframe', { src: `${b}/?embed=${t}`, title: CLUB_TABS[t], style: { border: '0', width: '100%', height: '100%', background: 'transparent' } }));
+    h('iframe', { src: `${b}/?embed=${t}&v=${Date.now()}`, title: CLUB_TABS[t], style: { border: '0', width: '100%', height: '100%', background: 'transparent' } }));
 }
