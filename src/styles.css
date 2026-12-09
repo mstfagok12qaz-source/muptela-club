@@ -364,3 +364,7 @@ input[type=checkbox] { width: 20px; height: 20px; padding: 0; flex: none; accent
 .pw-wrap input { padding-right: 48px; }
 .pw-eye { position: absolute; top: 0; right: 0; height: 100%; width: 46px; appearance: none; background: none; border: 0; padding: 0; color: var(--soluk); display: flex; align-items: center; justify-content: center; cursor: pointer; }
 .pw-eye:active { color: var(--orman); }
+
+/* POS içinde gömülü yönetim ekranı */
+.app.embed { max-width: none; min-height: 0; padding: 0; }
+.app.embed .content { padding: 12px 16px 24px; max-width: 1100px; margin: 0 auto; }

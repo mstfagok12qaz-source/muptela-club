@@ -10,7 +10,7 @@ export default function StaffMenu({ staff }) {
   return (<><DeliveryEditor staff={staff} /><HoursEditor staff={staff} /><MenuEditor staff={staff} /></>);
 }
 
-function DeliveryEditor({ staff }) {
+export function DeliveryEditor({ staff }) {
   const saved = useDocRT(() => doc(db, 'settings', 'delivery'), []);
   const [f, setF] = useState(null);
   const [msg, setMsg] = useState(''); const [ok, setOk] = useState('');
@@ -52,7 +52,7 @@ function DeliveryEditor({ staff }) {
 
 const TIME = /^([01]?\d|2[0-3]):[0-5]\d$/;
 
-function HoursEditor({ staff }) {
+export function HoursEditor({ staff }) {
   const saved = useDocRT(() => doc(db, 'settings', 'hours'), []);
   const [h, setH] = useState(null);
   const [date, setDate] = useState('');

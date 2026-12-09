@@ -59,3 +59,8 @@ Ayarlar › Kurye › "Club kurye hesabı eşleştirme": kuryeyi Club'taki "Kury
 - POS'ta hazırlanıyor / yolda / teslim ve ödeme (nakit/kart) Club'a geri yazılır; müşteri puanı Club'ta verilir. Müşteri iptal ederse POS'ta uyarı çıkar; POS'ta silinen sipariş Club'ta iptal edilir.
 - POS'ta silinen kategori/ürün (menü müdürü yetkisiyle) Club menüsünden de silinir. Gönderilemezse eski menü geri çekilmez.
 - Sunucu: `menuYaz` fonksiyonuna `remove` eklendi (functions/menu.js) – Club tarafı deploy gerekir.
+
+## 0.9.2 – Ana merkez POS
+- POS artık garson, mutfak, barista, aşçı ve (eski) işletme sahibi hesaplarıyla da girişe izin verir (mutfak yetkisi / müdür yetkisi). Kurye uygulaması Club'ta kalır.
+- Club'ta yalnızca: QR tarama, müşteri takibi, sadakat, ödül & kampanya, bildirim, QR afişi ve "POS" sekmesi (direkt POS'a girer). Sipariş, masa, menü, muhasebe, kayıtlar, personel, yazıcı ve sıfırlama POS'tadır.
+- Gel-Al / Paket açma-kapama ve saatleri POS'ta: Yönetim › Gel-Al / Paket Ayarı.

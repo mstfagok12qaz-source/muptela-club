@@ -37,7 +37,7 @@ export default function Customer({ user, customer, staff, settings, openPanel })
     <div className="app">
       <header className="topbar">
         <Logo small />
-        {staff && <button className="btn btn-sm btn-ghost-light" onClick={openPanel}>Yönetim paneli</button>}
+        {staff && <button className="btn btn-sm btn-ghost-light" onClick={openPanel}>{['admin', 'manager', 'cashier', 'owner'].includes(staff.role) ? 'Yönetim paneli' : 'POS'}</button>}
       </header>
       <main className="content">
         {tab === 'kart' && <CardTab {...props} />}

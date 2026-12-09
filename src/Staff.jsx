@@ -12,6 +12,7 @@ import {
   todayKey, trDate, trDay, validPhone,
 } from './lib.js';
 import { Logo, Notice, Spinner, TabBar, useCol, useDocRT } from './ui.jsx';
+import OrderSettings from './StaffOrderSettings.jsx';
 import StaffOrders, { useOpenOrders, useOrderAlert } from './StaffOrders.jsx';
 import StaffMenu from './StaffMenu.jsx';
 import PrinterSettings from './StaffPrint.jsx';
@@ -23,13 +24,13 @@ const ROLE_NAME = { admin: 'Müdür', manager: 'Müdür', cashier: 'Kasiyer', ki
 
 // Yönetim paneli kategorileri: [kimlik, başlık, simge, içindeki sekmeler]
 // Yönetici bu bölümlere basınca POS ekranı açılır (aynı oturum, tekrar giriş yok).
-const POS_GO = { yon: '/pos/', menu: '/pos/#/settings/urunler', fin: '/pos/#/reports' };
+const POS_GO = {}; // sipariş, masa, menü, muhasebe, kayıtlar POS'ta; Club'ta yalnızca müşteri takibi ve sadakat kalır
 const TAB_GROUPS = [
   ['op', 'Operasyon', 'siparis', ['pos', 'siparis', 'masa', 'tara']],
   ['mus', 'Müşteriler', 'musteri', ['musteri', 'rapor', 'bildirim', 'qr']],
   ['menu', 'Menü', 'menu', ['menu']],
   ['fin', 'Finans', 'muhasebe', ['muhasebe']],
-  ['yon', 'Yönetim', 'ayar', ['ayar', 'kayit']],
+  ['yon', 'Yönetim', 'ayar', ['ayar', 'kayit']],  // kayıt: yalnızca işletme sahibi
 ];
 
 // İşletme sahibi için salt okunur sarmalayıcı: içindeki tüm düğme ve alanlar devre dışı kalır.
@@ -38,38 +39,48 @@ function RO({ on, children }) {
   return <><p className="hint">Salt okunur görünüm: işletme sahibi bu ekranda değişiklik yapamaz.</p><fieldset disabled className="ro-box">{children}</fieldset></>;
 }
 
-function StaffMain({ user, staff: s, settings, exit }) {
+function StaffMain({ user, staff: s, settings, exit, embed }) {
   // Yönetici rolü kaldırıldı: eski 'admin' belgeleri Müdür olarak çalışır.
-  const staff = { ...s, role: s.role === 'admin' ? 'manager' : s.role, name: s.name || user.email };
-  const kitchen = staff.role === 'kitchen';
-  const waiter = staff.role === 'waiter'; // masa siparişi verir, siparişleri görür
-  const viewOnly = staff.role === 'barista' || staff.role === 'cook'; // yalnızca kendi ürünlerinin siparişlerini görür
-  const station = staff.role === 'barista' ? 'barista' : staff.role === 'cook' ? 'asci' : '';
-  const orderOnly = kitchen || viewOnly; // yalnızca sipariş ekranı
-  const owner = staff.role === 'owner'; // tüm ekranları SALT OKUNUR görür
-  const manager = staff.role === 'manager'; // girişleri yalnızca müdür yapar (muhasebede aylık/yıllık rapor görmez)
-  const admin = manager || owner; // yönetim ekranlarının görünürlüğü; owner'da düğmeler devre dışıdır
-  const [tab, setTab] = useState(owner ? 'muhasebe' : orderOnly ? 'siparis' : waiter ? 'masa' : 'tara');
+  // Sipariş/masa/mutfak/menü/muhasebe/personel POS'a taşındı. Club'ta yalnızca müşteri takibi, QR tarama, ödül, kampanya ve bildirim kalır.
+  // Eski 'admin' ve 'owner' belgeleri Müdür olarak çalışır.
+  const staff = { ...s, role: s.role === 'admin' || s.role === 'owner' ? 'manager' : s.role, name: s.name || user.email };
+  const kitchen = false; const waiter = false; const viewOnly = false; const station = ''; const orderOnly = false; const owner = false;
+  const manager = staff.role === 'manager';
+  const admin = manager;
+  const [tab, setTab] = useState(embed || 'tara');
   const [sel, setSel] = useState(null);
-  const posOnly = !owner && (manager || staff.role === 'cashier'); // sipariş ve masa işleri artık yalnızca POS'ta
-  const orders = useOpenOrders(true);
+  const posOnly = true; // sipariş ve masa işleri artık yalnızca POS'ta
+  const orders = useOpenOrders(false);
   const hours = useDocRT(() => doc(db, 'settings', 'hours'), []);
   useOrderAlert(owner || waiter || posOnly ? null : orders);
   const waiting = (orders || []).filter((o) => o.status === 'yeni').length;
   const orderTab = ['siparis', waiting ? `Sipariş (${waiting})` : 'Sipariş', 'siparis'];
   const masaTab = ['masa', 'Masalar', 'menu'];
-  const tabs = orderOnly ? [orderTab]
-    : waiter ? [masaTab, orderTab]
-    : [...(posOnly ? [['pos', 'POS: Sipariş / Masa', 'siparis']] : [orderTab, masaTab]), ['tara', 'Tara', 'tara'], ['musteri', 'Müşteriler', 'musteri'], ['qr', 'QR', 'qr'],
-      ...(admin ? [['menu', 'Menü', 'menu'], ['muhasebe', 'Muhasebe', 'muhasebe'], ['rapor', 'Sadakat', 'rapor'], ['kayit', 'Kayıtlar', 'kayit'], ['bildirim', 'Bildirim', 'bildirim'], ['ayar', 'Ayarlar', 'ayar']] : [])];
+  const tabs = [['tara', 'Tara', 'tara'], ['musteri', 'Müşteriler', 'musteri'], ['qr', 'QR', 'qr'],
+    ...(admin ? [['rapor', 'Sadakat', 'rapor'], ['ayar', 'Ödül & Kampanya', 'odul'], ['bildirim', 'Bildirim', 'bildirim']] : []),
+    ['pos', 'POS', 'siparis']];
   // Yönetim ve kasiyer ekranları kategoriye ayrılır; mutfak ve garson sade menüde kalır.
-  const grouped = !orderOnly && !waiter;
+  const grouped = false;
   const [lastIn] = useState(() => ({}));
   const go = (t) => { if (t === 'pos') { window.location.href = '/pos/'; return; } setSel(null); setTab(t); const g = TAB_GROUPS.find((x) => x[3].includes(t)); if (g) lastIn[g[0]] = t; };
   const avail = grouped ? TAB_GROUPS.map(([gid, gl, gi, ids]) => [gid, gl, gi, tabs.filter((it) => ids.includes(it[0]))]).filter((g) => g[3].length) : [];
   const curGroup = avail.find((g) => g[3].some((it) => it[0] === tab));
   const barTabs = grouped ? avail.map(([gid, gl, gi]) => [gid, gid === 'op' && waiting ? `${gl} (${waiting})` : gl, gi]) : tabs;
   const goGroup = (gid) => { if (manager && POS_GO[gid]) { window.location.href = POS_GO[gid]; return; } const g = avail.find((x) => x[0] === gid); if (!g) return; go(lastIn[gid] && g[3].some((it) => it[0] === lastIn[gid]) ? lastIn[gid] : g[3][0][0]); };
+  const body = (<>{tab === 'muhasebe' && (owner || admin) ? <Accounting staff={staff} editable={manager} noReports={manager} />
+          : tab === 'siparis' && !sel ? <RO on={owner}><StaffOrders orders={orders} hours={hours} admin={admin} kitchen={kitchen} waiter={waiter} viewOnly={viewOnly} station={station} settings={settings} /></RO>
+          : tab === 'sipay' && admin && !sel ? <OrderSettings staff={staff} hours={hours} />
+          : tab === 'masa' && !sel ? <RO on={owner}><StaffTables staff={staff} orders={orders} /></RO>
+          : tab === 'menu' && admin && !sel ? <RO on={owner}><StaffMenu staff={staff} /></RO>
+          : tab === 'qr' && !orderOnly && !waiter && !sel ? <QrPoster settings={settings} />
+          : sel ? <>{owner && <button className="btn btn-sm" onClick={() => setSel(null)}>‹ Geri</button>}<RO on={owner}><CustomerPanel id={sel} staff={staff} admin={admin} settings={settings} onClose={() => setSel(null)} /></RO></>
+          : tab === 'tara' && !orderOnly && !waiter ? <ScanTab onFound={setSel} />
+          : tab === 'musteri' && !orderOnly && !waiter ? <CustomerList onPick={setSel} />
+          : tab === 'rapor' && admin ? <Reports />
+          : tab === 'kayit' && admin ? <Logs />
+          : tab === 'bildirim' && admin ? <RO on={owner}><Notify staff={staff} /></RO>
+          : tab === 'ayar' && admin ? <Settings staff={staff} settings={settings} /> : null}</>);
+  if (embed) return <div className="app app-wide embed"><main className="content">{body}</main></div>;
   return (
     <div className="app app-wide">
       <header className="topbar">
@@ -85,18 +96,7 @@ function StaffMain({ user, staff: s, settings, exit }) {
             ))}
           </div>
         )}
-        {tab === 'muhasebe' && (owner || admin) ? <Accounting staff={staff} editable={manager} noReports={manager} />
-          : tab === 'siparis' && !sel ? <RO on={owner}><StaffOrders orders={orders} hours={hours} admin={admin} kitchen={kitchen} waiter={waiter} viewOnly={viewOnly} station={station} settings={settings} /></RO>
-          : tab === 'masa' && !sel ? <RO on={owner}><StaffTables staff={staff} orders={orders} /></RO>
-          : tab === 'menu' && admin && !sel ? <RO on={owner}><StaffMenu staff={staff} /></RO>
-          : tab === 'qr' && !orderOnly && !waiter && !sel ? <QrPoster settings={settings} />
-          : sel ? <>{owner && <button className="btn btn-sm" onClick={() => setSel(null)}>‹ Geri</button>}<RO on={owner}><CustomerPanel id={sel} staff={staff} admin={admin} settings={settings} onClose={() => setSel(null)} /></RO></>
-          : tab === 'tara' && !orderOnly && !waiter ? <ScanTab onFound={setSel} />
-          : tab === 'musteri' && !orderOnly && !waiter ? <CustomerList onPick={setSel} />
-          : tab === 'rapor' && admin ? <Reports />
-          : tab === 'kayit' && admin ? <Logs />
-          : tab === 'bildirim' && admin ? <RO on={owner}><Notify staff={staff} /></RO>
-          : tab === 'ayar' && admin ? <Settings staff={staff} settings={settings} /> : null}
+        {body}
       </main>
       <TabBar tabs={barTabs} tab={grouped ? (curGroup ? curGroup[0] : '') : tab} setTab={grouped ? goGroup : go} />
     </div>
@@ -672,7 +672,7 @@ function Settings({ staff, settings }) {
     <>
       <h1 className="page">Ayarlar</h1>
       <div className="seg seg-sm seg-scroll" role="tablist">
-        {[['genel', 'Genel'], ['odul', 'Ödül & Paket'], ['kampanya', 'Kampanya'], ['personel', 'Personel'], ['mekan', 'Masa & Yazıcı'], ['bakim', 'Sıfırlama']].map(([k, l]) => (
+        {[['genel', 'Genel'], ['odul', 'Ödül & Paket'], ['kampanya', 'Kampanya']].map(([k, l]) => (
           <button key={k} type="button" role="tab" aria-selected={sub === k} className={sub === k ? 'on' : ''} onClick={() => setSub(k)}>{l}</button>
         ))}
       </div>

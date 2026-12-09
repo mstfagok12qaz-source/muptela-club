@@ -15,6 +15,7 @@ import { initLan } from './lan.js';
 import { initTgo } from './tgo.js';
 import { initQr } from './qrguest.js';
 import { toggleBell, bellPanel, unreadCount, checkNew } from './notif.js';
+import { renderClubEmbed, CLUB_TABS } from './clubview.js';
 import { initCloud, renderCloudLogin, cloudLogout, cloudState } from './cloud.js';
 import { can, can2, loginRequired, isLoggedIn, currentStaff, logout, renderLogin, staffName, ROLES, accountModal, restoreSession } from './auth.js';
 import { setStaffNameFn, newTicket, logAct } from './store.js';
@@ -26,7 +27,7 @@ export const go = (hash) => { if (location.hash === hash) render(); else locatio
 
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch { /* yok say */ } };
-const DOCKED = ['tables', 'kitchen', 'reports', 'cash', 'status', 'finance', 'logs', 'tasks', 'ai'];
+const DOCKED = ['club', 'tables', 'kitchen', 'reports', 'cash', 'status', 'finance', 'logs', 'tasks', 'ai'];
 const mq = window.matchMedia('(max-width: 800px)');
 export const isMobile = () => mq.matches;
 let navOpen = lsGet('pos_nav') !== '0';
@@ -63,6 +64,7 @@ function sideNav(hash, close) {
     menu: [
       ...(can('odeme') || can('ayarlar') ? [link('Ürün Durumu', 'edit', '#/status', at('#/status'))] : []),
       ...(can('ayarlar') && can2('g_ayar') ? [link('Kategoriler', 'edit', '#/settings/kategoriler', at('#/settings/kategoriler')), link('Ürünler', 'plus', '#/settings/urunler', at('#/settings/urunler')), link('Ödeme Yöntemleri', 'card', '#/settings/odeme', at('#/settings/odeme'))] : [])],
+    club: S().cloudSync && can('ayarlar') ? [link(CLUB_TABS.sipay, 'pack', '#/club/sipay', at('#/club/sipay'))] : [],
     sistem: [
       ...(can('ayarlar') && can2('g_ayar') ? [link('Yazıcılar', 'print', '#/settings/yazicilar', at('#/settings/yazicilar')), link('Ayarlar', 'gear', '#/settings/genel', at('#/settings/genel'))] : []),
       ...(can('personel') ? [link('Personel Yönetimi', 'user', '#/settings/personel', at('#/settings/personel'))] : [])],
@@ -70,7 +72,7 @@ function sideNav(hash, close) {
   // Açılıp kapanan menü grupları (durum bu cihazda hatırlanır)
   const fold = (id, title, kids, sub) => { if (!kids.length) return null; const open = lsGet('pos_fold_' + id) !== '0'; return h('div', { class: 'sn-fold' + (sub ? ' sub' : '') }, h('button', { class: 'sn-h fold', onclick: () => { lsSet('pos_fold_' + id, open ? '0' : '1'); render(); } }, h('span', null, title), h('span', { class: 'chev' }, open ? '▾' : '▸')), open ? h('div', { class: 'sn-kids' }, ...kids) : null); };
   const yonOk = !loginRequired() || can('ust') || (st && st.role === 'yonetici') || can2('g_yonetim');
-  const yon = yonOk ? [fold('rapor', 'Raporlama', yonItems.rapor, true), fold('menu', 'Menü & Ürünler', yonItems.menu, true), fold('sistem', 'Sistem', yonItems.sistem, true)].filter(Boolean) : [];
+  const yon = yonOk ? [fold('rapor', 'Raporlama', yonItems.rapor, true), fold('menu', 'Menü & Ürünler', yonItems.menu, true), fold('club', 'Gel-Al / Paket', yonItems.club, true), fold('sistem', 'Sistem', yonItems.sistem, true)].filter(Boolean) : [];
   const who = st ? st.name : S().staffName;
   const docked = DOCKED.includes((location.hash.replace(/^#\//, '') || 'tables').split('/')[0]) && !isMobile();
   return h('div', { class: 'sidenav' + (docked && navMini ? ' mini' : '') }, docked ? h('button', { class: 'sn-collapse', title: navMini ? 'Menüyü genişlet' : 'Menüyü daralt', onclick: () => { navMini = !navMini; lsSet('pos_nav_mini', navMini ? '1' : '0'); render(); } }, navMini ? '»' : '«') : null, fold('genel', 'GENEL', gen), ...(yon.length ? [fold('yonetim', 'YÖNETİM', yon)] : []),
@@ -100,13 +102,13 @@ export function render() {
   if (!isLoggedIn()) { app.replaceChildren((S().cloudSync ? renderCloudLogin : renderLogin)(() => { location.hash = '#/tables'; render(); })); return; }
   const route = (location.hash.replace(/^#\//, '') || 'tables').split('/');
   if (route[0] === 'reports' && !can('raporlar')) { location.hash = '#/tables'; return; }
-  const NEEDS = { ai: 'raporlar', reports: 'raporlar', finance: 'finans', logs: 'raporlar', cash: 'odeme', dayend: 'odeme' };
+  const NEEDS = { ai: 'raporlar', reports: 'raporlar', finance: 'finans', logs: 'raporlar', cash: 'odeme', dayend: 'odeme', club: 'ayarlar' };
   if (NEEDS[route[0]] && !can(NEEDS[route[0]])) { location.hash = '#/tables'; return; }
   if (route[0] === 'status' && !(can('odeme') || can('ayarlar'))) { location.hash = '#/tables'; return; }
   document.documentElement.dataset.theme = S().darkMode ? 'dark' : 'light';
   document.body.style.zoom = String((S().fontPct || 100) / 100);
   document.body.classList.toggle('noanim', S().animations === false);
-  const EX = { ai: renderAssistant, dayend: renderDayEnd, cash: renderCash, status: renderStatus, finance: renderFinance, logs: renderLogs, tasks: renderTasks };
+  const EX = { club: () => renderClubEmbed(route[1]), ai: renderAssistant, dayend: renderDayEnd, cash: renderCash, status: renderStatus, finance: renderFinance, logs: renderLogs, tasks: renderTasks };
   const view = EX[route[0]] ? EX[route[0]]() : route[0] === 'kitchen' ? renderKitchen() : route[0] === 'reports' ? renderReports() : route[0] === 'ticket' ? renderTicket(route[1]) : route[0] === 'settings' ? renderSettings(route[1] || 'genel') : renderTables(decodeURIComponent(route[1] || ''));
   const kids = Array.isArray(view) ? view : [view];
   const bar = topBar(route);

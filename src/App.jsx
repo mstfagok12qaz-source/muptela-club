@@ -30,6 +30,8 @@ function Main() {
   const [user, setUser] = useState(undefined);
   const [staff, setStaff] = useState(null);
   const [panel, setPanel] = useState(false);
+  const [staffDone, setStaffDone] = useState(false);
+  const embed = new URLSearchParams(window.location.search).get('embed'); // POS içinde gömülü yönetim ekranı
   const settings = useSettings();
 
   useEffect(() => onAuthStateChanged(auth, setUser), []);
@@ -37,20 +39,21 @@ function Main() {
   const customer = useDocRT(() => (user ? doc(db, 'customers', user.uid) : null), [user?.uid]);
 
   useEffect(() => {
-    setStaff(null); setPanel(false);
+    setStaff(null); setPanel(false); setStaffDone(false);
     if (!user) return;
     getDoc(doc(db, 'staff', user.uid))
       .then((s) => { if (s.exists() && s.data().active === true) setStaff({ uid: user.uid, ...s.data() }); })
-      .catch(() => {});
+      .catch(() => {}).finally(() => setStaffDone(true));
   }, [user?.uid]);
 
   if (user === undefined || (user && customer === undefined)) return <Spinner />;
   if (!user) return <Auth />;
+  if (embed) { if (!staffDone) return <Spinner />; if (staff) return <Staff user={user} staff={staff} settings={settings} exit={() => {}} embed={embed} />; }
   if (customer === null) return <ProfileSetup user={user} />;
 
   const me = { ...customer, id: user.uid };
   if (panel && staff) return <Staff user={user} staff={staff} settings={settings} exit={() => setPanel(false)} />;
   return (
-    <Customer user={user} customer={me} staff={staff} settings={settings} openPanel={() => setPanel(true)} />
+    <Customer user={user} customer={me} staff={staff} settings={settings} openPanel={() => { if (staff && !['admin', 'manager', 'cashier', 'owner', 'courier'].includes(staff.role)) window.location.href = '/pos/'; else setPanel(true); }} />
   );
 }
