@@ -9,6 +9,7 @@ import { sendKitchen } from './print.js';
 import { notify } from './notif.js';
 import { recordCancel } from './reasons.js';
 
+export const act = (a) => (String(a.packageId || '').startsWith('TEST-') ? Promise.resolve({ ok: true, test: true }) : tgoAction(a));
 export const isTgo = (t) => !!(t && t.tgo && t.tgo.packageId);
 const kurus = (n) => Math.round((+n || 0) * 100);
 export const TGO_REASONS = [[623, 'Mağaza siparişi hazırlayamıyor'], [621, 'Tedarik problemi'], [622, 'Mağaza kapalı'], [627, 'Sipariş karışıklığı'], [624, 'Yüksek yoğunluk / kurye yok'], [626, 'Alan dışı']];
@@ -73,7 +74,7 @@ export async function tgoNotifyStatus(tid, action) {
   const t = ticketById(tid); if (!isTgo(t)) return { ok: true, skipped: true };
   const own = t.tgo.deliveryType !== 'GO'; // GO = Trendyol kuryesi (model 2)
   if ((action === 'shipped' || action === 'delivered') && !own) return { ok: true, skipped: true };
-  const r = await tgoAction({ action, packageId: t.tgo.packageId });
+  const r = await act({ action, packageId: t.tgo.packageId });
   mutate((x) => { const k = x.tickets.find((q) => q.id === tid); if (k && k.tgo && r.ok) { if (action === 'ready') k.tgo.ready = true; if (action === 'shipped') k.tgo.shipped = true; if (action === 'delivered') k.tgo.delivered = true; } }, { silent: true });
   if (!r.ok) { toast(`Trendyol'a bildirilemedi (${action}): ${r.error}`, 'err'); logAct('Trendyol bildirimi başarısız', `${t.name} · ${action} · ${r.error}`); }
   else logAct('Trendyol durumu', `${t.name} · ${{ ready: 'hazır', shipped: 'yola çıktı', delivered: 'teslim edildi', accept: 'kabul' }[action] || action}`);
@@ -81,10 +82,18 @@ export async function tgoNotifyStatus(tid, action) {
 }
 export async function tgoCancel(tid, reasonId, reasonText) {
   const t = ticketById(tid); if (!isTgo(t)) return { ok: false, error: 'Trendyol siparişi değil' };
-  const r = await tgoAction({ action: 'cancel', packageId: t.tgo.packageId, itemIds: t.tgo.itemIds, reasonId });
+  const r = await act({ action: 'cancel', packageId: t.tgo.packageId, itemIds: t.tgo.itemIds, reasonId });
   if (!r.ok) { toast('Trendyol iptali başarısız: ' + r.error, 'err'); return r; }
   recordCancel({ what: 'Trendyol siparişi iptal edildi', ticket: t, amountKurus: ticketTotal(t), reason: reasonText });
   mutate((x) => { const i = x.tickets.findIndex((q) => q.id === tid); if (i >= 0) x.tickets.splice(i, 1); });
   return r;
 }
 export { tgoGet, h };
+
+// Trendyol'a hiç gitmeyen deneme siparişi (POS tarafını denemek için)
+export function demoOrder() {
+  const n = String(Math.floor(Math.random() * 900 + 100));
+  return ingest({ id: 'TEST-' + Date.now(), orderCode: 'T' + n, orderNumber: '9' + n, packageStatus: 'Created', deliveryType: 'STORE', totalPrice: 245.5, customerNote: 'DENEME SİPARİŞİ — Trendyol\'a bildirilmez',
+    payment: { paymentType: 'PAY_WITH_ON_DELIVERY', onDelivery: { paymentType: 'CASH' } }, address: { firstName: 'Deneme', lastName: 'Müşteri', address1: 'Atatürk Cd. No:5', district: 'Reyhanlı', city: 'Hatay', phone: '5320000000', pinCode: n }, customer: { firstName: 'Deneme', lastName: 'Müşteri' },
+    lines: [{ price: 120, name: 'Deneme Burger Menü', items: [{ packageItemId: 'd1', isCancelled: false }, { packageItemId: 'd2', isCancelled: false }], modifierProducts: [] }, { price: 5.5, name: 'Deneme Su', items: [{ packageItemId: 'd3', isCancelled: false }], modifierProducts: [] }] }, true, '');
+}
