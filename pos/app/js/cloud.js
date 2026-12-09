@@ -79,7 +79,7 @@ async function callFn(name, data) {
 async function loadStaff(uid) {
   const s = await fsGet(`staff/${uid}`);
   if (!s || s.active !== true) throw new Error('Bu hesap personel olarak tanımlı değil veya pasif.');
-  if (!ORDER_ROLES.includes(s.role)) throw new Error('Bu rol POS kullanamaz (kurye uygulaması Club'tadır).');
+  if (!ORDER_ROLES.includes(s.role)) throw new Error('Bu rol POS kullanamaz (kurye uygulaması Club içindedir).');
   me = { id: 'cloud:' + uid, uid, name: s.name || s.email || 'Personel', role: s.role, perms: Array.isArray(s.perms) && s.perms.length ? normalizePerms(s.perms) : ROLE_PERMS[s.role], active: true, cloud: true };
   setCloudStaff(me);
   return me;
