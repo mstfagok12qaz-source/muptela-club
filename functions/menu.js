@@ -25,6 +25,12 @@ module.exports = (deps) => {
     if (!st || !['admin', 'manager'].includes(st.role)) throw new HttpsError('permission-denied', 'Menüyü yalnızca yönetici değiştirebilir.');
     const d = req.data || {}; const id = idOf(d.id); if (!id) throw bad('Kimlik yok.');
     const kind = d.kind === 'category' ? 'menuCategories' : d.kind === 'item' ? 'menuItems' : null; if (!kind) throw bad('Tür geçersiz.');
+    if (d.remove === true) { // POS'ta silinen kategori/ürün Club'tan da silinir (Club ekranındaki silmeyle aynı)
+      const ref = db.doc(`${kind}/${id}`); const sn = await ref.get(); const nm = sn.exists ? String(sn.data().name || id) : id;
+      if (sn.exists) await ref.delete();
+      await db.collection('auditLogs').add({ action: 'menu_sil', detail: `${kind === 'menuItems' ? 'Ürün' : 'Kategori'} silindi (POS): ${nm}`, staffId: st.uid, staffName: st.name || '', createdAt: FieldValue.serverTimestamp() });
+      return { ok: true, removed: sn.exists };
+    }
     let c; try { c = kind === 'menuCategories' ? cleanCat(d.data || {}) : cleanItem(d.data || {}); } catch (e) { throw bad(e.message); }
     await db.doc(`${kind}/${id}`).set({ ...c, updatedAt: FieldValue.serverTimestamp(), updatedBy: st.uid }, { merge: true });
     await db.collection('auditLogs').add({ action: 'menu_yaz', detail: `${kind === 'menuItems' ? 'Ürün' : 'Kategori'}: ${c.name}`, staffId: st.uid, staffName: st.name || '', createdAt: FieldValue.serverTimestamp() });

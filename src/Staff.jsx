@@ -25,7 +25,7 @@ const ROLE_NAME = { admin: 'Müdür', manager: 'Müdür', cashier: 'Kasiyer', ki
 // Yönetici bu bölümlere basınca POS ekranı açılır (aynı oturum, tekrar giriş yok).
 const POS_GO = { yon: '/pos/', menu: '/pos/#/settings/urunler', fin: '/pos/#/reports' };
 const TAB_GROUPS = [
-  ['op', 'Operasyon', 'siparis', ['siparis', 'masa', 'tara']],
+  ['op', 'Operasyon', 'siparis', ['pos', 'siparis', 'masa', 'tara']],
   ['mus', 'Müşteriler', 'musteri', ['musteri', 'rapor', 'bildirim', 'qr']],
   ['menu', 'Menü', 'menu', ['menu']],
   ['fin', 'Finans', 'muhasebe', ['muhasebe']],
@@ -51,20 +51,21 @@ function StaffMain({ user, staff: s, settings, exit }) {
   const admin = manager || owner; // yönetim ekranlarının görünürlüğü; owner'da düğmeler devre dışıdır
   const [tab, setTab] = useState(owner ? 'muhasebe' : orderOnly ? 'siparis' : waiter ? 'masa' : 'tara');
   const [sel, setSel] = useState(null);
+  const posOnly = !owner && (manager || staff.role === 'cashier'); // sipariş ve masa işleri artık yalnızca POS'ta
   const orders = useOpenOrders(true);
   const hours = useDocRT(() => doc(db, 'settings', 'hours'), []);
-  useOrderAlert(owner || waiter ? null : orders);
+  useOrderAlert(owner || waiter || posOnly ? null : orders);
   const waiting = (orders || []).filter((o) => o.status === 'yeni').length;
   const orderTab = ['siparis', waiting ? `Sipariş (${waiting})` : 'Sipariş', 'siparis'];
   const masaTab = ['masa', 'Masalar', 'menu'];
   const tabs = orderOnly ? [orderTab]
     : waiter ? [masaTab, orderTab]
-    : [orderTab, masaTab, ['tara', 'Tara', 'tara'], ['musteri', 'Müşteriler', 'musteri'], ['qr', 'QR', 'qr'],
+    : [...(posOnly ? [['pos', 'POS: Sipariş / Masa', 'siparis']] : [orderTab, masaTab]), ['tara', 'Tara', 'tara'], ['musteri', 'Müşteriler', 'musteri'], ['qr', 'QR', 'qr'],
       ...(admin ? [['menu', 'Menü', 'menu'], ['muhasebe', 'Muhasebe', 'muhasebe'], ['rapor', 'Sadakat', 'rapor'], ['kayit', 'Kayıtlar', 'kayit'], ['bildirim', 'Bildirim', 'bildirim'], ['ayar', 'Ayarlar', 'ayar']] : [])];
   // Yönetim ve kasiyer ekranları kategoriye ayrılır; mutfak ve garson sade menüde kalır.
   const grouped = !orderOnly && !waiter;
   const [lastIn] = useState(() => ({}));
-  const go = (t) => { setSel(null); setTab(t); const g = TAB_GROUPS.find((x) => x[3].includes(t)); if (g) lastIn[g[0]] = t; };
+  const go = (t) => { if (t === 'pos') { window.location.href = '/pos/'; return; } setSel(null); setTab(t); const g = TAB_GROUPS.find((x) => x[3].includes(t)); if (g) lastIn[g[0]] = t; };
   const avail = grouped ? TAB_GROUPS.map(([gid, gl, gi, ids]) => [gid, gl, gi, tabs.filter((it) => ids.includes(it[0]))]).filter((g) => g[3].length) : [];
   const curGroup = avail.find((g) => g[3].some((it) => it[0] === tab));
   const barTabs = grouped ? avail.map(([gid, gl, gi]) => [gid, gid === 'op' && waiting ? `${gl} (${waiting})` : gl, gi]) : tabs;

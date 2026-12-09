@@ -53,3 +53,9 @@ Ayarlar › Kurye › "Club kurye hesabı eşleştirme": kuryeyi Club'taki "Kury
 ## 0.9.0
 - Gün Sonu (Kasa'nın yanında, kasiyer de doldurur): sistem toplamları + saydığınız nakit/POS kredi, nakit ve kart farkı, gelir-gider ve günün tahmini kârı. Kapp alanları yok; Ödeal ve Trendyol kasa/kart dışı. Club bağlıyken Club'un gün sonu kayıtlarına (acctDays) yazılır.
 - Personel (Club bağlıyken): liste Club'tan gelir; POS'tan eklenir/düzenlenir. Kullanıcı adı ve şifreyle giriş; zaten üye olanın e-postası yazılırsa o kişi kendi hesabıyla da, verilen kullanıcı adıyla da girer. Club'taki kurye rollü kişiler POS'ta otomatik kurye olur.
+
+## 0.9.1 – Club müşteri siparişleri POS'ta
+- Club'tan gelen Gel-Al ve Paket siparişleri (5 sn'de bir kontrol) kasiyer/müdür POS'unda otomatik hesap olur ("Club P12"/"Club G5"), mutfağa gider, paketlere kurye atanır. Sipariş Club'ta otomatik "onaylandı" olur.
+- POS'ta hazırlanıyor / yolda / teslim ve ödeme (nakit/kart) Club'a geri yazılır; müşteri puanı Club'ta verilir. Müşteri iptal ederse POS'ta uyarı çıkar; POS'ta silinen sipariş Club'ta iptal edilir.
+- POS'ta silinen kategori/ürün (menü müdürü yetkisiyle) Club menüsünden de silinir. Gönderilemezse eski menü geri çekilmez.
+- Sunucu: `menuYaz` fonksiyonuna `remove` eklendi (functions/menu.js) – Club tarafı deploy gerekir.

@@ -10,6 +10,7 @@ import { GRADIENTS } from './seed.js';
 import { codeOf } from './util.js';
 import { setDeliv, setLoc } from './delivery.js';
 import { ticketTotal } from './store.js';
+import { clubOrdersRound } from './clubsip.js';
 
 const ORDER_ROLES = ['admin', 'manager', 'cashier', 'waiter'];
 export const ROLE_LABEL = { admin: 'Müdür', manager: 'Müdür', cashier: 'Kasiyer', waiter: 'Garson' };
@@ -176,21 +177,32 @@ const catPayload = (c) => ({ name: c.name, order: c.order, active: c.active !== 
 const itemPayload = (i) => ({ name: i.name, categoryId: i.categoryId, priceKurus: i.priceKurus, costKurus: i.costKurus || 0, vat: i.vat ?? 10, order: i.order ?? 999, active: i.active !== false, available: i.available !== false, imageUrl: i.image || '', options: i.options || [] });
 const mh = (o) => JSON.stringify(o);
 const pend = (obj, fn) => { const m = getData().cloudMenu; return !!(m && m[obj.id] !== undefined && m[obj.id] !== mh(fn(obj))); }; // gönderilmemiş yerel düzenleme var
-function seedMenuMeta() { mutate((d) => { d.cloudMenu = {}; d.categories.forEach((c) => { d.cloudMenu[c.id] = mh(catPayload(c)); }); d.items.forEach((i) => { d.cloudMenu[i.id] = mh(itemPayload(i)); }); }, { silent: true }); }
+function seedMenuMeta() { mutate((d) => { d.cloudMenu = {}; d.cloudMenuKinds = { c: d.categories.map((c) => c.id) }; d.categories.forEach((c) => { d.cloudMenu[c.id] = mh(catPayload(c)); }); d.items.forEach((i) => { d.cloudMenu[i.id] = mh(itemPayload(i)); }); }, { silent: true }); }
 async function pushMenu() {
   const d = getData(); if (!d.cloudMenu) return; // ilk çekme bitmeden gönderme
   const jobs = [];
   d.categories.forEach((c) => { const p = catPayload(c); if (d.cloudMenu[c.id] !== mh(p)) jobs.push(['category', c.id, p]); });
   d.items.forEach((i) => { if (!i.categoryId) return; const p = itemPayload(i); if (d.cloudMenu[i.id] !== mh(p)) jobs.push(['item', i.id, p]); });
+  let failed = 0;
   for (const [kind, id, p] of jobs) {
-    try { await callFn('menuYaz', { kind, id, data: p }); mutate((x) => { (x.cloudMenu ||= {})[id] = mh(p); }, { silent: true }); }
+    try { await callFn('menuYaz', { kind, id, data: p }); mutate((x) => { (x.cloudMenu ||= {})[id] = mh(p); if (kind === 'category') { const k = (x.cloudMenuKinds ||= { c: [] }); if (!k.c.includes(id)) k.c.push(id); } }, { silent: true }); }
     catch (e) { if (e.auth) throw e; if (/yönetici|yetki/i.test(e.message)) { mutate((x) => { x.cloudMenu[id] = mh(p); }, { silent: true }); } }
   }
+  // POS'ta silinenler (daha önce Club ile eşitlenmiş ama artık yerelde olmayanlar) Club'tan da silinir
+  const have = new Set([...d.categories.map((c) => c.id), ...d.items.map((i) => i.id)]);
+  const catIds = new Set((d.cloudMenuKinds && d.cloudMenuKinds.c) || []);
+  for (const id of Object.keys(d.cloudMenu)) {
+    if (have.has(id)) continue;
+    const kind = catIds.has(id) ? 'category' : 'item';
+    try { await callFn('menuYaz', { kind, id, remove: true }); mutate((x) => { delete x.cloudMenu[id]; }, { silent: true }); }
+    catch (e) { if (e.auth) throw e; if (/yönetici|yetki/i.test(e.message)) { mutate((x) => { delete x.cloudMenu[id]; }, { silent: true }); } else failed++; }
+  }
+  return failed;
 }
 let lastMenuPull = 0;
 async function menuRound() {
   if (Date.now() - lastMenuPull < 60000) return; lastMenuPull = Date.now();
-  await pushMenu(); await syncMenu(); seedMenuMeta(); try { await mirrorCouriers(); } catch { /* yetki yoksa yok say */ }
+  if ((await pushMenu()) > 0) return; /* silme gönderilemediyse eski menüyü geri çekme */ await syncMenu(); seedMenuMeta(); try { await mirrorCouriers(); } catch { /* yetki yoksa yok say */ }
 }
 
 // ---------- Hesap eşitleme ----------
@@ -255,6 +267,7 @@ async function pullChanges() {
       if (s.status === 'deleted') { if (i >= 0) x.tickets.splice(i, 1); delete x.cloudMeta[s.id]; continue; }
       if (cur && m.hash && strip(cur) !== m.hash) continue; // yerelde gönderilmemiş değişiklik var; sıradaki gönderimde sunucu birleştirir
       const t = { id: s.id, no: s.no, tableId: s.tableId || null, name: s.name, kind: s.kind, staff: s.staff, openedAt: s.openedAt, closedAt: s.closedAt || null, discountKurus: s.discountKurus || 0, note: s.note || '', status: s.status, lines: s.lines || [], payments: s.payments || [] };
+      if (cur) for (const k of ['club', 'deliv', 'delivAt', 'courierId', 'customer', 'tgo']) if (cur[k] !== undefined) t[k] = cur[k];
       if (cur) x.tickets[i] = t; else x.tickets.push(t);
       m.rev = s.rev; m.hash = strip(t); m.lids = t.lines.map((l) => l.lid); m.pids = t.payments.map((p) => p.id);
     }
@@ -303,9 +316,20 @@ async function pullCouriers() {
   }
 }
 
+let ordT = 0;
+async function clubOrders() {
+  if (Date.now() - ordT < 5000) return; ordT = Date.now();
+  const query = async () => {
+    const r = await post(`${ep().fs.replace(/\/documents$/, '')}/documents:runQuery`, { structuredQuery: { from: [{ collectionId: 'orders' }], where: { fieldFilter: { field: { fieldPath: 'open' }, op: 'EQUAL', value: { booleanValue: true } } }, limit: 60 } }, { Authorization: 'Bearer ' + (await idToken()) });
+    if (!r.ok) throw new Error(`Siparişler okunamadı (${r.status}).`);
+    return (r.j || []).filter((y) => y.document).map((y) => fsDoc(y.document));
+  };
+  await clubOrdersRound({ query, call: callFn });
+}
+
 export async function syncOnce() {
   if (busy || !me) return; busy = true;
-  try { await pushDirty(); await pullChanges(); try { await pushCouriers(); await pullCouriers(); } catch (e) { if (e.auth) throw e; } try { await menuRound(); } catch (e) { if (e.auth) throw e; } cloudState.ok = true; cloudState.error = ''; cloudState.lastAt = Date.now(); }
+  try { await pushDirty(); await pullChanges(); try { await pushCouriers(); await pullCouriers(); } catch (e) { if (e.auth) throw e; } try { await clubOrders(); } catch (e) { if (e.auth) throw e; } try { await menuRound(); } catch (e) { if (e.auth) throw e; } cloudState.ok = true; cloudState.error = ''; cloudState.lastAt = Date.now(); }
   catch (e) { cloudState.ok = false; cloudState.error = e.message || String(e); if (e.auth) { stopSync(); } }
   finally { busy = false; }
 }
