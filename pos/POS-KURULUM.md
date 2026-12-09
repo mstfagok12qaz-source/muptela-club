@@ -42,3 +42,7 @@ Gelen sipariş Paket Servis'te "Trendyol #kod" hesabı olur, mutfağa gider; Tes
 
 ## 0.8.0 — Club kurye bağlantısı
 Ayarlar › Kurye › "Club kurye hesabı eşleştirme": kuryeyi Club'taki "Kurye" rollü hesapla eşleyin (Club bağlantısı açık olmalı). Atanan paket sipariş Club uygulamasındaki kuryeye bildirimle gider; "Yola çıktım / Teslim ettim", ödeme türü ve konum POS'a geri gelir. Önce Club tarafı muptela-test'e kurulmalı (club-asama2/README-KURYE.md).
+
+## 0.8.1
+- Kasa: nakit / kart (POS girişi) / Ödeal POS / Trendyol / havale ayrı gösterilir; Ödeal ve Trendyol kasa-kart dışındadır. "Elimdeki nakit" sayımı girilince kasa fazlası/eksiği otomatik hesaplanır.
+- Bulut modunda kategori/ürün düzenlemeleri (resim dahil) Club'a yazılır, Club'taki menü dakikada bir gelir.

@@ -21,6 +21,13 @@ export function renderCash() {
   const closed = d.tickets.filter((t) => t.status === 'closed' && (t.closedAt || t.openedAt) >= t0);
   const nakit = closed.reduce((a, t) => a + t.payments.filter((p) => p.kind === 'nakit').reduce((b, p) => b + p.amountKurus, 0), 0);
   const expected = sum('acilis') + nakit + sum('giris') - sum('cikis');
+  // Ödeme türü ayrımı: nakit kasaya girer; kart yalnızca POS'a elle girilen kart ödemesidir; Ödeal POS ve Trendyol kasa/kart dışında ayrı gösterilir.
+  const pays = closed.flatMap((t) => t.payments);
+  const isOdeal = (p) => /ödeal|odeal/i.test(p.methodName || ''); const isTgoPay = (p) => /trendyol/i.test(p.methodName || '');
+  const sumP = (f) => pays.filter(f).reduce((a, p) => a + p.amountKurus, 0);
+  const kart = sumP((p) => p.kind === 'kart' && !isOdeal(p) && !isTgoPay(p)); const odeal = sumP(isOdeal); const tgoP = sumP(isTgoPay);
+  const diger = sumP((p) => p.kind !== 'nakit' && p.kind !== 'kart' && !isOdeal(p) && !isTgoPay(p));
+  const diff = (lastCountV) => lastCountV.amountKurus - expected;
   const lastCount = [...today].reverse().find((c) => c.type === 'sayim');
   const add = async (type) => {
     const v = await promptBox({ title: CASH_LABEL[type], label: type === 'sayim' ? 'Kasada saydığınız nakit (₺)' : 'Tutar (₺)', inputmode: 'decimal' });
@@ -35,7 +42,9 @@ export function renderCash() {
       h('div', { class: 'stat s2' }, h('small', null, 'Kasa açılışı'), h('b', null, tl(sum('acilis')))), h('div', { class: 'stat s1' }, h('small', null, 'Nakit tahsilat'), h('b', null, tl(nakit))),
       h('div', { class: 'stat s3' }, h('small', null, 'Para girişi'), h('b', null, tl(sum('giris')))), h('div', { class: 'stat s5' }, h('small', null, 'Para çıkışı'), h('b', null, tl(sum('cikis')))),
       h('div', { class: 'stat s4' }, h('small', null, 'Kasada olması gereken'), h('b', null, tl(expected))),
-      h('div', { class: 'stat s6' }, h('small', null, lastCount ? 'Sayım farkı' : 'Sayım'), h('b', null, lastCount ? tl(lastCount.amountKurus - expected) : '—'))),
+      h('div', { class: 'stat s6' }, h('small', null, lastCount ? (diff(lastCount) === 0 ? 'Kasa tam' : diff(lastCount) > 0 ? 'Kasa fazlası' : 'Kasa eksiği') : 'Elimdeki nakit'), h('b', { style: lastCount && diff(lastCount) !== 0 ? { color: diff(lastCount) > 0 ? '#2e9e63' : '#d33' } : null }, lastCount ? (diff(lastCount) > 0 ? '+' : '') + tl(diff(lastCount)) : '—'))),
+    h('div', { class: 'card' }, h('b', null, 'Bugünkü tahsilat dağılımı'), h('div', { class: 'hint', style: { textAlign: 'left' } }, 'Nakit kasaya girer. Kart: POS\'a kart olarak girilenler. Ödeal POS ve Trendyol kasa ve kart toplamının dışındadır.'),
+      h('table', { class: 'tbl' }, h('tbody', null, [['Nakit (kasaya girer)', nakit], ['Kart (POS girişi)', kart], ['Ödeal POS (kurye)', odeal], ['Trendyol', tgoP], ['Havale / diğer', diger]].map(([k, v]) => h('tr', null, h('td', null, k), h('td', { style: { textAlign: 'right', fontWeight: 700 } }, tl(v))))))),
     h('div', { class: 'card' }, h('b', null, 'Bugünkü kasa hareketleri'), today.length ? h('table', { class: 'tbl' }, h('tbody', null, today.map((c) => h('tr', null, h('td', null, timeText(c.at)), h('td', null, CASH_LABEL[c.type]), h('td', null, c.note || ''), h('td', null, c.staff || ''), h('td', { style: { textAlign: 'right', fontWeight: 700 } }, tl(c.amountKurus)),
       h('td', null, can('iptal') ? h('button', { class: 'btn sm', onclick: async () => { if (await confirmBox('Bu kayıt silinsin mi?', { danger: true, okText: 'Sil' })) { mutate((x) => { x.cash = x.cash.filter((k) => k.id !== c.id); }); logAct('Kasa kaydı silindi', CASH_LABEL[c.type] + ' ' + tl(c.amountKurus)); } } }, 'Sil') : null))))) : h('div', { class: 'hint' }, 'Henüz kasa hareketi yok. Güne "Kasa açılışı" ile başlayın.')));
 }

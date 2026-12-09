@@ -109,7 +109,8 @@ export async function syncMenu() {
     cats.forEach((k, i) => {
       const cur = d.categories.find((x) => x.id === k.id); const g = GRADIENTS[i % GRADIENTS.length];
       const base = { name: String(k.name || k.title || 'Kategori'), order: Number(k.order ?? i + 1), active: k.active !== false };
-      if (cur) Object.assign(cur, base); else d.categories.push({ id: k.id, code: codeOf(base.name), c1: g[0], c2: g[1], image: '', printerId: '', ...base });
+      const kimg = typeof k.imageUrl === 'string' && /^(https:|data:image\/)/.test(k.imageUrl) ? k.imageUrl : '';
+      if (cur) { if (!pend(cur, catPayload)) { Object.assign(cur, base); if (kimg) cur.image = kimg; } } else d.categories.push({ id: k.id, code: codeOf(base.name), c1: g[0], c2: g[1], image: kimg, printerId: '', ...base });
     });
     d.categories.forEach((x) => { if (x.fromClub !== false && !ids.has(x.id) && x.clubOnly) x.active = false; });
     cats.forEach((k) => { const x = d.categories.find((q) => q.id === k.id); if (x) x.clubOnly = true; });
@@ -117,7 +118,7 @@ export async function syncMenu() {
     items.forEach((k) => {
       const cur = d.items.find((x) => x.id === k.id); const img = typeof k.imageUrl === 'string' ? k.imageUrl : (typeof k.image === 'string' && /^https:/.test(k.image) ? k.image : '');
       const base = { name: String(k.name || 'Ürün'), categoryId: k.categoryId || '', priceKurus: Number.isFinite(k.priceKurus) ? k.priceKurus : 0, active: k.active !== false, available: k.available !== false, clubOnly: true };
-      if (cur) { Object.assign(cur, base); if (img && (!cur.image || /^https:/.test(cur.image))) cur.image = img; } else d.items.push({ id: k.id, image: img, vat: 10, costKurus: 0, options: [], order: Number(k.order ?? 999), ...base });
+      if (cur) { if (!pend(cur, itemPayload)) { Object.assign(cur, base); if (img && (!cur.image || /^https:/.test(cur.image))) cur.image = img; } } else d.items.push({ id: k.id, image: img, vat: 10, costKurus: 0, options: [], order: Number(k.order ?? 999), ...base });
     });
     d.items.forEach((x) => { if (x.clubOnly && !iids.has(x.id)) x.active = false; });
     tabs.forEach((k, i) => {
@@ -128,6 +129,29 @@ export async function syncMenu() {
   }, { silent: true });
   mutate(() => {});
   return { cats: cats.length, items: items.length, tables: tabs.length };
+}
+
+
+// ---------- Menü yazma (POS düzenlemesi Club'a gider) ----------
+const catPayload = (c) => ({ name: c.name, order: c.order, active: c.active !== false, imageUrl: c.image || '' });
+const itemPayload = (i) => ({ name: i.name, categoryId: i.categoryId, priceKurus: i.priceKurus, costKurus: i.costKurus || 0, vat: i.vat ?? 10, order: i.order ?? 999, active: i.active !== false, available: i.available !== false, imageUrl: i.image || '', options: i.options || [] });
+const mh = (o) => JSON.stringify(o);
+const pend = (obj, fn) => { const m = getData().cloudMenu; return !!(m && m[obj.id] !== undefined && m[obj.id] !== mh(fn(obj))); }; // gönderilmemiş yerel düzenleme var
+function seedMenuMeta() { mutate((d) => { d.cloudMenu = {}; d.categories.forEach((c) => { d.cloudMenu[c.id] = mh(catPayload(c)); }); d.items.forEach((i) => { d.cloudMenu[i.id] = mh(itemPayload(i)); }); }, { silent: true }); }
+async function pushMenu() {
+  const d = getData(); if (!d.cloudMenu) return; // ilk çekme bitmeden gönderme
+  const jobs = [];
+  d.categories.forEach((c) => { const p = catPayload(c); if (d.cloudMenu[c.id] !== mh(p)) jobs.push(['category', c.id, p]); });
+  d.items.forEach((i) => { if (!i.categoryId) return; const p = itemPayload(i); if (d.cloudMenu[i.id] !== mh(p)) jobs.push(['item', i.id, p]); });
+  for (const [kind, id, p] of jobs) {
+    try { await callFn('menuYaz', { kind, id, data: p }); mutate((x) => { (x.cloudMenu ||= {})[id] = mh(p); }, { silent: true }); }
+    catch (e) { if (e.auth) throw e; if (/yönetici|yetki/i.test(e.message)) { mutate((x) => { x.cloudMenu[id] = mh(p); }, { silent: true }); } }
+  }
+}
+let lastMenuPull = 0;
+async function menuRound() {
+  if (Date.now() - lastMenuPull < 60000) return; lastMenuPull = Date.now();
+  await pushMenu(); await syncMenu(); seedMenuMeta();
 }
 
 // ---------- Hesap eşitleme ----------
@@ -242,7 +266,7 @@ async function pullCouriers() {
 
 export async function syncOnce() {
   if (busy || !me) return; busy = true;
-  try { await pushDirty(); await pullChanges(); try { await pushCouriers(); await pullCouriers(); } catch (e) { if (e.auth) throw e; } cloudState.ok = true; cloudState.error = ''; cloudState.lastAt = Date.now(); }
+  try { await pushDirty(); await pullChanges(); try { await pushCouriers(); await pullCouriers(); } catch (e) { if (e.auth) throw e; } try { await menuRound(); } catch (e) { if (e.auth) throw e; } cloudState.ok = true; cloudState.error = ''; cloudState.lastAt = Date.now(); }
   catch (e) { cloudState.ok = false; cloudState.error = e.message || String(e); if (e.auth) { stopSync(); } }
   finally { busy = false; }
 }
