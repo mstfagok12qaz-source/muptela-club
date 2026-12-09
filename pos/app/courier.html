@@ -32,7 +32,7 @@ function post(p,b){b.k=K;return fetch(p,{method:'POST',headers:{'Content-Type':'
 function render(d){document.getElementById('nm').textContent=d.name;var L=document.getElementById('list');L.textContent='';
  if(!d.orders.length){L.appendChild(el('div','muted','Şu an size atanmış sipariş yok.'));return}
  d.orders.forEach(function(o){var c=el('div','card'+(o.isNew?' new':''));c.appendChild(el('h3','', '#'+o.no+' · '+o.customer));
-  c.appendChild(el('div','muted',(o.phone?'📞 '+o.phone+' · ':'')+money(o.total)+(o.pay?' · '+o.pay:'')));
+  c.appendChild(el('div','muted',(o.phone?'📞 '+o.phone+' · ':'')+money(o.total)+(o.due>0?' · Tahsil: '+money(o.due):' · Ödendi')));
   if(o.address)c.appendChild(el('div','',o.address));if(o.note)c.appendChild(el('div','muted','Not: '+o.note));
   c.appendChild(el('div','muted',o.items));
   c.appendChild(el('span','pill',o.deliv==='yolda'?'Yolda':'Hazırlanıyor'));
@@ -40,8 +40,12 @@ function render(d){document.getElementById('nm').textContent=d.name;var L=docume
   if(o.phone){var a=el('a','btn alt','📞 Ara');a.href='tel:'+o.phone;r.appendChild(a)}
   if(o.address){var m=el('a','btn alt','🗺 Yol tarifi');m.target='_blank';m.href='https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(o.address);r.appendChild(m)}
   if(o.deliv!=='yolda'){var y=el('button','','🛵 Yola çıktım');y.onclick=function(){post('courier/status',{id:o.id,status:'yolda'}).then(poll)};r.appendChild(y)}
-  var t=el('button','ok','✓ Teslim ettim');t.onclick=function(){if(confirm('Teslim edildi olarak işaretlensin mi?'))post('courier/status',{id:o.id,status:'teslim'}).then(poll)};r.appendChild(t);
+  var t=el('button','ok','✓ Teslim ettim');t.onclick=function(){if(o.due>0){payAsk(o)}else if(confirm('Teslim edildi olarak işaretlensin mi?'))post('courier/status',{id:o.id,status:'teslim'}).then(poll)};r.appendChild(t);
   c.appendChild(r);L.appendChild(c)})}
+function payAsk(o){var s=el('div');s.style.cssText='position:fixed;inset:0;background:#0008;z-index:20;display:flex;align-items:flex-end';var p=el('div');p.style.cssText='background:#F4ECD8;width:100%;padding:16px 16px 30px;border-radius:18px 18px 0 0';
+ p.appendChild(el('h3','','Tahsil edilecek: '+money(o.due)));p.appendChild(el('div','muted','Ödeme nasıl alındı?'));
+ [['nakit','💵 Kapıda Nakit'],['pos','💳 Ödeal POS (Kart)'],['havale','🏦 Havale']].forEach(function(x){var b=el('button',x[0]==='nakit'?'ok':'',x[1]);b.style.cssText='display:block;width:100%;margin-top:10px';b.onclick=function(){s.remove();post('courier/status',{id:o.id,status:'teslim',pay:x[0]}).then(poll)};p.appendChild(b)});
+ var v=el('button','alt','Vazgeç');v.style.cssText='display:block;width:100%;margin-top:10px';v.onclick=function(){s.remove()};p.appendChild(v);s.appendChild(p);document.body.appendChild(s)}
 function poll(){fetch('courier.json?k='+encodeURIComponent(K),{cache:'no-store'}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(d){
   document.getElementById('dot').className='dot on';document.getElementById('st').textContent='bağlı';
   var fresh=false;d.orders.forEach(function(o){if(!seen[o.id]){seen[o.id]=1;if(!first){o.isNew=true;fresh=true}}});first=false;

@@ -68,3 +68,8 @@ export const aiAsk = (o) => (isNative ? N.aiAsk(o) : Promise.resolve({ ok: false
 
 export const autostart = (on) => (isNative && N.autostart ? N.autostart(on) : Promise.resolve(null));
 export const lanCourierIn = () => (isNative ? N.lanCourierIn() : Promise.resolve([]));
+export const tgoGet = () => (isNative && N.tgoGet ? N.tgoGet() : Promise.resolve(null));
+export const tgoSet = (c) => (isNative && N.tgoSet ? N.tgoSet(c) : Promise.resolve(null));
+export const tgoTest = () => (isNative && N.tgoTest ? N.tgoTest() : Promise.resolve({ ok: false, error: 'Yalnızca Windows uygulamasında çalışır.' }));
+export const tgoIn = () => (isNative && N.tgoIn ? N.tgoIn() : Promise.resolve([]));
+export const tgoAction = (a) => (isNative && N.tgoAction ? N.tgoAction(a) : Promise.resolve({ ok: false, error: 'Yalnızca Windows uygulamasında çalışır.' }));

@@ -29,5 +29,10 @@ contextBridge.exposeInMainWorld('posNative', {
   autostart: (on) => ipcRenderer.invoke('app:autostart', on),
   saveFile: (o) => ipcRenderer.invoke('file:save', o),
   webhook: (o) => ipcRenderer.invoke('net:webhook', o),
+  tgoGet: () => ipcRenderer.invoke('tgo:get'),
+  tgoSet: (c) => ipcRenderer.invoke('tgo:set', c),
+  tgoTest: () => ipcRenderer.invoke('tgo:test'),
+  tgoIn: () => ipcRenderer.invoke('tgo:in'),
+  tgoAction: (a) => ipcRenderer.invoke('tgo:action', a),
   aiAsk: (o) => ipcRenderer.invoke('ai:ask', o),
 });

@@ -10,8 +10,8 @@ import { cancelReason, recordDelete, realCancels, allDeletes } from './reasons.j
 
 const pad = (n) => String(n).padStart(2, '0');
 const toLocal = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
-const dayStart = (ms) => { const d = new Date(ms); d.setHours(2, 0, 0, 0); return d.getTime() > ms ? d.getTime() - 86400000 : d.getTime(); }; // işletme günü 02:00'de başlar
-const f = { from: dayStart(Date.now()), to: dayStart(Date.now()) + 86400000, method: '', table: '', closer: '', opener: '', sort: 'kapanis' };
+import { bizDay, bizDayOfLabel, shiftLabel } from './bizday.js';
+const f = { from: 0, to: 0, method: '', table: '', closer: '', opener: '', sort: 'kapanis' };
 let tab = 'kapanan'; let selId = null;
 const paidOf = (t) => t.payments.reduce((a, p) => a + p.amountKurus, 0);
 const methodsOf = (t) => [...new Set(t.payments.map((p) => p.methodName.split(' – ')[0]))];
@@ -36,13 +36,14 @@ function cancelList() {
 }
 
 export function renderClosed() {
+  if (!f.from) { const b0 = bizDay(Date.now()); f.from = b0.start; f.to = b0.end; }
   const d = getData(); const out = h('div'); const sel = (opts, cur, on, ph) => h('select', { class: 'inp', onchange: (e) => on(e.target.value) }, h('option', { value: '' }, ph), ...opts.map((o) => h('option', { value: o, selected: o === cur }, o)));
   const names = [...new Set([...d.tickets.map((t) => t.staff), ...d.tickets.map((t) => t.closedBy), ...(d.cancels || []).map((c) => c.staff)].filter(Boolean))];
   const tables = [...new Set(d.tickets.filter((t) => t.status === 'closed').map((t) => t.name))].sort();
   const methods = [...new Set(d.tickets.flatMap((t) => t.payments.map((p) => p.methodName.split(' – ')[0])))].sort();
   const dt = (key) => h('input', { class: 'inp', type: 'datetime-local', value: toLocal(f[key]), onchange: (e) => { const v = new Date(e.target.value).getTime(); if (Number.isFinite(v)) f[key] = v; } });
   const L = (t, el) => h('label', { class: 'field' }, h('span', null, t), el);
-  const shift = (days) => { f.from += days * 86400000; f.to += days * 86400000; draw(); form(); };
+  const shift = (days) => { const cur = bizDay(f.from); const L = shiftLabel(cur.label, days); const n = bizDayOfLabel(L); f.from = n.start; f.to = n.end; draw(); form(); };
   const formBox = h('div', { class: 'card' });
   function form() {
     formBox.replaceChildren(h('div', { class: 'two' }, L('Başlangıç', dt('from')), L('Bitiş', dt('to'))),

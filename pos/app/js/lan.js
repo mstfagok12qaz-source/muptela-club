@@ -47,7 +47,7 @@ function buildCouriers() {
   const d = getData(); const out = {};
   for (const c of couriers()) {
     const tok = courierToken(c.id); if (!tok) continue;
-    out[tok] = { name: c.name, orders: d.tickets.filter((t) => t.status === 'open' && t.kind === 'paket' && t.courierId === c.id && t.deliv !== 'teslim' && t.lines.length).map((t) => ({ id: t.id, no: t.no, customer: (t.customer && t.customer.name) || t.name, phone: (t.customer && t.customer.phone) || '', address: (t.customer && t.customer.address) || '', note: t.note || '', total: ticketTotal(t), pay: '', items: t.lines.map((x) => `${x.qty}× ${x.name}`).join(', '), deliv: t.deliv || 'bekliyor' })) };
+    out[tok] = { name: c.name, orders: d.tickets.filter((t) => t.status === 'open' && t.kind === 'paket' && t.courierId === c.id && t.deliv !== 'teslim' && t.lines.length).map((t) => ({ id: t.id, no: t.no, customer: (t.customer && t.customer.name) || t.name, phone: (t.customer && t.customer.phone) || '', address: (t.customer && t.customer.address) || '', note: t.note || '', total: ticketTotal(t), due: Math.max(0, ticketTotal(t) - t.payments.reduce((a, p) => a + p.amountKurus, 0)), pay: '', items: t.lines.map((x) => `${x.qty}× ${x.name}`).join(', '), deliv: t.deliv || 'bekliyor' })) };
   }
   return out;
 }
@@ -105,7 +105,7 @@ export function initLan() {
     for (const e of ci || []) {
       const c = couriers().find((x) => courierToken(x.id) === e.k); if (!c) continue;
       if (e.type === 'loc') setLoc(c.id, e.lat, e.lng, e.acc, e.at);
-      else if (e.type === 'status') { const t = getData().tickets.find((x) => x.id === e.id); if (t && t.courierId === c.id && t.status === 'open') { setDeliv(e.id, e.status, c.name); if (e.status === 'teslim') toast(`${c.name}: ${t.name} teslim edildi.`); } }
+      else if (e.type === 'status') { const t = getData().tickets.find((x) => x.id === e.id); if (t && t.courierId === c.id && t.status === 'open') { setDeliv(e.id, e.status, c.name, e.pay); if (e.status === 'teslim') toast(`${c.name}: ${t.name} teslim edildi.`); } }
     }
   }, 3000);
   if (isNative) setInterval(async () => {

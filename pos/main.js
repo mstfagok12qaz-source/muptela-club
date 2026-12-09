@@ -83,7 +83,7 @@ function makeHandler(lan) {
           } else {
             const st = ['yolda', 'teslim'].includes(j.status) ? j.status : null; const oid = String(j.id || '').slice(0, 60);
             if (!st || !c.orders.some((o) => o.id === oid)) return send(400, 'application/json', '{"ok":false}');
-            live.courierIn.push({ type: 'status', k, id: oid, status: st, at: Date.now() });
+            live.courierIn.push({ type: 'status', k, id: oid, status: st, pay: ['nakit', 'pos', 'havale'].includes(j.pay) ? j.pay : 'nakit', at: Date.now() });
           }
           send(200, 'application/json', '{"ok":true}');
         });
@@ -177,6 +177,7 @@ async function applyLan(cfg) {
   return { ok: true, running: !!lanSrv, port, httpsPort: port + 1, ips: lanIps() };
 }
 
+require('./tgo.js')({ app, ipcMain, safeStorage: require('electron').safeStorage, hostOverride: process.env.TGO_TEST_HOST || '' });
 ipcMain.handle('lan:config', (_e, cfg) => applyLan(cfg || {}));
 ipcMain.handle('lan:publish', (_e, p) => { if (p && p.menu !== undefined) live.menu = p.menu; if (p && p.display !== undefined) live.display = p.display; if (p && p.couriers !== undefined) live.couriers = p.couriers; return true; });
 ipcMain.handle('lan:courierIn', () => { const o = live.courierIn; live.courierIn = []; return o; });

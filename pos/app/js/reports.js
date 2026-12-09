@@ -3,6 +3,7 @@ import { h, tl, tlShort, dayKey, dateText, timeText } from './util.js';
 import { getData, itemById, catById, ticketTotal, ticketSub } from './store.js';
 import { toast } from './ui.js';
 import { go } from './main.js';
+import { bizDay, bizDayOfLabel, shiftLabel } from './bizday.js';
 import { can } from './auth.js';
 import { showCancels } from './closed.js';
 import { realCancels, allDeletes } from './reasons.js';
@@ -10,16 +11,15 @@ import { realCancels, allDeletes } from './reasons.js';
 let preset = 'bugun';
 let from = '', to = '';
 
-const startOfDay = (ms) => { const d = new Date(ms); d.setHours(0, 0, 0, 0); return d.getTime(); };
 export function rangeFor(preset, from, to) {
-  const now = Date.now(); const day = 86400000; const t0 = startOfDay(now);
-  if (preset === 'bugun') return [t0, t0 + day];
-  if (preset === 'dun') return [t0 - day, t0];
-  if (preset === 'hafta') return [t0 - 6 * day, t0 + day];
-  if (preset === 'ay') { const d = new Date(now); return [new Date(d.getFullYear(), d.getMonth(), 1).getTime(), t0 + day]; }
-  if (preset === 'gecenay') { const d = new Date(now); return [new Date(d.getFullYear(), d.getMonth() - 1, 1).getTime(), new Date(d.getFullYear(), d.getMonth(), 1).getTime()]; }
-  const a = from ? new Date(from + 'T00:00:00').getTime() : t0; const b = to ? new Date(to + 'T00:00:00').getTime() + day : a + day;
-  return [a, b];
+  const now = Date.now(); const today = bizDay(now); const L = today.label;
+  if (preset === 'bugun') return [today.start, today.end];
+  if (preset === 'dun') { const y = bizDayOfLabel(shiftLabel(L, -1)); return [y.start, y.end]; }
+  if (preset === 'hafta') return [bizDayOfLabel(shiftLabel(L, -6)).start, today.end];
+  if (preset === 'ay') { const d = new Date(L); return [bizDayOfLabel(new Date(d.getFullYear(), d.getMonth(), 1).getTime()).start, today.end]; }
+  if (preset === 'gecenay') { const d = new Date(L); return [bizDayOfLabel(new Date(d.getFullYear(), d.getMonth() - 1, 1).getTime()).start, bizDayOfLabel(new Date(d.getFullYear(), d.getMonth(), 1).getTime()).start]; }
+  const a = from ? bizDayOfLabel(new Date(from + 'T00:00:00').getTime()) : today; const bb = to ? bizDayOfLabel(new Date(to + 'T00:00:00').getTime()) : a;
+  return [a.start, bb.end];
 }
 
 const range = () => rangeFor(preset, from, to);
@@ -32,7 +32,7 @@ export function computeReport(tickets, [a, b]) {
     const tot = ticketTotal(t); R.total += tot; R.discount += t.discountKurus || 0;
     const hr = new Date(t.closedAt || t.openedAt).getHours(); R.byHour[hr] += tot;
     R.byStaff[t.staff] = (R.byStaff[t.staff] || 0) + tot;
-    const tb = d.tables.find((x) => x.id === t.tableId); const area = t.kind === 'paket' ? 'Paket Servis' : t.kind === 'hizli' ? 'Hızlı satış' : tb ? tb.area : 'Diğer';
+    const tb = d.tables.find((x) => x.id === t.tableId); const area = t.tgo && t.tgo.packageId ? 'Trendyol' : t.kind === 'paket' ? 'Paket Servis' : t.kind === 'hizli' ? 'Hızlı satış' : tb ? tb.area : 'Diğer';
     R.byArea[area] = (R.byArea[area] || 0) + tot;
     for (const p of t.payments) { const k = p.kind === 'cari' ? 'Cari' : (p.methodName || 'Diğer').split(' – ')[0]; R.byMethod[k] = (R.byMethod[k] || 0) + p.amountKurus; }
     const sub = ticketSub(t) || 1; const ratio = tot / sub; // indirimi satırlara orantılı yay
@@ -86,5 +86,7 @@ export function renderReports() {
       h('div', { class: 'card' }, h('b', null, 'Saatlik satış'), bars(hours, tlShort, 'var(--blue)')),
       h('div', { class: 'card' }, h('b', null, 'Alanlara göre'), bars(Object.entries(R.byArea).sort((a, b) => b[1] - a[1]), tl, 'var(--or2)')),
       h('div', { class: 'card' }, h('b', null, 'Personel'), bars(Object.entries(R.byStaff).sort((a, b) => b[1] - a[1]), tl, 'var(--red)'))),
+    (() => { if (!can('ust')) return null; const by = {}; (dd.logs || []).filter((l) => l.action === 'Kapanan hesap geri açıldı' && inR({ at: l.at })).forEach((l) => { by[l.staff || '—'] = (by[l.staff || '—'] || 0) + 1; }); const rows = Object.entries(by).sort((a, b) => b[1] - a[1]); return h('div', { class: 'card' }, h('b', null, '↩ Geri açılan hesaplar (kişi başı)'), rows.length ? rows.map(([n, c]) => h('div', { class: 'kv' }, h('span', null, n), h('b', null, c + ' kez'))) : h('div', { class: 'hint' }, 'Bu aralıkta geri açma yok.')); })(),
+    (() => { const by = {}; R.closed.forEach((t) => t.payments.filter((p) => p.byCourier).forEach((p) => { const e = (by[p.byCourier] ||= {}); e[p.methodName] = (e[p.methodName] || 0) + p.amountKurus; })); const rows = Object.entries(by); return rows.length ? h('div', { class: 'card' }, h('b', null, '🛵 Kurye tahsilatı (kapıda)'), ...rows.map(([n, m]) => h('div', { class: 'kv' }, h('span', null, n), h('span', null, Object.entries(m).map(([k, v]) => `${k}: ${tl(v)}`).join(' · '))))) : null; })(),
     h('div', { class: 'card' }, h('div', { class: 'kv' }, h('span', null, 'Cari hesaplarda toplam alacak (tüm zamanlar)'), h('b', null, tl(cari)))));
 }

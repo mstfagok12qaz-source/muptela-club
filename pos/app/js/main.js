@@ -11,6 +11,7 @@ import { renderCash, renderStatus, renderFinance, renderLogs, renderTasks } from
 import { renderReports } from './reports.js';
 import { renderAssistant } from './integr.js';
 import { initLan } from './lan.js';
+import { initTgo } from './tgo.js';
 import { initQr } from './qrguest.js';
 import { toggleBell, bellPanel, unreadCount, checkNew } from './notif.js';
 import { initCloud, renderCloudLogin, cloudLogout, cloudState } from './cloud.js';
@@ -131,7 +132,7 @@ async function boot() {
   setInterval(() => { if (location.hash.startsWith('#/tables') || location.hash.startsWith('#/kitchen') || !location.hash) { if (!document.querySelector('.modal-bg')) render(); } }, 30000);
   setInterval(() => { const e = lastSaveError(); if (e) toast('Kayıt hatası: ' + e, 'err'); }, 20000);
   render();
-  initLan(); initQr();
+  initLan(); initTgo(); initQr();
 }
 let pendingRender = false;
 new MutationObserver(() => { if (pendingRender && !document.querySelector('.modal-bg')) { pendingRender = false; render(); } }).observe(document.body, { childList: true });

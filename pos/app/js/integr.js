@@ -10,6 +10,7 @@ import { rangeFor, computeReport } from './reports.js';
 import { go } from './main.js';
 import { cloudLogin, cloudLogout, syncMenu, cloudState } from './cloud.js';
 import { couriers, courierToken } from './delivery.js';
+import { tgoGet, tgoSet, tgoTest } from './native.js';
 
 const row = (title, desc, checked, on) => h('div', { class: 'setrow' }, h('div', null, h('b', null, title), desc ? h('small', null, desc) : null), toggle(checked, on));
 const sel = (opts, v, onchange) => { const s = h('select', { class: 'inp' }, opts.map(([val, lab]) => h('option', { value: val, selected: String(val) === String(v) }, lab))); s.addEventListener('change', () => onchange(s.value)); return s; };
@@ -201,4 +202,31 @@ export function secKurye() {
       https[0] ? h('div', { html: qrSvg(https[0] + tok), style: { width: '180px', marginTop: '8px' } }) : null,
       h('div', { class: 'hint', style: { textAlign: 'left' } }, 'Konum paylaşımı için https adresini kullanın; tarayıcı bir kez "güvenli değil" uyarısı verir, "Yine de devam et" deyin (kendi imzalı sertifika).'),
       h('button', { class: 'btn sm danger', onclick: () => { mutate((d) => { delete d.staff.find((k) => k.id === c.id).courierToken; }, { silent: true }); publishNow(); toast('Bağlantı yenilendi; eski bağlantı çalışmaz.'); } }, 'Bağlantıyı yenile')); })];
+}
+
+// ---------------- Trendyol (Uber Eats Trendyol Go – Yemek) ----------------
+export function secTrendyol() {
+  const box = h('div');
+  const draw = (c) => {
+    const f = { supplierId: c.supplierId, storeId: c.storeId, executor: c.executor, apiKey: '', apiSecret: '', env: c.env, autoAccept: c.autoAccept, prepMin: c.prepMin };
+    const I = (k, ph, type = 'text') => h('input', { class: 'inp', type, value: f[k], placeholder: ph, autocomplete: 'off', oninput: (e) => { f[k] = e.target.value; } });
+    const L = (t, el, hint) => h('label', { class: 'field' }, h('span', null, t), el, hint ? h('small', { class: 'hint' }, hint) : null);
+    const stat = c.status && c.status.lastAt ? (c.status.ok ? '✅ Son sorgu başarılı' : '❌ ' + c.status.error) : '';
+    box.replaceChildren(
+      h('p', { class: 'lead' }, 'Trendyol Yemek siparişleri 15 saniyede bir çekilir, Paket Servis hesabı olarak açılır ve mutfağa gider. Anahtarlar yalnızca bu bilgisayarda şifreli saklanır; veri dosyasına ve yedeğe yazılmaz.'),
+      h('div', { class: 'card' },
+        h('div', { class: 'two' }, L('Satıcı ID (Cari ID)', I('supplierId', 'örn. 6688350')), L('Restoran / Şube ID (isteğe bağlı)', I('storeId', 'boşsa tüm şubeler'))),
+        h('div', { class: 'two' }, L('API Key', I('apiKey', c.hasKey ? '•••••• (kayıtlı — değiştirmek için yazın)' : 'Satıcı panelinden', 'password')), L('API Secret', I('apiSecret', c.hasSecret ? '•••••• (kayıtlı — değiştirmek için yazın)' : 'Satıcı panelinden', 'password'))),
+        h('div', { class: 'two' }, L('İşlemi yapan e-posta', I('executor', 'ornek@firma.com'), 'Trendyol işlem kayıtlarında görünür.'), L('Ortam', sel([['prod', 'Canlı'], ['stage', 'Test (IP yetkisi gerekir)']], f.env, (v) => { f.env = v; }))),
+        h('div', { class: 'two' }, row('Siparişi otomatik kabul et', 'Kapalıysa siparişi hesap ekranından kabul edersiniz.', f.autoAccept, (v) => { f.autoAccept = v; }), L('Hazırlık süresi (dk)', I('prepMin', '20', 'number'))),
+        h('div', { class: 'hint' }, stat),
+        h('div', { class: 'tools' },
+          h('button', { class: 'btn primary', onclick: async () => { const r = await tgoSet({ ...f, enabled: c.enabled }); toast('Kaydedildi.'); draw(r); } }, 'Kaydet'),
+          h('button', { class: 'btn', onclick: async () => { await tgoSet({ ...f, enabled: c.enabled }); toast('Deneniyor…'); const r = await tgoTest(); toast(r.ok ? `Bağlantı başarılı (${r.total ?? 0} paket).` : 'Bağlantı hatası: ' + r.error, r.ok ? undefined : 'err'); draw(await tgoGet()); } }, 'Bağlantıyı dene'))),
+      row('Trendyol siparişlerini al', 'Açıkken yeni siparişler POS\'a otomatik düşer.', c.enabled, async (v) => { const r = await tgoSet({ ...f, enabled: v }); draw(r); }),
+      h('div', { class: 'card' }, h('b', null, 'Nasıl çalışır?'), h('div', { class: 'hint', style: { textAlign: 'left' } }, 'Yeni sipariş → Paket Servis\'te "Trendyol #kod" hesabı açılır, mutfağa gider. Hesaptaki Teslimat/Kurye penceresinden "Hazırlandı", kurye "Yola çıktım / Teslim ettim" ve "İptal et" Trendyol\'a bildirilir. Online ödenen siparişler "Trendyol Online" olarak raporlanır; kapıda ödemeyi kurye tahsil eder. Trendyol kendi kuryesiyle taşıyorsa (Model 2) yola çıktı/teslim bildirilmez.')));
+  };
+  if (!isNative) return [h('p', { class: 'lead' }, 'Trendyol entegrasyonu yalnızca Windows uygulamasında çalışır.')];
+  tgoGet().then((c) => c && draw(c));
+  return [box];
 }

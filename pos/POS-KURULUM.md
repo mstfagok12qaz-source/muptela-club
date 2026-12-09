@@ -4,7 +4,7 @@
 0. Proje klasöründe `pos\pos-build.yml` dosyasını `.github\workflows\` klasörüne kopyalayın (klasör yoksa oluşturun). Komut: `mkdir .github\workflows` sonra `copy pos\pos-build.yml .github\workflows\pos-build.yml`
 1. Terminalde: `git add .` → `git commit -m "Muptela POS"` → `git push`
 2. GitHub'da projenin **Actions** sekmesine girin → "Müptela POS - Windows kurulum dosyası" çalışmasının bitmesini bekleyin (yaklaşık 5 dk, yeşil tik).
-3. Çalışmanın içinde en altta **Artifacts** bölümünden `Muptela-POS-Kurulum` dosyasını indirin, zip'i açın → `Muptela-POS-Kurulum-0.6.2.exe`.
+3. Çalışmanın içinde en altta **Artifacts** bölümünden `Muptela-POS-Kurulum` dosyasını indirin, zip'i açın → `Muptela-POS-Kurulum-0.7.0.exe`.
    (Not: `pos` klasörü değişince iOS derlemesi de otomatik tetiklenebilir; zararsızdır.)
 
 ## 2) Kasa bilgisayarına kurma
@@ -35,3 +35,7 @@ Sonra: Fiş yazıcısını ve (kategori başına) mutfak/bar yazıcısını seç
 - **Personel**: kullanıcı adı + şifre (+ ortak cihaz PIN'i), mesai günleri/saatleri (giriş anında kontrol), rol kartları ve gruplu detaylı yetkiler (RestoMenum'daki gibi). Listede "yakında" yazan yetkiler henüz bir ekrana bağlı değildir.
 - **QR misafir sistemi** (üyeliksiz, puansız): Ayarlar › QR Menü › "Müşteri siparişi ve garson çağırma". Müşteri sepet yapıp sipariş verir (garson onaylar veya otomatik onay), garson çağırır; Masalar ekranında kırmızı şerit çıkar. Yalnızca Wi-Fi (yerel ağ) menüsünde çalışır.
 - Club sunucu tarafı taslakları `club-asama2` klasöründe (canlıya alınmadı).
+
+## 0.7.0 — Trendyol (Uber Eats Trendyol Go – Yemek) entegrasyonu
+Ayarlar › Trendyol: Satıcı ID, API Key, API Secret ve e-postanızı girin (anahtarları satıcı panelinde Hesap Bilgilerim › Entegrasyon Bilgileri'nden siz kopyalarsınız; bu bilgisayarda şifreli saklanır). "Bağlantıyı dene" ile doğrulayın, "Trendyol siparişlerini al"ı açın.
+Gelen sipariş Paket Servis'te "Trendyol #kod" hesabı olur, mutfağa gider; Teslimat/Kurye penceresinden hazır, yola çıktı, teslim ve iptal Trendyol'a bildirilir.

@@ -8,7 +8,8 @@ import { go } from './main.js';
 import { saveTextFile } from './native.js';
 
 const sel = (opts, v, onchange) => { const s = h('select', { class: 'inp' }, opts.map(([val, lab]) => h('option', { value: val, selected: val === v }, lab))); s.addEventListener('change', () => onchange(s.value)); return s; };
-const startOfToday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
+import { bizDay } from './bizday.js';
+const startOfToday = () => bizDay(Date.now()).start;
 const money = (v) => { const k = parseTL(v); return Number.isFinite(k) ? k : NaN; };
 
 // ---------------- Kasa ----------------

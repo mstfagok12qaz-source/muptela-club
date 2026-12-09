@@ -8,11 +8,12 @@ import { printReceipt, testPrint, previewHtml, sampleReceiptVars, renderTemplate
 import { go } from './main.js';
 import { MODES, realCancels, allDeletes } from './reasons.js';
 import { renderClosed, showCancels } from './closed.js';
-import { secKurye, secMenuQr, secEkEkran, secEntegrasyon, secAi, secBulut, aiDescribe } from './integr.js';
+import { bizDay, currentHour, hourText, setDayEnd, pendingChange } from './bizday.js';
+import { secKurye, secTrendyol, secMenuQr, secEkEkran, secEntegrasyon, secAi, secBulut, aiDescribe } from './integr.js';
 import { PRESETS, GROUPS } from './perms.js';
 import { can, hashPin, pinTaken, newRecoveryCode, currentStaff, startSession, usernameTaken, hasCredential } from './auth.js';
 
-const SECTIONS = [['genel', 'Genel'], ['alanlar', 'Masalar & Alanlar'], ['kategoriler', 'Kategoriler'], ['urunler', 'Ürünler'], ['odeme', 'Ödeme Yöntemleri'], ['yazicilar', 'Yazıcılar'], ['fis', 'Fiş Şablonu'], ['kapanan', 'Kapanan Hesaplar'], ['ozet', 'Gün Sonu Özeti'], ['cari', 'Cari Hesaplar'], ['menu', 'Menüyü Müptela Club\'tan Al'], ['bulut', 'Club Bağlantısı'], ['menuqr', 'QR Menü'], ['kurye', 'Kurye'], ['ekekran', 'Ek Ekran'], ['entegrasyon', 'Entegrasyon'], ['ai', 'Yapay Zeka'], ['opsiyon', 'Ürün Ek Seçenekleri'], ['kampanya', 'Kampanyalar'], ['personel', 'Personel & Yetkiler'], ['veri', 'Yedek / Veri']];
+const SECTIONS = [['genel', 'Genel'], ['alanlar', 'Masalar & Alanlar'], ['kategoriler', 'Kategoriler'], ['urunler', 'Ürünler'], ['odeme', 'Ödeme Yöntemleri'], ['yazicilar', 'Yazıcılar'], ['fis', 'Fiş Şablonu'], ['kapanan', 'Kapanan Hesaplar'], ['ozet', 'Gün Sonu Özeti'], ['cari', 'Cari Hesaplar'], ['menu', 'Menüyü Müptela Club\'tan Al'], ['bulut', 'Club Bağlantısı'], ['menuqr', 'QR Menü'], ['kurye', 'Kurye'], ['trendyol', 'Trendyol'], ['ekekran', 'Ek Ekran'], ['entegrasyon', 'Entegrasyon'], ['ai', 'Yapay Zeka'], ['opsiyon', 'Ürün Ek Seçenekleri'], ['kampanya', 'Kampanyalar'], ['personel', 'Personel & Yetkiler'], ['veri', 'Yedek / Veri']];
 const NEED = { kapanan: 'raporlar', ozet: 'raporlar', cari: 'raporlar', personel: 'personel' };
 const needOf = (k) => NEED[k] || 'ayarlar';
 
@@ -43,6 +44,9 @@ function secGenel() {
     card('İşletme bilgileri (fişte görünür)',
       h('div', { class: 'two' }, field('İşletme adı', inp(s.business, (v) => setS('business', v.trim() || s.business))), field('Kasiyer adı (giriş zorunlu değilken)', inp(s.staffName, (v) => setS('staffName', v.trim() || 'Kasa')))),
       h('div', { class: 'three' }, field('Adres', inp(s.address, (v) => setS('address', v.trim()))), field('Telefon', inp(s.phone, (v) => setS('phone', v.trim()))), field('Vergi no', inp(s.taxNo, (v) => setS('taxNo', v.trim()))))),
+    card('Gün sonu saati',
+      field('Gün kaçta biter / yeni gün kaçta başlar?', sel(Array.from({ length: 24 }, (_, i) => [String(i), hourText(i)]), String((pendingChange() || { hour: currentHour() }).hour), (v) => { if (setDayEnd(+v)) toast('Yeni gün sonu saati yarından itibaren geçerli olacak. Geçmiş raporlar değişmez.'); go(location.hash); })),
+      h('div', { class: 'hint' }, `Şu an: gün ${hourText(currentHour())}'da başlıyor.` + (pendingChange() ? ` Yarından itibaren: ${hourText(pendingChange().hour)}.` : '') + ' Raporlar, Kapanan Hesaplar ve Gün Sonu Özeti bu saate göre hesaplanır; ayar değişince eski günler olduğu gibi kalır.')),
     card('Masa süre renkleri',
       h('div', { class: 'two' }, field('Turuncuya dönme süresi (dk)', inp(s.warnMin, (v) => setS('warnMin', Math.max(1, parseInt(v) || 30)), { type: 'number' })), field('Kırmızıya dönme süresi (dk)', inp(s.alertMin, (v) => setS('alertMin', Math.max(1, parseInt(v) || 60)), { type: 'number' })))),
     card('Sesli uyarılar',
@@ -249,7 +253,7 @@ function secOzet() {
   const by = {}; let tot = 0;
   closed.forEach((t) => t.payments.forEach((p) => { const k = p.kind === 'cari' ? 'Cari' : (p.methodName || 'Diğer').split(' – ')[0]; by[k] = (by[k] || 0) + p.amountKurus; tot += p.amountKurus; }));
   const open = d.tickets.filter((t) => t.status === 'open');
-  const t0 = new Date(); t0.setHours(0, 0, 0, 0); const a0 = t0.getTime(); const b0 = a0 + 86400000;
+  const bd = bizDay(Date.now()); const a0 = bd.start; const b0 = bd.end;
   const cn = realCancels(d).filter((c) => c.at >= a0 && c.at < b0); const cnTot = cn.reduce((a, c) => a + (c.amountKurus || 0), 0);
   const dl = can('ust') ? allDeletes(d).filter((c) => c.at >= a0 && c.at < b0) : []; const dlTot = dl.reduce((a, c) => a + (c.amountKurus || 0), 0);
   return [h('p', { class: 'lead' }, `${dateText()} — bugün kapanan hesaplar`),
@@ -430,7 +434,7 @@ function secVeri() {
       h('div', { class: 'setrow' }, h('div', null, h('b', null, 'Deneme verisini sıfırla'), h('small', null, 'Her şeyi silip örnek menü ve masalarla yeniden başlar.')), h('button', { class: 'btn danger', onclick: async () => { if (await confirmBox('TÜM veriler silinip örnek veriler yüklensin mi? Geri alınamaz.', { danger: true, okText: 'Sıfırla' })) { await replaceAll(seedData()); toast('Sıfırlandı.'); go('#/tables'); } } }, 'Sıfırla')))];
 }
 
-const VIEWS = { genel: secGenel, alanlar: secAlanlar, kategoriler: secKategoriler, urunler: secUrunler, odeme: secOdeme, yazicilar: secYazicilar, fis: secFis, kapanan: secKapanan, personel: secPersonel, opsiyon: secOpsiyon, bulut: secBulut, menuqr: secMenuQr, kurye: secKurye, ekekran: secEkEkran, entegrasyon: secEntegrasyon, ai: secAi, kampanya: secKampanya, ozet: secOzet, cari: secCari, menu: secMenu, veri: secVeri };
+const VIEWS = { genel: secGenel, alanlar: secAlanlar, kategoriler: secKategoriler, urunler: secUrunler, odeme: secOdeme, yazicilar: secYazicilar, fis: secFis, kapanan: secKapanan, personel: secPersonel, opsiyon: secOpsiyon, bulut: secBulut, menuqr: secMenuQr, kurye: secKurye, trendyol: secTrendyol, ekekran: secEkEkran, entegrasyon: secEntegrasyon, ai: secAi, kampanya: secKampanya, ozet: secOzet, cari: secCari, menu: secMenu, veri: secVeri };
 
 export function renderSettings(section) {
   if (!VIEWS[section]) section = 'genel';
