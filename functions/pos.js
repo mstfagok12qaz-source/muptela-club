@@ -4,7 +4,8 @@
 // Kurallar: posTickets koleksiyonunu istemci YAZAMAZ; yalnızca bu fonksiyonlar yazar.
 
 const FULL = ['admin', 'manager', 'cashier'];       // ödeme, indirim, hesap kapatma yetkisi
-const ORDER = [...FULL, 'waiter'];                  // sipariş girebilenler
+const KIT = ['kitchen', 'barista', 'cook'];        // mutfak: yalnızca hazır/teslim adetlerini işaretler
+const ORDER = [...FULL, 'waiter', ...KIT];         // POS'ta çalışabilenler
 const KINDS = ['masa', 'paket', 'hizli'];
 
 const str = (v, n) => String(v == null ? '' : v).slice(0, n);
@@ -18,7 +19,7 @@ function cleanLine(l) {
   return {
     lid, itemId: str(l.itemId, 60).replace(/\//g, ''), name: str(l.name, 100), qty,
     priceKurus: int(l.priceKurus, 0, 5000000), extraKurus: int(l.extraKurus, 0, 5000000), manualExtra: int(l.manualExtra, 0, 5000000),
-    note: str(l.note, 200), sentQty: int(l.sentQty, 0, qty),
+    note: str(l.note, 200), sentQty: int(l.sentQty, 0, qty), doneQty: int(l.doneQty, 0, qty), deliveredQty: int(l.deliveredQty, 0, qty),
     options: (Array.isArray(l.options) ? l.options : []).slice(0, 12).map((o) => ({ group: str(o && o.group, 60), choice: str(o && o.choice, 60), extraKurus: int(o && o.extraKurus, 0, 5000000) })),
   };
 }
@@ -61,9 +62,16 @@ function mergeTicket(server, incoming, { removed = [], removedPayments = [], rol
   const base = server ? { ...server } : { id: inc.id, no: 0, name: inc.name, kind: inc.kind, tableId: inc.tableId, note: '', staff: inc.staff, openedAt: inc.openedAt, closedAt: null, discountKurus: 0, status: 'open', lines: [], payments: [], rev: 0 };
   const rm = new Set(removed.map(String));
   const map = new Map(base.lines.filter((l) => !rm.has(l.lid)).map((l) => [l.lid, l]));
+  const kit = KIT.includes(role);
+  if (kit) { // mutfak rolü: satır ekleyemez/silemez/değiştiremez; yalnızca hazır ve teslim adetlerini ilerletir
+    if (!server) throw fail('permission-denied', 'Bu işlem için yetkiniz yok.');
+    if (inc.status === 'closed' || inc.status === 'deleted' || removed.length) throw fail('permission-denied', 'Bu işlem için yetkiniz yok.');
+    for (const l of inc.lines) { const cur = map.get(l.lid); if (cur) map.set(l.lid, { ...cur, doneQty: Math.max(cur.doneQty || 0, Math.min(l.doneQty || 0, cur.qty)), deliveredQty: Math.max(cur.deliveredQty || 0, Math.min(l.deliveredQty || 0, cur.qty)) }); }
+    return { ...base, lines: [...map.values()], rev: (base.rev || 0) + 1 };
+  }
   for (const l of inc.lines) {
     const cur = map.get(l.lid);
-    map.set(l.lid, cur ? { ...l, sentQty: Math.max(cur.sentQty || 0, l.sentQty || 0) } : l); // gönderilmiş adet geri alınmaz
+    map.set(l.lid, cur ? { ...l, sentQty: Math.max(cur.sentQty || 0, l.sentQty || 0), doneQty: Math.max(cur.doneQty || 0, l.doneQty || 0), deliveredQty: Math.max(cur.deliveredQty || 0, l.deliveredQty || 0) } : l); // gönderilmiş/hazır/teslim adet geri alınmaz
   }
   // Garson, mutfağa gönderilmiş satırı silemez / azaltamaz.
   if (!full && server) {

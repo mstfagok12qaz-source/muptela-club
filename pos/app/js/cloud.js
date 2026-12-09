@@ -206,7 +206,7 @@ async function menuRound() {
 }
 
 // ---------- Hesap eşitleme ----------
-const strip = (t) => JSON.stringify({ n: t.name, k: t.kind, tb: t.tableId, nt: t.note, d: t.discountKurus || 0, s: t.status, l: t.lines.map((l) => [l.lid, l.itemId, l.name, l.qty, l.priceKurus, l.extraKurus || 0, l.note || '', l.sentQty || 0, (l.options || []).map((o) => o.group + ':' + o.choice)]), p: t.payments.map((p) => [p.id, p.amountKurus, p.methodId]) });
+const strip = (t) => JSON.stringify({ n: t.name, k: t.kind, tb: t.tableId, nt: t.note, d: t.discountKurus || 0, s: t.status, l: t.lines.map((l) => [l.lid, l.itemId, l.name, l.qty, l.priceKurus, l.extraKurus || 0, l.note || '', l.sentQty || 0, l.doneQty || 0, l.deliveredQty || 0, (l.options || []).map((o) => o.group + ':' + o.choice)]), p: t.payments.map((p) => [p.id, p.amountKurus, p.methodId]) });
 const metaOf = (d, id) => ((d.cloudMeta ||= {})[id] ||= { rev: 0, hash: '', lids: [], pids: [] });
 
 async function restoreFromServer(id) {
