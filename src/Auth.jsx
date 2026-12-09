@@ -46,7 +46,8 @@ export function Auth() {
     e.preventDefault(); setMsg(''); setOk(''); setBusy(true);
     try {
       if (mode === 'giris') {
-        await signInWithEmailAndPassword(auth, email.trim(), pass);
+        const id = email.trim(); // personel kullanıcı adıyla da girer (POS'tan eklenen hesaplar)
+        await signInWithEmailAndPassword(auth, id.includes('@') ? id : `${id.toLowerCase()}@personel.muptela.local`, pass);
       } else if (mode === 'uye') {
         if (pass.length < 8) throw { code: 'auth/weak-password' };
         const cred = await createUserWithEmailAndPassword(auth, email.trim(), pass);
@@ -70,8 +71,8 @@ export function Auth() {
           </div>
         )}
         {mode === 'sifre' && <h2>Şifreni yenile</h2>}
-        <label className="field">E-posta
-          <input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+        <label className="field">{mode === 'giris' ? 'E-posta veya kullanıcı adı' : 'E-posta'}
+          <input type={mode === 'giris' ? 'text' : 'email'} autoCapitalize="none" autoComplete={mode === 'giris' ? 'username' : 'email'} required value={email} onChange={(e) => setEmail(e.target.value)} />
         </label>
         {mode !== 'sifre' && (
           <label className="field">Şifre
