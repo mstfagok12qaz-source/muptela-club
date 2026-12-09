@@ -8,6 +8,8 @@ import { PRESETS, normalizePerms } from './perms.js';
 import { toast } from './ui.js';
 import { GRADIENTS } from './seed.js';
 import { codeOf } from './util.js';
+import { setDeliv, setLoc } from './delivery.js';
+import { ticketTotal } from './store.js';
 
 const ORDER_ROLES = ['admin', 'manager', 'cashier', 'waiter'];
 export const ROLE_LABEL = { admin: 'Müdür', manager: 'Müdür', cashier: 'Kasiyer', waiter: 'Garson' };
@@ -197,9 +199,50 @@ async function pullChanges() {
   });
 }
 
+
+// ---------- Kurye (Club uygulaması) ----------
+// POS'ta kurye personeline "cloudUid" (Club kurye hesabı) eşlenirse atanan paket siparişi Club'a gider;
+// kuryenin "Yola çıktım / Teslim ettim" + ödeme türü ve konumu buradan POS'a geri gelir.
+let clubCouriers = [];
+export const clubCourierList = () => clubCouriers;
+export async function loadClubCouriers() {
+  const l = await fsList('staff');
+  clubCouriers = l.filter((s) => s.role === 'courier' && s.active !== false).map((s) => ({ uid: s.id, name: s.name || s.username || s.id, username: s.username || '' }));
+  return clubCouriers;
+}
+async function pushCouriers() {
+  const d = getData(); d.cloudCour ||= {};
+  for (const t of d.tickets) {
+    if (t.kind !== 'paket' || t.status !== 'open') continue;
+    const c = (d.staff || []).find((s) => s.id === t.courierId); if (!c || !c.cloudUid) continue;
+    const due = Math.max(0, ticketTotal(t) - t.payments.reduce((a, p) => a + p.amountKurus, 0)); const cu = t.customer || {};
+    const key = [c.cloudUid, due, cu.address || '', cu.phone || '', t.note || '', t.lines.length].join('|');
+    if (d.cloudCour[t.id] === key) continue;
+    try {
+      await callFn('kuryeAta', { ticketId: t.id, courierUid: c.cloudUid, name: cu.name || t.name, phone: cu.phone || '', address: cu.address || '', note: t.note || '', lines: t.lines.map((l) => `${l.qty}x ${l.name}`), totalKurus: ticketTotal(t), dueKurus: due });
+      mutate((x) => { (x.cloudCour ||= {})[t.id] = key; }, { silent: true });
+    } catch (e) { if (e.auth) throw e; }
+  }
+}
+async function pullCouriers() {
+  const d = getData(); const cs = (d.staff || []).filter((s) => s.cloudUid); if (!cs.length) return;
+  const since = new Date(Date.now() - 36 * 3600000).toISOString();
+  const r = await post(`${ep().fs.replace(/\/documents$/, '')}/documents:runQuery`, { structuredQuery: { from: [{ collectionId: 'kuryeSiparis' }], where: { fieldFilter: { field: { fieldPath: 'updatedAt' }, op: 'GREATER_THAN', value: { timestampValue: since } } }, limit: 200 } }, { Authorization: 'Bearer ' + (await idToken()) });
+  const locs = await fsList('kuryeKonum');
+  for (const l of locs) { const c = cs.find((s) => s.cloudUid === l.id); if (c && l.lat != null) setLoc(c.id, l.lat, l.lng, l.acc || 0, Date.parse(l.at) || Date.now()); }
+  if (!r.ok) return;
+  for (const x of (r.j || []).filter((y) => y.document)) {
+    const o = fsDoc(x.document); const t = getData().tickets.find((q) => q.id === o.id);
+    if (!t || t.status !== 'open') continue;
+    const c = cs.find((s) => s.cloudUid === o.courierUid); if (!c || t.courierId !== c.id) continue;
+    if (o.status === 'yolda' && t.deliv !== 'yolda' && t.deliv !== 'teslim') setDeliv(t.id, 'yolda', c.name);
+    else if (o.status === 'teslim' && t.deliv !== 'teslim') { setDeliv(t.id, 'teslim', c.name, o.pay || 'nakit'); toast(`${c.name}: ${t.name} teslim edildi.`); }
+  }
+}
+
 export async function syncOnce() {
   if (busy || !me) return; busy = true;
-  try { await pushDirty(); await pullChanges(); cloudState.ok = true; cloudState.error = ''; cloudState.lastAt = Date.now(); }
+  try { await pushDirty(); await pullChanges(); try { await pushCouriers(); await pullCouriers(); } catch (e) { if (e.auth) throw e; } cloudState.ok = true; cloudState.error = ''; cloudState.lastAt = Date.now(); }
   catch (e) { cloudState.ok = false; cloudState.error = e.message || String(e); if (e.auth) { stopSync(); } }
   finally { busy = false; }
 }

@@ -3,7 +3,7 @@ import { h, tl, uid } from './util.js';
 import { S, getData, mutate, logAct, newTicket, ticketById, ticketTotal } from './store.js';
 import { toast } from './ui.js';
 import { isNative, tgoIn, tgoAction, tgoGet } from './native.js';
-import { saveCustomer, normPhone } from './delivery.js';
+import { saveCustomer, normPhone, autoCourierId } from './delivery.js';
 import { playSound } from './sound.js';
 import { sendKitchen } from './print.js';
 import { notify } from './notif.js';
@@ -24,7 +24,7 @@ export function ingest(pkg, accepted, acceptError) {
   const itemIds = [];
   mutate((x) => {
     const t = x.tickets.find((k) => k.id === id);
-    t.customer = { id: '', phone: normPhone(phone), name: custName, address: addr }; t.courierId = ''; t.deliv = 'bekliyor';
+    t.customer = { id: '', phone: normPhone(phone), name: custName, address: addr }; t.courierId = autoCourierId(); t.deliv = 'bekliyor';
     const pay = pkg.payment || {}; const onDel = pay.paymentType === 'PAY_WITH_ON_DELIVERY';
     t.note = [pkg.customerNote && 'Müşteri notu: ' + pkg.customerNote, onDel && 'KAPIDA ÖDEME: ' + (pay.onDelivery && (pay.onDelivery.paymentType || pay.onDelivery.type || JSON.stringify(pay.onDelivery)) || ''), addr, phone && 'Tel: ' + phone].filter(Boolean).join(' | ');
     for (const l of pkg.lines || []) {
@@ -43,6 +43,7 @@ export function ingest(pkg, accepted, acceptError) {
     if (!onDel && want) t.payments.push({ id: uid(), methodId: '', methodName: 'Trendyol Online', kind: 'kart', amountKurus: want, at: Date.now(), reason: '' });
     t.tgo = { packageId: pkg.id, orderNumber: pkg.orderNumber || '', orderCode: orderNo, deliveryType: pkg.deliveryType || '', paymentType: pay.paymentType || '', itemIds, pin: a.pinCode || '', accepted: !!accepted, preparing: false, pickup: !!pkg.storePickupSelected, total: want, at: Date.now() };
   });
+  { const cid = getData().tickets.find((k) => k.id === id).courierId; if (cid) logAct('Kurye otomatik atandı', `${orderNo} → ${(getData().staff.find((s) => s.id === cid) || {}).name}`); }
   if (phone) saveCustomer({ phone, name: custName, address: addr }, { count: true });
   logAct('Trendyol siparişi alındı', `${orderNo} · ${custName} · ${tl(kurus(pkg.totalPrice))}${accepted ? ' · otomatik kabul edildi' : ''}`);
   if (!accepted && acceptError) { toast('Trendyol siparişi kabul edilemedi: ' + acceptError, 'err'); }

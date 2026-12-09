@@ -8,7 +8,7 @@ import { displayList, displayOpen, displayClose, displayIsOpen, saveTextFile, pr
 import { htmlDoc } from './print.js';
 import { rangeFor, computeReport } from './reports.js';
 import { go } from './main.js';
-import { cloudLogin, cloudLogout, syncMenu, cloudState } from './cloud.js';
+import { cloudLogin, cloudLogout, syncMenu, cloudState, clubCourierList, loadClubCouriers } from './cloud.js';
 import { couriers, courierToken } from './delivery.js';
 import { tgoGet, tgoSet, tgoTest } from './native.js';
 
@@ -194,8 +194,14 @@ export function secKurye() {
   const https = lanState.running ? lanState.ips.map((ip) => `https://${ip}:${(lanState.port || 8787) + 1}/courier.html?k=`) : [];
   return [h('p', { class: 'lead' }, 'Kurye rolündeki her çalışan için bir telefon bağlantısı vardır. Kurye telefonunda açınca kendisine atanan siparişler gelir, yeni siparişte telefon ses/titreşim verir, konum paylaşabilir. Yerel ağ (Wi-Fi) gerekir; QR Menü ayarlarından "Yerel ağ sunucusunu aç" açık olmalı.'),
     !lanState.running ? h('div', { class: 'card hint' }, 'Yerel ağ sunucusu kapalı. Ayarlar › QR Menü bölümünden açın.') : null,
+    h('div', { class: 'card' }, h('b', null, 'Otomatik kurye ataması'),
+      row('Yeni paket siparişlerini otomatik kuryeye ata', 'Trendyol, dış ve elle girilen paket siparişlerinde kurye hazır seçili gelir; kuryenin telefonuna hemen düşer.', S().autoCourier !== false, (v) => { set('autoCourier', v, false); }),
+      h('label', { class: 'field' }, h('span', null, 'Varsayılan kurye'), sel([['', cs.length === 1 ? `Otomatik (${cs[0].name})` : 'Otomatik (tek kurye varsa o)'], ...cs.map((c) => [c.id, c.name])], S().defaultCourier || '', (v) => { set('defaultCourier', v, false); }))),
     !cs.length ? h('div', { class: 'card hint' }, 'Kurye rolünde çalışan yok. Personel ekranından rol olarak "Kurye" seçerek ekleyin.') : null,
     h('div', { class: 'card' }, h('b', null, 'Konum için telefon ayarı (bir kez)'), h('div', { class: 'hint', style: { textAlign: 'left' } }, 'Telefonlar kendi imzalı (https) sertifikayı güvenli saymadığı için konum iznini reddeder. Android Chrome\'da çözüm: adres çubuğuna chrome://flags/#unsafely-treat-insecure-origin-as-secure yazın → kutuya POS bağlantısının başını (örn. http://192.168.1.20:8787) yazın → Enabled → Relaunch. Sonra kurye sayfasını http:// adresiyle açıp "Konumumu paylaş"a basın. Sipariş sesi/titreşimi için sayfada önce "Yeni sipariş sesi" satırındaki Aç\'a dokunun ve sayfayı açık tutun. Konumun her yerden (internetten) çalışması Club bağlantısıyla yapılacak.')),
+    S().cloudSync ? h('div', { class: 'card' }, h('b', null, 'Club kurye hesabı eşleştirme'), h('div', { class: 'hint', style: { textAlign: 'left' } }, 'Her kuryeyi Club uygulamasındaki "Kurye" rollü hesabıyla eşleyin: atanan sipariş telefonuna bildirimle düşer, durum ve konum buraya gelir.'),
+      h('button', { class: 'btn', onclick: async (e) => { e.target.textContent = 'Yükleniyor…'; try { await loadClubCouriers(); } catch (er) { toast('Club kuryeleri okunamadı: ' + er.message, 'err'); } mutate(() => {}); } }, 'Club kuryelerini getir'),
+      ...cs.map((c) => h('label', { class: 'field' }, h('span', null, c.name), sel([['', 'Eşleşmedi (yerel telefon sayfası)'], ...clubCourierList().map((k) => [k.uid, k.name + (k.username ? ' (' + k.username + ')' : '')]), ...(c.cloudUid && !clubCourierList().some((k) => k.uid === c.cloudUid) ? [[c.cloudUid, 'Eşleşmiş hesap']] : [])], c.cloudUid || '', (v) => mutate((d) => { d.staff.find((q) => q.id === c.id).cloudUid = v; }))))) : null,
     ...cs.map((c) => { const tok = courierToken(c.id); return h('div', { class: 'card' }, h('b', null, '🛵 ' + c.name),
       ...(lanState.running ? lanState.ips.map((ip) => h('div', { class: 'hint', style: { textAlign: 'left', wordBreak: 'break-all' } }, `http://${ip}:${lanState.port || 8787}/courier.html?k=${tok}`)) : []),
       ...https.map((u) => h('div', { class: 'hint', style: { textAlign: 'left', wordBreak: 'break-all' } }, u + tok)),

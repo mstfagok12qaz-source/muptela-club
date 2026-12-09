@@ -1,7 +1,7 @@
 // QR menü / ek ekran verisini yayınlar, dış siparişleri alır, webhook gönderir.
 import { norm, tlShort } from './util.js';
 import { S, getData, mutate, logAct, subscribe, ticketById, ticketSub, ticketTotal, ticketPaid, ticketRemaining, lineTotal, newTicket } from './store.js';
-import { couriers, courierToken, setLoc, setDeliv, normPhone, saveCustomer } from './delivery.js';
+import { autoCourierId, couriers, courierToken, setLoc, setDeliv, normPhone, saveCustomer } from './delivery.js';
 import { lanConfig, lanPublish, lanOrders, lanCourierIn, sendWebhook, isNative, displayOpen } from './native.js';
 import { toast } from './ui.js';
 import { playSound } from './sound.js';
@@ -74,7 +74,7 @@ function intake(o) {
   mutate((x) => {
     const t = x.tickets.find((k) => k.id === id);
     t.note = [o.phone && 'Tel: ' + o.phone, o.address, o.note].filter(Boolean).join(' | ');
-    t.customer = { id: '', phone: normPhone(o.phone), name: o.customer || '', address: o.address || '' }; t.courierId = ''; t.deliv = 'bekliyor';
+    t.customer = { id: '', phone: normPhone(o.phone), name: o.customer || '', address: o.address || '' }; t.courierId = autoCourierId(); t.deliv = 'bekliyor';
     for (const l of o.items) {
       const it = x.items.find((i) => norm(i.name) === norm(l.name));
       t.lines.push({ lid: Math.random().toString(36).slice(2, 10), itemId: it ? it.id : '', name: it ? it.name : l.name, qty: l.qty, priceKurus: it ? it.priceKurus : 0, extraKurus: 0, note: l.note || (it ? '' : '(menüde yok — fiyatı girin)'), options: [], sentQty: 0 });

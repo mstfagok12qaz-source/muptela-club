@@ -19,6 +19,12 @@ export function saveCustomer({ phone, name, address, note }, { count = false } =
 }
 
 // ---------- Kuryeler ----------
+export function autoCourierId() {
+  const s = S(); if (s.autoCourier === false) return '';
+  const cs = (getData().staff || []).filter((x) => x.active !== false && x.role === 'kurye');
+  if (s.defaultCourier && cs.some((c) => c.id === s.defaultCourier)) return s.defaultCourier;
+  return cs.length === 1 ? cs[0].id : '';
+}
 export const couriers = () => (getData().staff || []).filter((s) => s.active !== false && s.role === 'kurye');
 export const courierOf = (t) => (t.courierId ? (getData().staff || []).find((s) => s.id === t.courierId) : null);
 export const DELIV = { bekliyor: 'Hazırlanıyor', yolda: 'Yolda', teslim: 'Teslim edildi' };
@@ -53,7 +59,7 @@ export function setDeliv(tid, st, byName, pay) {
 
 // ---------- Paket Servis girişi ----------
 export function paketModal(onCreate) {
-  const f = { phone: '', name: '', address: '', note: '', courierId: '' };
+  const f = { phone: '', name: '', address: '', note: '', courierId: autoCourierId() };
   const body = h('div'); let m; const sug = h('div');
   const inp = (key, ph, type = 'text') => h('input', { class: 'inp', type, placeholder: ph, value: f[key], oninput: (e) => { f[key] = e.target.value; if (key === 'phone') lookup(); if (key === 'name') suggest(); } });
   const phone = inp('phone', '05xx xxx xx xx', 'tel'); const name = inp('name', 'Müşteri adı'); const addr = h('textarea', { class: 'inp', rows: 2, placeholder: 'Adres', oninput: (e) => { f.address = e.target.value; } }, f.address);
@@ -71,7 +77,7 @@ export function paketModal(onCreate) {
   }
   function suggest() { sug.replaceChildren(...searchCustomers(f.name).map((c) => h('button', { type: 'button', class: 'notif', onclick: () => { f.phone = c.phone; phone.value = c.phone; fill(c); } }, h('b', null, c.name), ' · ', c.phone, h('div', { class: 'hint' }, c.address)))); }
   const cs = couriers();
-  const sel = h('select', { class: 'inp', onchange: (e) => { f.courierId = e.target.value; } }, h('option', { value: '' }, 'Kurye sonra atanır'), ...cs.map((c) => h('option', { value: c.id }, c.name)));
+  const sel = h('select', { class: 'inp', onchange: (e) => { f.courierId = e.target.value; } }, h('option', { value: '' }, 'Kurye sonra atanır'), ...cs.map((c) => h('option', { value: c.id }, c.name))); sel.value = f.courierId;
   const L = (t, el) => h('label', { class: 'field' }, h('span', null, t), el);
   body.append(L('Telefon', h('div', { style: { display: 'flex', gap: '8px' } }, phone, callBtn)), info, sug, L('Müşteri adı', name), L('Adres', addr), L('Sipariş notu', h('input', { class: 'inp', placeholder: 'İsteğe bağlı', oninput: (e) => { f.note = e.target.value; } })), can2('kurye_ata') ? L('Kurye', sel) : null);
   m = openModal({ title: 'Yeni paket siparişi', body, footer: [h('button', { class: 'btn ghost', onclick: () => m.close() }, 'Vazgeç'), h('button', { class: 'btn primary', onclick: () => {

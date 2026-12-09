@@ -1,0 +1,14 @@
+    // ---------- Kurye (club-asama2) ----------
+    // Kurye yalnızca KENDİ siparişlerini okur; yazma yalnızca Cloud Functions ile (kuryeAta/kuryeDurum/kuryeKonum).
+    // Kasa personeli hepsini okur (POS harita ve durum için).
+    function isCourier() {
+      return signedIn() && exists(staffPath()) && get(staffPath()).data.active == true && get(staffPath()).data.role == 'courier';
+    }
+    match /kuryeSiparis/{id} {
+      allow read: if isStaff() || isOwner() || (isCourier() && resource.data.courierUid == request.auth.uid);
+      allow write: if false;
+    }
+    match /kuryeKonum/{uid} {
+      allow read: if isStaff() || isOwner();
+      allow write: if false;
+    }
