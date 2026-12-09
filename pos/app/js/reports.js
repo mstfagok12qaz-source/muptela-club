@@ -3,6 +3,9 @@ import { h, tl, tlShort, dayKey, dateText, timeText } from './util.js';
 import { getData, itemById, catById, ticketTotal, ticketSub } from './store.js';
 import { toast } from './ui.js';
 import { go } from './main.js';
+import { can } from './auth.js';
+import { showCancels } from './closed.js';
+import { realCancels, allDeletes } from './reasons.js';
 
 let preset = 'bugun';
 let from = '', to = '';
@@ -29,7 +32,7 @@ export function computeReport(tickets, [a, b]) {
     const tot = ticketTotal(t); R.total += tot; R.discount += t.discountKurus || 0;
     const hr = new Date(t.closedAt || t.openedAt).getHours(); R.byHour[hr] += tot;
     R.byStaff[t.staff] = (R.byStaff[t.staff] || 0) + tot;
-    const tb = d.tables.find((x) => x.id === t.tableId); const area = t.kind === 'paket' ? 'Paket' : t.kind === 'hizli' ? 'Hızlı satış' : tb ? tb.area : 'Diğer';
+    const tb = d.tables.find((x) => x.id === t.tableId); const area = t.kind === 'paket' ? 'Paket Servis' : t.kind === 'hizli' ? 'Hızlı satış' : tb ? tb.area : 'Diğer';
     R.byArea[area] = (R.byArea[area] || 0) + tot;
     for (const p of t.payments) { const k = p.kind === 'cari' ? 'Cari' : (p.methodName || 'Diğer').split(' – ')[0]; R.byMethod[k] = (R.byMethod[k] || 0) + p.amountKurus; }
     const sub = ticketSub(t) || 1; const ratio = tot / sub; // indirimi satırlara orantılı yay
@@ -65,13 +68,17 @@ export function renderReports() {
   const topP = Object.entries(R.byProduct).sort((x, y) => y[1].qty - x[1].qty).slice(0, 10);
   const hours = R.byHour.map((v, i) => [String(i).padStart(2, '0') + ':00', v]).filter((e) => e[1] > 0);
   const cari = getData().cari.reduce((a, c) => a + c.entries.reduce((b, e) => b + e.amountKurus, 0), 0);
+  const dd = getData(); const inR = (c) => c.at >= r[0] && c.at < r[1];
+  const cn = realCancels(dd).filter(inR); const cnTot = cn.reduce((a, c) => a + (c.amountKurus || 0), 0);
+  const dl = can('ust') ? allDeletes(dd).filter(inR) : []; const dlTot = dl.reduce((a, c) => a + (c.amountKurus || 0), 0);
+  const click = (el, which) => { el.style.cursor = 'pointer'; el.title = 'Ayrıntı için tıklayın'; el.onclick = () => showCancels(r[0], r[1], which); return el; };
   const head = h('div', { class: 'tools' },
     ...P.map(([k, l]) => h('button', { class: 'btn' + (preset === k ? ' primary' : ''), onclick: () => { preset = k; go(location.hash); } }, l)),
     preset === 'ozel' ? [h('input', { type: 'date', class: 'inp', style: { width: '160px' }, value: from, onchange: (e) => { from = e.target.value; go(location.hash); } }), h('input', { type: 'date', class: 'inp', style: { width: '160px' }, value: to, onchange: (e) => { to = e.target.value; go(location.hash); } })] : null,
     h('span', { style: { flex: 1 } }), h('button', { class: 'btn gold', onclick: () => exportCsv(R, r) }, 'CSV indir (Excel)'));
   return h('div', { class: 'main' },
     h('h2', { style: { margin: '0 0 4px' } }, 'Raporlar'), h('p', { class: 'lead', style: { color: 'var(--mut)', margin: '0 0 12px' } }, `${dateText(r[0])} – ${dateText(r[1] - 1)} arası kapanan hesaplar`), head,
-    h('div', { class: 'stats' }, stat('Toplam ciro', tl(R.total), 's1'), stat('Hesap sayısı', R.count, 's2'), stat('Ortalama hesap', tl(R.count ? Math.round(R.total / R.count) : 0), 's3'), stat('Satılan ürün', R.items, 's4'), stat('Verilen indirim', tl(R.discount), 's5'), stat('Açık hesap', open.length, 's6')),
+    h('div', { class: 'stats' }, stat('Toplam ciro', tl(R.total), 's1'), stat('Hesap sayısı', R.count, 's2'), stat('Ortalama hesap', tl(R.count ? Math.round(R.total / R.count) : 0), 's3'), stat('Satılan ürün', R.items, 's4'), stat('Verilen indirim', tl(R.discount), 's5'), stat('Açık hesap', open.length, 's6'), click(stat(`İptaller (${cn.length})`, '−' + tl(cnTot), 's5'), 'iptal'), ...(can('ust') ? [click(stat(`Silinenler (${dl.length})`, tl(dlTot), 's5'), 'silinen')] : [])),
     h('div', { class: 'rgrid' },
       h('div', { class: 'card' }, h('b', null, 'Ödeme yöntemleri'), bars(Object.entries(R.byMethod).sort((a, b) => b[1] - a[1]), tl, 'var(--green)')),
       h('div', { class: 'card' }, h('b', null, 'Kategorilere göre ciro'), bars(Object.entries(R.byCat).sort((a, b) => b[1] - a[1]), tl, 'var(--gold)')),

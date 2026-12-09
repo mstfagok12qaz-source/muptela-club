@@ -3,6 +3,7 @@ import { h, uid, tl, dateText, timeText, agoText } from './util.js';
 import { S, getData, mutate, logAct, newTicket, ticketTotal, ticketById } from './store.js';
 import { toast, openModal } from './ui.js';
 import { can2 } from './auth.js';
+import { closeTicket } from './payment.js';
 
 // ---------- Müşteri kaydı (telefon numarasına göre) ----------
 export const normPhone = (p) => { let d = String(p || '').replace(/\D/g, ''); if (d.startsWith('90') && d.length > 10) d = d.slice(2); if (d.startsWith('0')) d = d.slice(1); return d; };
@@ -30,6 +31,14 @@ export function setDeliv(tid, st, byName) {
   const t = ticketById(tid); if (!t) return;
   mutate((d) => { const k = d.tickets.find((x) => x.id === tid); k.deliv = st; k.delivAt = Date.now(); });
   logAct('Teslimat durumu: ' + DELIV[st], `${t.name}${byName ? ' · ' + byName : ''}`);
+  if (st === 'teslim') {
+    // Teslim edilen paket otomatik kapanır (Kapanan Hesaplar'a düşer). Ödenmemişse kalan tutar kapıda nakit tahsil edilmiş sayılır.
+    const x = ticketById(tid); if (!x || x.status !== 'open' || !x.lines.length) return;
+    const rest = ticketTotal(x) - x.payments.reduce((a, p) => a + p.amountKurus, 0);
+    if (rest > 0) { const pm = (getData().payMethods || []).find((m) => m.kind === 'nakit') || (getData().payMethods || [])[0]; if (pm) mutate((d) => { d.tickets.find((k) => k.id === tid).payments.push({ id: uid(), methodId: pm.id, methodName: pm.name + ' – Kapıda', kind: pm.kind, amountKurus: rest, at: Date.now(), reason: '' }); }); }
+    closeTicket(tid);
+    if (byName) mutate((d) => { const k = d.tickets.find((q) => q.id === tid); if (k) k.closedBy = byName; }, { silent: true });
+  }
 }
 
 // ---------- Paket Servis girişi ----------

@@ -6,8 +6,8 @@ import { GRADIENTS, PAY_KINDS, DEFAULT_RECEIPT, DEFAULT_KITCHEN, seedData } from
 import { listPrinters, appInfo, exportData, importDataFile, importMenu, fetchImage, isNative, autostart } from './native.js';
 import { printReceipt, testPrint, previewHtml, sampleReceiptVars, renderTemplate, htmlDoc, kitchenVars } from './print.js';
 import { go } from './main.js';
-import { MODES } from './reasons.js';
-import { renderClosed } from './closed.js';
+import { MODES, realCancels, allDeletes } from './reasons.js';
+import { renderClosed, showCancels } from './closed.js';
 import { secKurye, secMenuQr, secEkEkran, secEntegrasyon, secAi, secBulut, aiDescribe } from './integr.js';
 import { PRESETS, GROUPS } from './perms.js';
 import { can, hashPin, pinTaken, newRecoveryCode, currentStaff, startSession, usernameTaken, hasCredential } from './auth.js';
@@ -249,7 +249,11 @@ function secOzet() {
   const by = {}; let tot = 0;
   closed.forEach((t) => t.payments.forEach((p) => { const k = p.kind === 'cari' ? 'Cari' : (p.methodName || 'Diğer').split(' – ')[0]; by[k] = (by[k] || 0) + p.amountKurus; tot += p.amountKurus; }));
   const open = d.tickets.filter((t) => t.status === 'open');
+  const t0 = new Date(); t0.setHours(0, 0, 0, 0); const a0 = t0.getTime(); const b0 = a0 + 86400000;
+  const cn = realCancels(d).filter((c) => c.at >= a0 && c.at < b0); const cnTot = cn.reduce((a, c) => a + (c.amountKurus || 0), 0);
+  const dl = can('ust') ? allDeletes(d).filter((c) => c.at >= a0 && c.at < b0) : []; const dlTot = dl.reduce((a, c) => a + (c.amountKurus || 0), 0);
   return [h('p', { class: 'lead' }, `${dateText()} — bugün kapanan hesaplar`),
+    h('div', { class: 'card', style: { cursor: 'pointer' }, title: 'İptalleri aç', onclick: () => showCancels(a0, b0, 'iptal') }, h('div', { class: 'kv', style: { color: '#B3382C' } }, h('b', null, `İptaller (${cn.length})`), h('b', null, '−' + tl(cnTot))), can('ust') ? h('div', { class: 'kv', style: { color: '#B3382C' }, onclick: (e) => { e.stopPropagation(); showCancels(a0, b0, 'silinen'); } }, h('span', null, `Silinen hesaplar (${dl.length})`), h('b', null, tl(dlTot))) : null, h('div', { class: 'hint' }, 'Tahsilat toplamına iptaller dahil değildir.')),
     h('div', { class: 'card' }, h('div', { class: 'kv big' }, h('span', null, 'Toplam tahsilat'), h('span', null, tl(tot))), h('div', { class: 'kv' }, h('span', null, 'Kapanan hesap'), h('span', null, closed.length)), h('div', { class: 'kv' }, h('span', null, 'Hâlâ açık hesap'), h('span', null, open.length)),
       Object.entries(by).map(([k, v]) => h('div', { class: 'kv' }, h('span', null, k), h('b', null, tl(v))))),
     h('div', { class: 'card' }, h('b', null, 'Kapanan hesaplar'), h('table', { class: 'tbl' }, h('tbody', null, closed.map((t) => h('tr', null, h('td', null, '#' + t.no), h('td', null, t.name), h('td', null, timeText(t.closedAt || t.openedAt)), h('td', null, tl(t.payments.reduce((a, p) => a + p.amountKurus, 0))))))), !closed.length ? h('div', { class: 'hint' }, 'Bugün kapanan hesap yok.') : null)];

@@ -44,7 +44,7 @@ export const GROUPS = [
   { id: 'gorun', title: 'Görünürlük Ayarları', items: [
     ['g_acik', 'Açık Masaları Göster', ''], ['g_paket', 'Paket Servisleri Göster', ''], ['g_hizli', 'Hızlı Sipariş Göster', ''],
     ['g_arama', 'Aramaları Göster', '', true], ['g_log', 'Logları Göster', ''], ['g_cari', 'Cari Hesapları Göster', ''],
-    ['g_hazirla', 'Hazırlanacakları Göster', ''], ['g_teslim', 'Teslim Edilecekleri Göster', ''], ['g_ayar', 'Ayarları Göster', ''], ['g_paketgecmis', 'Paket Geçmişini Göster', '']] },
+    ['g_hazirla', 'Hazırlanacakları Göster', ''], ['g_teslim', 'Teslim Edilecekleri Göster', ''], ['g_ayar', 'Ayarları Göster', ''], ['g_paketgecmis', 'Paket Geçmişini Göster', ''], ['g_yonetim', 'Yönetim Menüsünü Göster', '']] },
   { id: 'ozel', title: 'Özel Modlar', items: [['ozel_mesai', 'Bu Hesaptan Mesai Giriş Çıkış Qr Kodunu Göster', '', true]] },
 ];
 export const ALL_KEYS = GROUPS.flatMap((g) => g.items.map((i) => i[0]));
@@ -57,7 +57,7 @@ export const PRESETS = {
   ust: { label: 'Üst Düzey Yönetici', desc: 'Tam yetki + logları temizleme/düzenleme + bildirimler', perms: ALL_KEYS },
   yonetici: { label: 'Yönetici', desc: 'Tam yönetim; log düzenleme ve bildirim hariç', perms: ALL_KEYS.filter((k) => k !== 'ust_yonetici') },
   garson: { label: 'Garson', desc: 'Sipariş alma ve servis', perms: ['yeni_siparis', 'bos_masa_tasima', 'siparis_teslim', 'g_acik', 'g_hizli', 'g_paket', 'g_hazirla', 'g_teslim'] },
-  kasiyer: { label: 'Kasiyer', desc: 'Ödeme ve hesap işlemleri', perms: ['odeme_al', 'hesap_kapat', 'kapanan_duzenle', 'kurye_ata', 'yeni_siparis', 'fiyat_degistir', 'cariye_tasima', 'bos_masa_tasima', 'siparis_teslim', 'teslimatta_odeme', 'gelir_ekle', 'gunsonu_kisitli', ...G_KEYS.filter((k) => k !== 'g_ayar')] },
+  kasiyer: { label: 'Kasiyer', desc: 'Ödeme ve hesap işlemleri', perms: ['odeme_al', 'hesap_kapat', 'kapanan_duzenle', 'kurye_ata', 'yeni_siparis', 'fiyat_degistir', 'cariye_tasima', 'bos_masa_tasima', 'siparis_teslim', 'teslimatta_odeme', 'gelir_ekle', 'gunsonu_kisitli', ...G_KEYS.filter((k) => k !== 'g_ayar' && k !== 'g_yonetim')] },
   mutfak: { label: 'Mutfak Personeli', desc: 'Sipariş hazırlama', perms: ['siparis_hazirla', 'siparis_teslim', 'g_hazirla', 'g_teslim'] },
   kurye: { label: 'Kurye', desc: 'Teslimat işlemleri', perms: ['siparis_teslim', 'teslimatta_odeme', 'g_paket', 'g_teslim'] },
   ozel: { label: 'Özel', desc: 'Manuel seçim', perms: [] },
@@ -70,7 +70,7 @@ export function expandLegacy(perms) {
   if (has('raporlar')) ['gelir_ekle', 'gelir_duzenle'].forEach((k) => out.add(k));
   G_KEYS.forEach((k) => out.add(k));
   if (['ayarlar', 'raporlar', 'odeme', 'personel', 'iptal'].every(has)) out.add('ust_yonetici'); // eski tam yetkili yönetici -> üst düzey
-  if (!has('ayarlar')) out.delete('g_ayar'); if (!has('raporlar')) { out.delete('g_log'); out.delete('g_cari'); }
+  if (!has('ayarlar') && !has('personel')) out.delete('g_yonetim'); if (!has('ayarlar')) out.delete('g_ayar'); if (!has('raporlar')) { out.delete('g_log'); out.delete('g_cari'); }
   return [...out];
 }
 // perms içinde eski yetki anahtarı varsa onu ince yetkilere çevirir

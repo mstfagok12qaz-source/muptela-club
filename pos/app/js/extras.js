@@ -86,7 +86,7 @@ export function renderFinance() {
 // ---------------- Loglar ----------------
 let logQ = ''; let logType = ''; let logFrom = null; let logTo = null; let logFocus = null;
 export function setLogFocus(id, at) { logFocus = id; logQ = ''; logType = ''; if (at) { logFrom = at - 86400000; logTo = Math.max(Date.now(), at); } }
-const isCancelLog = (l) => /^İptal/.test(l.action) || /silindi|geri açıldı|geri alındı/i.test(l.action);
+const isCancelLog = (l) => /^(İptal|Silindi)/.test(l.action) || /silindi/i.test(l.action);
 const logGroup = (l) => (isCancelLog(l) ? '__iptal' : String(l.action).replace(/:.*$/, ''));
 const ymd = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 // Yalnızca üst düzey yönetici: log silme/düzenleme (işlem ayrıca kayda geçer)

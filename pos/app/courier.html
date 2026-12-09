@@ -15,13 +15,19 @@ button.alt,a.alt{background:#e8dfc7;color:var(--g)}button.ok{background:#2e9e63}
 </style></head><body>
 <header><b>🛵 <span id="nm">Kurye</span></b><span><span class="dot" id="dot"></span><small id="st">bağlanıyor</small></span></header>
 <main>
+<div class="bar" id="notbar"><div style="flex:1"><b>Yeni sipariş sesi / titreşim</b><div class="muted" id="notst">Kapalı — bir kez dokunup açın (sayfa açık kalmalı)</div></div><button id="notbtn" onclick="enableNotif()">Aç</button></div>
 <div class="bar"><div style="flex:1"><b>Konumumu paylaş</b><div class="muted" id="locst">Kapalı</div></div><button id="locbtn" onclick="toggleLoc()">Aç</button></div>
 <div id="list"></div></main>
 <script>
 var K=new URLSearchParams(location.search).get('k')||'',seen={},first=true,watchId=null,lastSent=0,wake=null;
 function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
 function money(k){return (k/100).toFixed(2).replace('.',',')+' ₺'}
-function beep(){try{var a=new (window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator(),g=a.createGain();o.connect(g);g.connect(a.destination);o.frequency.value=880;g.gain.value=.25;o.start();setTimeout(function(){o.stop()},350)}catch(e){}if(navigator.vibrate)navigator.vibrate([300,150,300])}
+var AC=null,notOn=false;
+function enableNotif(){try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();if(AC.resume)AC.resume()}catch(e){}notOn=true;
+ document.getElementById('notst').textContent='Açık — yeni siparişte ses ve titreşim gelir';document.getElementById('notbtn').textContent='Dene';beep(true)}
+function tone(f,t0,d){var o=AC.createOscillator(),g=AC.createGain();o.type='square';o.frequency.value=f;o.connect(g);g.connect(AC.destination);g.gain.setValueAtTime(.35,AC.currentTime+t0);g.gain.exponentialRampToValueAtTime(.001,AC.currentTime+t0+d);o.start(AC.currentTime+t0);o.stop(AC.currentTime+t0+d+.05)}
+function beep(){try{if(AC){if(AC.resume)AC.resume();tone(880,0,.25);tone(1175,.3,.25);tone(880,.6,.35)}}catch(e){}try{if(navigator.vibrate)navigator.vibrate([400,200,400,200,600])}catch(e){}
+ document.body.style.background='#ffd966';setTimeout(function(){document.body.style.background=''},700)}
 function post(p,b){b.k=K;return fetch(p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(function(r){return r.json()})}
 function render(d){document.getElementById('nm').textContent=d.name;var L=document.getElementById('list');L.textContent='';
  if(!d.orders.length){L.appendChild(el('div','muted','Şu an size atanmış sipariş yok.'));return}
@@ -39,16 +45,16 @@ function render(d){document.getElementById('nm').textContent=d.name;var L=docume
 function poll(){fetch('courier.json?k='+encodeURIComponent(K),{cache:'no-store'}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(d){
   document.getElementById('dot').className='dot on';document.getElementById('st').textContent='bağlı';
   var fresh=false;d.orders.forEach(function(o){if(!seen[o.id]){seen[o.id]=1;if(!first){o.isNew=true;fresh=true}}});first=false;
-  if(fresh){beep();document.title='🔔 Yeni sipariş!'}else document.title='Müptela Kurye';render(d)}).catch(function(){document.getElementById('dot').className='dot';document.getElementById('st').textContent='bağlantı yok'})}
+  if(fresh){if(!notOn)document.getElementById('notst').textContent='⚠ Ses kapalı! "Aç"a dokunun';beep();document.title='🔔 Yeni sipariş!'}else document.title='Müptela Kurye';render(d)}).catch(function(){document.getElementById('dot').className='dot';document.getElementById('st').textContent='bağlantı yok'})}
 function toggleLoc(){var b=document.getElementById('locbtn'),s=document.getElementById('locst');
  if(watchId!=null){navigator.geolocation.clearWatch(watchId);watchId=null;b.textContent='Aç';s.textContent='Kapalı';if(wake){wake.release();wake=null}return}
  if(!navigator.geolocation){s.textContent='Bu tarayıcı konumu desteklemiyor.';return}
- if(!window.isSecureContext){s.textContent='Konum için güvenli (https) bağlantı gerekir. POS ekranındaki "https" bağlantısını açın.';return}
+ if(!window.isSecureContext){s.textContent='Bu bağlantı güvenli değil (http), telefon konumu engelliyor. POS › Kurye bölümündeki "Konum için telefon ayarı" yönergesine bakın.';return}
  s.textContent='İzin bekleniyor…';
  watchId=navigator.geolocation.watchPosition(function(p){b.textContent='Kapat';s.textContent='Paylaşılıyor · doğruluk ±'+Math.round(p.coords.accuracy)+' m';
    if(Date.now()-lastSent>8000){lastSent=Date.now();post('courier/loc',{lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy})}},
-  function(e){watchId=null;s.textContent=e.code===1?'Konum izni verilmedi.':'Konum alınamadı.';b.textContent='Aç'},{enableHighAccuracy:true,maximumAge:5000,timeout:20000});
+  function(e){watchId=null;s.textContent=e.code===1?'Konum izni verilmedi. Telefon bu adresi güvensiz saydığı için engelliyor olabilir (POS › Kurye › Konum için telefon ayarı). Tarayıcı ayarından bu site için Konum: İzin ver seçin.':'Konum alınamadı (GPS kapalı olabilir).';b.textContent='Aç'},{enableHighAccuracy:true,maximumAge:5000,timeout:20000});
  if(navigator.wakeLock)navigator.wakeLock.request('screen').then(function(w){wake=w}).catch(function(){})}
-document.addEventListener('click',function once(){document.removeEventListener('click',once);try{new (window.AudioContext||window.webkitAudioContext)().resume()}catch(e){}});
+document.addEventListener('click',function once(){document.removeEventListener('click',once);if(!AC){try{AC=new (window.AudioContext||window.webkitAudioContext)();notOn=true;document.getElementById('notst').textContent='Açık — yeni siparişte ses ve titreşim gelir';document.getElementById('notbtn').textContent='Dene'}catch(e){}}});
 poll();setInterval(poll,4000);
 </script></body></html>

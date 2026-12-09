@@ -27,3 +27,14 @@ export function recordCancel({ what, ticket, amountKurus = 0, reason = '' }) {
   const logId = logAct('İptal: ' + what, [ticket && ticket.name, amountKurus ? (amountKurus / 100).toFixed(2).replace('.', ',') + ' ₺' : '', reason && 'Sebep: ' + reason].filter(Boolean).join(' · '));
   notify({ kind: 'iptal', title: `İptal: ${what}`, text: [staffName(), ticket && ticket.name, amountKurus ? (amountKurus / 100).toFixed(2).replace('.', ',') + ' ₺' : '', reason && 'Sebep: ' + reason].filter(Boolean).join(' · '), logId });
 }
+
+// Silinen kapanan hesaplar iptal değildir: ayrı listede (d.deletes) tutulur, yalnızca Üst Düzey Yönetici görür.
+export function recordDelete({ ticket, amountKurus = 0, reason = '' }) {
+  mutate((d) => { (d.deletes ||= []).push({ id: uid(), at: Date.now(), staff: staffName(), ticketNo: ticket ? ticket.no : 0, ticketName: ticket ? ticket.name : '', amountKurus, reason, snap: ticket ? snapOf(ticket) : null }); if (d.deletes.length > 20000) d.deletes.splice(0, d.deletes.length - 20000); }, { silent: true });
+  const money = amountKurus ? (amountKurus / 100).toFixed(2).replace('.', ',') + ' ₺' : '';
+  const logId = logAct('Silindi: Kapanan hesap', [ticket && ticket.name, money, reason && 'Sebep: ' + reason].filter(Boolean).join(' · '));
+  notify({ kind: 'silme', title: 'Silindi: Kapanan hesap', text: [staffName(), ticket && ticket.name, money, reason && 'Sebep: ' + reason].filter(Boolean).join(' · '), logId });
+}
+// Eski sürümde iptal listesine yazılmış "geri açıldı / silindi" kayıtlarını ayıkla
+export const realCancels = (d) => (d.cancels || []).filter((c) => !/^Kapanan hesap (geri açıldı|silindi)/.test(c.what || ''));
+export const allDeletes = (d) => [...(d.deletes || []), ...(d.cancels || []).filter((c) => /^Kapanan hesap silindi/.test(c.what || ''))];

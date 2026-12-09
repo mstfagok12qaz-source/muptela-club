@@ -288,3 +288,8 @@ body.noanim *{transition:none!important;animation:none!important}
 .sidenav.mini .usercard .who{justify-content:center}
 .logact{display:flex;gap:6px}
 .mapf{width:100%;height:280px;border:0;border-radius:12px;margin-top:8px}.tcard .addr{font-size:12px;opacity:.9;margin:2px 0 4px}
+.sn-h.fold{display:flex;width:calc(100% - 16px);justify-content:space-between;align-items:center;background:none;border:0;cursor:pointer;padding:6px 0;text-align:left;font-family:inherit}
+.sn-h.fold:hover{color:var(--ink,#fff)}
+.sn-fold.sub{margin-left:6px}.sn-fold.sub>.sn-h{font-size:10.5px;letter-spacing:.6px;opacity:.85}
+.sn-kids{display:flex;flex-direction:column;gap:2px}.sn-fold.sub .sn-kids{padding-left:6px;border-left:2px solid rgba(200,162,74,.25);margin-left:4px}
+.sidenav.mini .sn-fold>.sn-h{display:none}

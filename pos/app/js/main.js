@@ -52,18 +52,26 @@ function sideNav(hash, close) {
     ...(can('odeme') ? [link('Kasa', 'card', '#/cash', at('#/cash'))] : []),
     ...(can('raporlar') ? [link('Raporlar', 'star', '#/reports', at('#/reports')), ...(can2('g_cari') ? [link('Cari Hesaplar', 'user2', '#/settings/cari', at('#/settings/cari'))] : []), link('Kapanan Masalar', 'check', '#/settings/kapanan', at('#/settings/kapanan')), link('Gün Sonu Özeti', 'star', '#/settings/ozet', at('#/settings/ozet'))] : []),
   ];
-  const yon = [
-    ...(can('finans') ? [link('Finans', 'card', '#/finance', at('#/finance'))] : []),
-    ...(can('odeme') || can('ayarlar') ? [link('Ürün Durumu', 'edit', '#/status', at('#/status'))] : []),
-    link('Görevler', 'check', '#/tasks', at('#/tasks')),
-    ...(S().aiEnabled && can('raporlar') ? [link('Asistan (YZ)', 'star', '#/ai', at('#/ai'))] : []),
-    ...(can('raporlar') && can2('g_log') ? [link('Loglar', 'eye', '#/logs', at('#/logs'))] : []),
-    ...(can('ayarlar') && can2('g_ayar') ? [link('Kategoriler', 'edit', '#/settings/kategoriler', at('#/settings/kategoriler')), link('Ürünler', 'plus', '#/settings/urunler', at('#/settings/urunler')), link('Ödeme Yöntemleri', 'card', '#/settings/odeme', at('#/settings/odeme')), link('Yazıcılar', 'print', '#/settings/yazicilar', at('#/settings/yazicilar')), link('Ayarlar', 'gear', '#/settings/genel', at('#/settings/genel'))] : []),
-    ...(can('personel') ? [link('Personel Yönetimi', 'user', '#/settings/personel', at('#/settings/personel'))] : []),
-  ];
+  const yonItems = {
+    rapor: [
+      ...(can('finans') ? [link('Finans', 'card', '#/finance', at('#/finance'))] : []),
+      link('Görevler', 'check', '#/tasks', at('#/tasks')),
+      ...(S().aiEnabled && can('raporlar') ? [link('Asistan (YZ)', 'star', '#/ai', at('#/ai'))] : []),
+      ...(can('raporlar') && can2('g_log') ? [link('Loglar', 'eye', '#/logs', at('#/logs'))] : [])],
+    menu: [
+      ...(can('odeme') || can('ayarlar') ? [link('Ürün Durumu', 'edit', '#/status', at('#/status'))] : []),
+      ...(can('ayarlar') && can2('g_ayar') ? [link('Kategoriler', 'edit', '#/settings/kategoriler', at('#/settings/kategoriler')), link('Ürünler', 'plus', '#/settings/urunler', at('#/settings/urunler')), link('Ödeme Yöntemleri', 'card', '#/settings/odeme', at('#/settings/odeme'))] : [])],
+    sistem: [
+      ...(can('ayarlar') && can2('g_ayar') ? [link('Yazıcılar', 'print', '#/settings/yazicilar', at('#/settings/yazicilar')), link('Ayarlar', 'gear', '#/settings/genel', at('#/settings/genel'))] : []),
+      ...(can('personel') ? [link('Personel Yönetimi', 'user', '#/settings/personel', at('#/settings/personel'))] : [])],
+  };
+  // Açılıp kapanan menü grupları (durum bu cihazda hatırlanır)
+  const fold = (id, title, kids, sub) => { if (!kids.length) return null; const open = lsGet('pos_fold_' + id) !== '0'; return h('div', { class: 'sn-fold' + (sub ? ' sub' : '') }, h('button', { class: 'sn-h fold', onclick: () => { lsSet('pos_fold_' + id, open ? '0' : '1'); render(); } }, h('span', null, title), h('span', { class: 'chev' }, open ? '▾' : '▸')), open ? h('div', { class: 'sn-kids' }, ...kids) : null); };
+  const yonOk = !loginRequired() || can('ust') || (st && st.role === 'yonetici') || can2('g_yonetim');
+  const yon = yonOk ? [fold('rapor', 'Raporlama', yonItems.rapor, true), fold('menu', 'Menü & Ürünler', yonItems.menu, true), fold('sistem', 'Sistem', yonItems.sistem, true)].filter(Boolean) : [];
   const who = st ? st.name : S().staffName;
   const docked = DOCKED.includes((location.hash.replace(/^#\//, '') || 'tables').split('/')[0]) && !isMobile();
-  return h('div', { class: 'sidenav' + (docked && navMini ? ' mini' : '') }, docked ? h('button', { class: 'sn-collapse', title: navMini ? 'Menüyü genişlet' : 'Menüyü daralt', onclick: () => { navMini = !navMini; lsSet('pos_nav_mini', navMini ? '1' : '0'); render(); } }, navMini ? '»' : '«') : null, grp('GENEL'), ...gen, grp('YÖNETİM'), ...yon,
+  return h('div', { class: 'sidenav' + (docked && navMini ? ' mini' : '') }, docked ? h('button', { class: 'sn-collapse', title: navMini ? 'Menüyü genişlet' : 'Menüyü daralt', onclick: () => { navMini = !navMini; lsSet('pos_nav_mini', navMini ? '1' : '0'); render(); } }, navMini ? '»' : '«') : null, fold('genel', 'GENEL', gen), ...(yon.length ? [fold('yonetim', 'YÖNETİM', yon)] : []),
     h('div', { class: 'usercard' }, h('div', { class: 'who' }, h('span', { class: 'av' }, (who || '?').slice(0, 1).toLocaleUpperCase('tr')), h('div', null, h('b', null, who), h('small', null, st ? (ROLES[st.role] || {}).label || '' : 'Giriş zorunlu değil'))),
       st ? link('Hesap Ayarları', 'user', () => accountModal(), false, 0, 'acc') : null,
       link('Çıkış Yap', 'back', () => doLogout(), false, 0, 'out')));

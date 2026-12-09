@@ -1,5 +1,6 @@
 // Masa / sipariş ekranı
 import { h, uid, tl, tlShort, parseTL, norm, agoText, codeOf } from './util.js';
+import { staffName } from './auth.js';
 import { S, getData, mutate, logAct, ticketById, itemById, catById, sortedCats, lineTotal, ticketSub, ticketTotal, ticketPaid, ticketRemaining, openTickets } from './store.js';
 import { icon, toast, openModal, confirmBox, promptBox } from './ui.js';
 import { printReceipt, sendKitchen } from './print.js';
@@ -88,7 +89,7 @@ function moveTable(t) {
   const taken = new Set(openTickets().filter((x) => x.id !== t.id).map((x) => x.tableId));
   const body = h('div', null, S().areas.map((a) => h('div', null, h('div', { class: 'sect' }, a),
     h('div', { class: 'chs', style: { marginBottom: '10px' } }, d.tables.filter((x) => x.area === a && x.active !== false).sort((p, q) => p.order - q.order).map((tb) =>
-      h('button', { class: 'ch', disabled: taken.has(tb.id), onclick: () => { mutate((x) => { const k = x.tickets.find((z) => z.id === t.id); k.tableId = tb.id; k.name = tb.name; k.kind = 'masa'; }); m.close(); toast(`${tb.name} masasına taşındı.`); } }, tb.name))))));
+      h('button', { class: 'ch', disabled: taken.has(tb.id), onclick: () => { const from = t.name; mutate((x) => { const k = x.tickets.find((z) => z.id === t.id); (k.moves ||= []).push({ from, to: tb.name, at: Date.now(), by: staffName() }); k.tableId = tb.id; k.name = tb.name; k.kind = 'masa'; }); logAct('Masa taşındı', `${from} → ${tb.name}`); m.close(); toast(`${from} → ${tb.name} taşındı.`); } }, tb.name))))));
   const m = openModal({ title: 'Masayı taşı', body, wide: true });
 }
 
@@ -165,7 +166,7 @@ export function renderTicket(id) {
   const rem = ticketRemaining(t);
   const side = h('div', { class: 'ticket-side' },
     h('div', { class: 'ts-head' }, h('button', { class: 'icon-btn', title: 'Geri', id: 'back', onclick: back }, icon('back')),
-      h('div', { class: 'tt' }, t.name, h('small', null, `#${t.no} · ${t.staff} · ${agoText(t.openedAt)}`))),
+      h('div', { class: 'tt' }, t.name, h('small', null, `#${t.no} · ${t.staff} · ${agoText(t.openedAt)}`), (t.moves && t.moves.length) ? h('small', { style: { display: 'block', color: 'var(--gold,#C8A24A)' } }, '↪ ' + t.moves.map((v) => `${v.from} → ${v.to}`).join('  ·  ')) : null)),
     h('div', { class: 'lines' }, t.lines.length ? t.lines.map((l) => h('div', { class: 'line' + (l.qty > (l.sentQty || 0) ? ' new' : '') },
       h('span', { class: 'q' }, l.qty), h('div', { class: 'nm' }, h('b', null, l.name), optSub(l) ? h('span', { class: 'sub' }, optSub(l)) : null),
       h('span', { class: 'pr' }, tlShort(lineTotal(l))),

@@ -35,14 +35,14 @@ export function renderTables(area) {
   if (d.tickets.some((t) => t.status === 'open' && !t.lines.length && !t.payments.length)) mutate((x) => { x.tickets = x.tickets.filter((t) => !(t.status === 'open' && !t.lines.length && !t.payments.length)); const mx = Math.max(0, ...x.tickets.map((t) => t.no)); if (x.counters.ticket > mx) x.counters.ticket = mx; }, { silent: true });
   const tabs = [OPEN, ...s.areas, PAKET];
   if (!tabs.includes(area)) area = OPEN;
-  const open = openTickets().sort((a, b) => a.openedAt - b.openedAt);
-  const count = (a) => (a === OPEN ? open.length : a === PAKET ? open.filter((t) => t.kind === 'paket').length : open.filter((t) => { const tb = d.tables.find((x) => x.id === t.tableId); return tb && tb.area === a; }).length);
+  const open = openTickets().sort((a, b) => a.openedAt - b.openedAt); const dine = open.filter((t) => t.kind !== 'paket');
+  const count = (a) => (a === OPEN ? dine.length : a === PAKET ? open.filter((t) => t.kind === 'paket').length : open.filter((t) => { const tb = d.tables.find((x) => x.id === t.tableId); return tb && tb.area === a; }).length);
   const bar = h('div', { class: 'tabs' }, tabs.map((a) => h('button', { class: 'tab' + (a === area ? ' on' : ''), onclick: () => go('#/tables/' + encodeURIComponent(a)) }, a, count(a) ? h('span', { class: 'n' }, count(a)) : null)));
 
   const kids = [];
   if (area === OPEN) {
-    if (!open.length) kids.push(h('div', { class: 'hint' }, 'Açık hesap yok. Bir alan sekmesinden masa seçerek sipariş başlatın.'));
-    else kids.push(h('div', { class: 'grid' }, open.map(card)));
+    if (!dine.length) kids.push(h('div', { class: 'hint' }, 'Açık hesap yok. Bir alan sekmesinden masa seçerek sipariş başlatın.'));
+    else kids.push(h('div', { class: 'grid' }, dine.map(card)));
   } else if (area === PAKET) {
     const me = currentStaff(); const onlyMine = me && me.role === 'kurye' && !can2('kurye_ata');
     const list = open.filter((t) => t.kind === 'paket' && (!onlyMine || t.courierId === me.id));

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Menü</title>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Menü</title>
 <style>
 :root{--g:#0E2B22;--g2:#153d30;--gold:#C8A24A;--cream:#F4ECD8;--card:#FBF7EC;--ink:#1c2420;--mut:#6b756f}
 *{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--cream);color:var(--ink)}
@@ -19,7 +19,7 @@ h2{margin:20px 4px 8px;font-size:18px;color:var(--g)}
 .it .tx{flex:1;min-width:0}.it b{display:block;font-size:16px}.it small{display:block;color:var(--mut);margin-top:2px;font-size:13px}
 .pr{margin-top:6px;font-weight:800;color:var(--g)}.tag{display:inline-block;background:#B3382C;color:#fff;border-radius:6px;padding:1px 7px;font-size:11px;margin-left:6px}
 .msg{text-align:center;color:var(--mut);padding:40px 10px}
-.cart{position:fixed;left:0;right:0;bottom:0;background:var(--g);color:#fff;padding:10px 14px;display:flex;gap:10px;align-items:center;z-index:9}
+.cart{position:fixed;left:0;right:0;bottom:0;background:var(--g);color:#fff;padding:12px 14px calc(26px + env(safe-area-inset-bottom));touch-action:manipulation;display:flex;gap:10px;align-items:center;z-index:9}
 .cart .sp{flex:1;font-weight:700}.cart button{border:0;border-radius:12px;padding:12px 16px;font-weight:800;font-size:15px;background:var(--gold);color:var(--g)}
 .cart button.alt{background:rgba(255,255,255,.15);color:#fff}
 .qty{display:flex;align-items:center;gap:6px;margin-top:6px}.qty button{width:34px;height:34px;border:0;border-radius:10px;background:var(--g);color:#fff;font-size:20px;font-weight:800}
@@ -28,7 +28,7 @@ h2{margin:20px 4px 8px;font-size:18px;color:var(--g)}
 .sheet h3{margin:0 0 10px;color:var(--g)}.sheet .btn{display:block;width:100%;border:0;border-radius:12px;padding:14px;margin-top:8px;font-size:16px;font-weight:800;background:var(--g);color:#fff}
 .sheet .btn.alt{background:#fff;color:var(--g);border:1px solid #d9cfb4}.sheet textarea{width:100%;border:1px solid #d9cfb4;border-radius:12px;padding:10px;font:inherit;margin-top:6px}
 .row2{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #e6dcc0}
-.wrap{padding-bottom:90px}
+.wrap{padding-bottom:140px}button{touch-action:manipulation;-webkit-tap-highlight-color:rgba(200,162,74,.4)}.qty button{width:44px;height:44px}
 </style></head><body>
 <header><img id="logo" src="assets/logo.png" alt="" onerror="this.style.display='none'"><h1 id="biz"></h1><p id="intro"></p><span id="masa" class="masa" hidden></span></header>
 <div class="bar" id="bar"></div>
