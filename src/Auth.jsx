@@ -51,7 +51,12 @@ export function Auth() {
         let loginEmail = id;
         if (!id.includes('@')) { // kullanıcı adı: sunucu doğrular ve bu kişinin giriş e-postasını verir (kullanıcı adı gerçek e-postaya bağlı olabilir)
           try { const r = await httpsCallable(functions, 'kullaniciGiris')({ username: id.toLowerCase(), password: pass, apiKey: auth.app.options.apiKey }); loginEmail = (r.data && r.data.email) || `${id.toLowerCase()}@personel.muptela.local`; }
-          catch { throw { code: 'auth/invalid-credential' }; }
+          catch (fe) {
+            const c = String((fe && fe.code) || '');
+            if (c.includes('resource-exhausted')) { setMsg('Çok fazla hatalı deneme. 15 dakika sonra tekrar deneyin.'); setBusy(false); return; }
+            if (c.includes('permission-denied') || c.includes('invalid-argument')) throw { code: 'auth/invalid-credential' }; // kullanıcı adı / şifre hatalı
+            setMsg(`Giriş servisine ulaşılamadı (${c || 'bilinmiyor'}). Sunucu fonksiyonları güncel olmayabilir: npm run test-yayinla.`); setBusy(false); return;
+          }
         }
         await signInWithEmailAndPassword(auth, loginEmail, pass);
       } else if (mode === 'uye') {
