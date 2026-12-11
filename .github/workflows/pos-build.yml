@@ -25,6 +25,8 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Yerel ağ (LAN) sertifikasını üret   # özel anahtar depoda tutulmaz, her derlemede yeniden üretilir
         shell: bash
+        env:
+          MSYS_NO_PATHCONV: '1'   # Windows bash '/CN=' ifadesini dosya yolu sanmasın
         run: |
           mkdir -p cert
           openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -keyout cert/lan.key -out cert/lan.crt -subj "/CN=Muptela POS Yerel Ag"
@@ -39,3 +41,4 @@ jobs:
           name: Muptela-POS-Kurulum
           path: pos/dist/*.exe
           if-no-files-found: error
+
