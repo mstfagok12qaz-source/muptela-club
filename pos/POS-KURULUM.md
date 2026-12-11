@@ -78,3 +78,6 @@ Ayarlar › Kurye › "Club kurye hesabı eşleştirme": kuryeyi Club'taki "Kury
 - Ürüne özel müşteri soruları: Ürünler › ürün › "Müşteriye sorulacak sorular".
 - Giriş ekranında "Şifremi unuttum" (e-posta hesapları). Kullanıcı adlı personelin şifresini yönetici Personel'den belirler.
 - Raporlar: Çalışan performansı tablosu.
+
+## 0.9.5
+- Hesap ekranında görünür "Siparişi Onayla (N ürün)" düğmesi: onay penceresi çıkar, onaylanınca mutfağa/bara gider.
