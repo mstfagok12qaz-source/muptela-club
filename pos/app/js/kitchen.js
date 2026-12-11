@@ -4,6 +4,7 @@ import { S, getData, mutate, openTickets, itemById, catById, sortedCats } from '
 import { icon, toast } from './ui.js';
 import { go } from './main.js';
 import { timeColor } from './timecolors.js';
+import { can2 } from './auth.js';
 
 let tab = 'hazirla';
 let catFilter = '';
@@ -21,6 +22,7 @@ function cardFor(t, lines, mode) {
   const picked = new Set();
   const key = mode === 'hazirla' ? 'doneQty' : 'deliveredQty';
   const apply = (list) => {
+    if (!can2(mode === 'hazirla' ? 'siparis_hazirla' : 'siparis_teslim')) { toast('Bu işlem için yetkiniz yok.', 'err'); return; }
     mutate((d) => { const x = d.tickets.find((k) => k.id === t.id); x.lines.forEach((l) => { if (list.some((p) => p.lid === l.lid)) { l[key] = mode === 'hazirla' ? l.qty : (l.doneQty || 0); if (mode === 'hazirla' && !l.sentQty) l.sentQty = 0; } }); });
   };
   const mins = Math.floor((Date.now() - t.openedAt) / 60000);

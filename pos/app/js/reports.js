@@ -4,7 +4,7 @@ import { getData, itemById, catById, ticketTotal, ticketSub } from './store.js';
 import { toast } from './ui.js';
 import { go } from './main.js';
 import { bizDay, bizDayOfLabel, shiftLabel } from './bizday.js';
-import { can } from './auth.js';
+import { can, can2 } from './auth.js';
 import { showCancels } from './closed.js';
 import { realCancels, allDeletes } from './reasons.js';
 
@@ -98,8 +98,9 @@ function dashboard(r, R) {
 }
 
 export function renderReports() {
+  const lim = !can2('gunsonu_tum'); if (lim && preset !== 'bugun') preset = 'bugun';
   const r = range(); const R = computeReport(getData().tickets, r);
-  const P = [['bugun', 'Bugün'], ['dun', 'Dün'], ['hafta', 'Son 7 gün'], ['ay', 'Bu ay'], ['gecenay', 'Geçen ay'], ['ozel', 'Özel']];
+  const P = lim ? [['bugun', 'Bugün']] : [['bugun', 'Bugün'], ['dun', 'Dün'], ['hafta', 'Son 7 gün'], ['ay', 'Bu ay'], ['gecenay', 'Geçen ay'], ['ozel', 'Özel']];
   const open = getData().tickets.filter((t) => t.status === 'open');
   const topP = Object.entries(R.byProduct).sort((x, y) => y[1].qty - x[1].qty).slice(0, 10);
   const hours = R.byHour.map((v, i) => [String(i).padStart(2, '0') + ':00', v]).filter((e) => e[1] > 0);

@@ -17,8 +17,8 @@ export const GROUPS = [
     ['kapanan_sil', 'Kapanan Masalar - Sil', 'iptal']] },
   { id: 'masa', title: 'Masa İşlemleri', items: [
     ['cariye_tasima', 'Masayı Cariye Taşıma', 'tasima'],
-    ['masa_birlestir', 'Masa Birleştirme', 'tasima', true],
-    ['urun_tasima', 'Başka Masaya Ürün Taşıma', 'tasima', true],
+    ['masa_birlestir', 'Masa Birleştirme', 'tasima'],
+    ['urun_tasima', 'Başka Masaya Ürün Taşıma', 'tasima'],
     ['bos_masa_tasima', 'Boş Masaya Taşıma', 'tasima']] },
   { id: 'mutfak', title: 'Mutfak & Teslimat', items: [
     ['siparis_teslim', 'Sipariş Teslimatı', ''],
@@ -44,7 +44,7 @@ export const GROUPS = [
   { id: 'gorun', title: 'Görünürlük Ayarları', items: [
     ['g_acik', 'Açık Masaları Göster', ''], ['g_paket', 'Paket Servisleri Göster', ''], ['g_hizli', 'Hızlı Sipariş Göster', ''],
     ['g_arama', 'Aramaları Göster', '', true], ['g_log', 'Logları Göster', ''], ['g_cari', 'Cari Hesapları Göster', ''],
-    ['g_hazirla', 'Hazırlanacakları Göster', ''], ['g_teslim', 'Teslim Edilecekleri Göster', ''], ['g_ayar', 'Ayarları Göster', ''], ['g_paketgecmis', 'Paket Geçmişini Göster', ''], ['g_yonetim', 'Yönetim Menüsünü Göster', '']] },
+    ['g_hazirla', 'Hazırlanacakları Göster', ''], ['g_teslim', 'Teslim Edilecekleri Göster', ''], ['g_ayar', 'Ayarları Göster', ''], ['g_paketgecmis', 'Paket Geçmişini Göster', '', true], ['g_yonetim', 'Yönetim Menüsünü Göster', '']] },
   { id: 'ozel', title: 'Özel Modlar', items: [['ozel_mesai', 'Bu Hesaptan Mesai Giriş Çıkış Qr Kodunu Göster', '', true]] },
 ];
 export const ALL_KEYS = GROUPS.flatMap((g) => g.items.map((i) => i[0]));

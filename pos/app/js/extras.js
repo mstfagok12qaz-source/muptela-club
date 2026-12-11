@@ -3,7 +3,7 @@ import { h, uid, tl, tlShort, parseTL, dayKey, dateText, timeText, norm } from '
 import { S, getData, mutate, logAct, ticketTotal } from './store.js';
 import { icon, toast, openModal, confirmBox, promptBox, field, toggle } from './ui.js';
 import { rangeFor, computeReport } from './reports.js';
-import { can, staffName } from './auth.js';
+import { can, can2, staffName } from './auth.js';
 import { go } from './main.js';
 import { saveTextFile } from './native.js';
 
@@ -46,7 +46,7 @@ export function renderCash() {
     h('div', { class: 'card' }, h('b', null, 'Bugünkü tahsilat dağılımı'), h('div', { class: 'hint', style: { textAlign: 'left' } }, 'Nakit kasaya girer. Kart: POS\'a kart olarak girilenler. Ödeal POS ve Trendyol kasa ve kart toplamının dışındadır.'),
       h('table', { class: 'tbl' }, h('tbody', null, [['Nakit (kasaya girer)', nakit], ['Kart (POS girişi)', kart], ['Ödeal POS (kurye)', odeal], ['Trendyol', tgoP], ['Havale / diğer', diger]].map(([k, v]) => h('tr', null, h('td', null, k), h('td', { style: { textAlign: 'right', fontWeight: 700 } }, tl(v))))))),
     h('div', { class: 'card' }, h('b', null, 'Bugünkü kasa hareketleri'), today.length ? h('table', { class: 'tbl' }, h('tbody', null, today.map((c) => h('tr', null, h('td', null, timeText(c.at)), h('td', null, CASH_LABEL[c.type]), h('td', null, c.note || ''), h('td', null, c.staff || ''), h('td', { style: { textAlign: 'right', fontWeight: 700 } }, tl(c.amountKurus)),
-      h('td', null, can('iptal') ? h('button', { class: 'btn sm', onclick: async () => { if (await confirmBox('Bu kayıt silinsin mi?', { danger: true, okText: 'Sil' })) { mutate((x) => { x.cash = x.cash.filter((k) => k.id !== c.id); }); logAct('Kasa kaydı silindi', CASH_LABEL[c.type] + ' ' + tl(c.amountKurus)); } } }, 'Sil') : null))))) : h('div', { class: 'hint' }, 'Henüz kasa hareketi yok. Güne "Kasa açılışı" ile başlayın.')));
+      h('td', null, can2('siparis_iptal') ? h('button', { class: 'btn sm', onclick: async () => { if (await confirmBox('Bu kayıt silinsin mi?', { danger: true, okText: 'Sil' })) { mutate((x) => { x.cash = x.cash.filter((k) => k.id !== c.id); }); logAct('Kasa kaydı silindi', CASH_LABEL[c.type] + ' ' + tl(c.amountKurus)); } } }, 'Sil') : null))))) : h('div', { class: 'hint' }, 'Henüz kasa hareketi yok. Güne "Kasa açılışı" ile başlayın.')));
 }
 
 // ---------------- Ürün durumu (satışa kapalı / stok) ----------------
@@ -85,12 +85,12 @@ export function renderFinance() {
   return h('div', { class: 'main' }, h('h2', { style: { margin: '0 0 4px' } }, 'Finans'), h('p', { style: { color: 'var(--mut)', margin: '0 0 12px' } }, `${dateText(r[0])} – ${dateText(r[1] - 1)} · satış cirosu + eklediğiniz gelir/giderler`),
     h('div', { class: 'tools' }, P.map(([k, l]) => h('button', { class: 'btn' + (fPreset === k ? ' primary' : ''), onclick: () => { fPreset = k; go(location.hash); } }, l)),
       fPreset === 'ozel' ? [h('input', { type: 'date', class: 'inp', style: { width: '150px' }, value: fFrom, onchange: (e) => { fFrom = e.target.value; go(location.hash); } }), h('input', { type: 'date', class: 'inp', style: { width: '150px' }, value: fTo, onchange: (e) => { fTo = e.target.value; go(location.hash); } })] : null,
-      h('span', { style: { flex: 1 } }), h('button', { class: 'btn', onclick: () => finModal('gelir') }, '+ Gelir'), h('button', { class: 'btn danger', onclick: () => finModal('gider') }, '+ Gider')),
+      h('span', { style: { flex: 1 } }), can2('gelir_ekle') ? h('button', { class: 'btn', onclick: () => finModal('gelir') }, '+ Gelir') : null, can2('gelir_ekle') ? h('button', { class: 'btn danger', onclick: () => finModal('gider') }, '+ Gider') : null),
     h('div', { class: 'stats' }, h('div', { class: 'stat s1' }, h('small', null, 'Satış cirosu'), h('b', null, tl(R.total))), h('div', { class: 'stat s2' }, h('small', null, 'Diğer gelirler'), h('b', null, tl(gelir))), h('div', { class: 'stat s5' }, h('small', null, 'Giderler'), h('b', null, tl(gider))), h('div', { class: 'stat s4' }, h('small', null, 'Net sonuç'), h('b', null, tl(R.total + gelir - gider)))),
     h('div', { class: 'rgrid' },
       h('div', { class: 'card' }, h('b', null, 'Gider dağılımı'), Object.keys(byCat).length ? h('div', { class: 'bars' }, Object.entries(byCat).sort((a, b) => b[1] - a[1]).map(([k, v]) => h('div', { class: 'bar-row' }, h('span', { class: 'bar-k' }, k), h('div', { class: 'bar-t' }, h('div', { class: 'bar-f', style: { width: Math.max(2, v / Math.max(...Object.values(byCat)) * 100) + '%', background: 'var(--red)' } })), h('span', { class: 'bar-v' }, tl(v))))) : h('div', { class: 'hint' }, 'Gider kaydı yok.')),
       h('div', { class: 'card' }, h('b', null, 'Kayıtlar'), rows.length ? h('table', { class: 'tbl' }, h('tbody', null, rows.map((f) => h('tr', null, h('td', null, dateText(f.at)), h('td', null, f.category, f.note ? h('small', { style: { display: 'block', color: 'var(--mut)' } }, f.note) : null), h('td', { style: { textAlign: 'right', fontWeight: 700, color: f.type === 'gider' ? 'var(--red)' : 'var(--green)' } }, (f.type === 'gider' ? '-' : '+') + tl(f.amountKurus)),
-        h('td', null, h('button', { class: 'btn sm', onclick: async () => { if (await confirmBox('Kayıt silinsin mi?', { danger: true, okText: 'Sil' })) { mutate((x) => { x.finance = x.finance.filter((k) => k.id !== f.id); }); logAct('Finans kaydı silindi', f.category + ' ' + tl(f.amountKurus)); } } }, 'Sil')))))) : h('div', { class: 'hint' }, 'Kayıt yok.'))));
+        h('td', null, !can2('gelir_duzenle') ? null : h('button', { class: 'btn sm', onclick: async () => { if (await confirmBox('Kayıt silinsin mi?', { danger: true, okText: 'Sil' })) { mutate((x) => { x.finance = x.finance.filter((k) => k.id !== f.id); }); logAct('Finans kaydı silindi', f.category + ' ' + tl(f.amountKurus)); } } }, 'Sil')))))) : h('div', { class: 'hint' }, 'Kayıt yok.'))));
 }
 
 // ---------------- Loglar ----------------

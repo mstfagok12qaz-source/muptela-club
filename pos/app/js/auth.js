@@ -2,7 +2,7 @@
 import { h, uid } from './util.js';
 import { S, getData, mutate } from './store.js';
 import { promptBox, openModal, toast } from './ui.js';
-import { PRESETS, hasCoarse, GROUPS } from './perms.js';
+import { PRESETS, hasCoarse, GROUPS, normalizePerms } from './perms.js';
 
 export const PERMS = GROUPS.flatMap((g) => g.items.map((i) => [i[0], i[1]]));
 export const ROLES = PRESETS;
@@ -22,7 +22,7 @@ export function can(p) {
 export function can2(key) {
   if (!loginRequired()) return true;
   const s = currentStaff();
-  return !!(s && (s.perms || []).includes(key));
+  return !!(s && normalizePerms(s.perms).includes(key));
 }
 export const staffName = () => { const s = currentStaff(); return s ? s.name : S().staffName; };
 const LS = 'pos_last_staff';

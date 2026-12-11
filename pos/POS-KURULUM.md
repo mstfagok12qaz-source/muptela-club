@@ -118,3 +118,10 @@ Ayarlar › Kurye › "Club kurye hesabı eşleştirme": kuryeyi Club'taki "Kury
 - Kapanan masa geri açılınca Açık Masalar'a gider; 10 sn işlem yapılmazsa eski adı ve ödemeleriyle tekrar kapanır.
 - Sol menü Resto düzeninde (Raporlar, Masalar, … Finans ▸, Personel Yönetimi ▸, Kapanan Masalar, Logs, Ayarlar). Ayarlar'a basınca yan menü açılır; Müptela Club'tan gelen ayarlar ayrı kategori.
 - Club: kurye ekranındaki Çıkış çalışıyor; yönetim panelinden "QR" sekmesi kaldırıldı. Yeni kurye hemen POS kurye listesine girer (2 dk'da bir de yenilenir).
+
+## 0.9.15
+- Paket Servis ekranı Resto gibi: durum ve kurye filtreleri (sayılı), arama, yakınlaştırma, Tablo/Kart görünümü; satırda Siparişler Hazır / Hesabı Kapat / Yazdır / Detay; "Ödenenleri Kapat".
+- Sipariş Detayı yeni tasarım (sipariş bilgileri, siparişler, ödemeler, kurye, Paketi Üzerime Al, WhatsApp, Hazır / İptal / Teslim Edildi).
+- Yetkiler tek tek bağlandı: ödeme alma, hesap kapatma, iptal, fiyat/indirim, cariye taşıma, ürün taşıma, boş masaya taşıma, masa birleştirme, sipariş hazırlama/teslim, paket onay/iptal, teslimatta ödeme, yeni sipariş, ayar bölümleri (işletme, entegrasyon, ürün, kategori, oturma düzeni, ödeme yöntemi, çalışan, cari), finans (gelir/gider), gün sonu (kısıtlı = yalnız bugün). Yetkisi olmayan buton gizlenir.
+- Masa taşıma: dolu masa seçilirse hesaplar birleştirilir (Masa Birleştirme yetkisi gerekir). Garson boş masaya taşıyabilir.
+- Henüz özelliği olmayan yetkiler: Kuver fiyatı, Depo, Tedarikçi, Aramalar, Paket geçmişi, Mesai QR.

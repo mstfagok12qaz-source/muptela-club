@@ -5,7 +5,7 @@ import { isNative, toggleFullscreen } from './native.js';
 import { icon, toast } from './ui.js';
 import { renderTables } from './tables.js';
 import { renderTicket } from './ticket.js';
-import { renderSettings } from './settings.js';
+import { renderSettings, anySettings } from './settings.js';
 import { renderKitchen, pendingCount, setKitchenTab, kitchenTab } from './kitchen.js';
 import { renderDayEnd } from './gunsonu.js';
 import { renderCash, renderStatus, renderFinance, renderLogs, renderTasks } from './extras.js';
@@ -49,31 +49,32 @@ function sideNav(hash, close) {
   const grp = (t) => h('div', { class: 'sn-h' }, t);
   const settingsOn = dec.startsWith('#/settings') && !['#/settings/cari', '#/settings/kapanan', '#/settings/ozet', '#/settings/personel'].includes(dec);
   const gen = [
-    ...(can('raporlar') ? [link('Raporlar', 'star', '#/reports', at('#/reports'))] : []),
+    ...((can2('gunsonu_kisitli') || can2('gunsonu_tum')) ? [link('Raporlar', 'star', '#/reports', at('#/reports'))] : []),
     ...(can2('g_acik') ? [link('Masalar', 'menu', '#/tables', isTables)] : []),
     ...(can2('g_hizli') && can2('yeni_siparis') ? [link('Hızlı Sipariş', 'plus', () => go('#/ticket/' + newTicket({ name: 'Hızlı Satış', kind: 'hizli' })), false)] : []),
     ...(can2('g_hazirla') ? [link('Hazırlanacaklar', 'dots', () => { setKitchenTab('hazirla'); go('#/kitchen'); }, at('#/kitchen') && kitchenTab() === 'hazirla', pendingCount())] : []),
     ...(can2('g_teslim') ? [link('Teslim Edilecekler', 'check', () => { setKitchenTab('teslim'); go('#/kitchen'); }, at('#/kitchen') && kitchenTab() === 'teslim')] : []),
     ...(can2('g_paket') ? [link('Paket Servis', 'pack', '#/tables/' + encodeURIComponent('Paket Servis'), dec.includes('Paket Servis'))] : []),
-    ...(can('raporlar') && can2('g_cari') ? [link('Cari Hesaplar', 'user2', '#/settings/cari', at('#/settings/cari'))] : []),
-    ...(can('odeme') || can('ayarlar') ? [link('Ürün Durumu', 'edit', '#/status', at('#/status'))] : []),
+    ...(can2('cari_duzenle') && can2('g_cari') ? [link('Cari Hesaplar', 'user2', '#/settings/cari', at('#/settings/cari'))] : []),
+    ...(can2('odeme_al') || can2('urun_duzenle') ? [link('Ürün Durumu', 'edit', '#/status', at('#/status'))] : []),
   ];
   // Açılıp kapanan ana madde (Finans, Personel Yönetimi): durum bu cihazda hatırlanır
   const parent = (id, label, ic, kids, anyOn) => { if (!kids.length) return null; const open = lsGet('pos_fold_' + id) === '1' || (lsGet('pos_fold_' + id) === null && anyOn); return h('div', { class: 'sn-par' }, h('button', { class: 'sn' + (anyOn && !open ? ' on' : ''), onclick: () => { lsSet('pos_fold_' + id, open ? '0' : '1'); render(); } }, icon(ic), h('span', { class: 'sn-l' }, label), h('span', { class: 'chev', style: { marginLeft: 'auto' } }, open ? '▾' : '▸')), open ? h('div', { class: 'sn-kids2' }, ...kids) : null); };
   const finKids = [
-    ...(can('finans') ? [link('Finans', 'card', '#/finance', at('#/finance'))] : []),
-    ...(can('odeme') ? [link('Kasa', 'card', '#/cash', at('#/cash')), link('Gün Sonu', 'star', '#/dayend', at('#/dayend'))] : []),
-    ...(can('raporlar') ? [link('Gün Sonu Özeti', 'star', '#/settings/ozet', at('#/settings/ozet'))] : [])];
+    ...(can2('gelir_ekle') || can2('gelir_duzenle') ? [link('Finans', 'card', '#/finance', at('#/finance'))] : []),
+    ...(can2('odeme_al') ? [link('Kasa', 'card', '#/cash', at('#/cash'))] : []),
+    ...(can2('odeme_al') || (can2('gunsonu_kisitli') || can2('gunsonu_tum')) ? [link('Gün Sonu', 'star', '#/dayend', at('#/dayend'))] : []),
+    ...((can2('gunsonu_kisitli') || can2('gunsonu_tum')) ? [link('Gün Sonu Özeti', 'star', '#/settings/ozet', at('#/settings/ozet'))] : [])];
   const perKids = [
-    ...(can('personel') ? [link('Çalışanlar', 'user', '#/settings/personel', at('#/settings/personel'))] : []),
+    ...(can2('calisan_duzenle') ? [link('Çalışanlar', 'user', '#/settings/personel', at('#/settings/personel'))] : []),
     link('Görevler', 'check', '#/tasks', at('#/tasks'))];
   const yon = [
     parent('finans', 'Finans', 'card', finKids, finKids.length && finKids.some((_, i) => ['#/finance', '#/cash', '#/dayend', '#/settings/ozet'].includes(dec))),
     parent('personel', 'Personel Yönetimi', 'user', perKids, ['#/settings/personel', '#/tasks'].includes(dec)),
-    ...(S().aiEnabled && can('raporlar') ? [link('Asistan (YZ)', 'star', '#/ai', at('#/ai'))] : []),
-    ...(can('raporlar') ? [link('Kapanan Masalar', 'check', '#/settings/kapanan', at('#/settings/kapanan'))] : []),
-    ...(can('raporlar') && can2('g_log') ? [link('Logs', 'eye', '#/logs', at('#/logs'))] : []),
-    ...(can('ayarlar') && can2('g_ayar') ? [link('Ayarlar', 'gear', '#/settings/genel', settingsOn)] : []),
+    ...(S().aiEnabled && (can2('gunsonu_kisitli') || can2('gunsonu_tum')) ? [link('Asistan (YZ)', 'star', '#/ai', at('#/ai'))] : []),
+    ...(can2('kapanan_duzenle') || can2('kapanan_sil') ? [link('Kapanan Masalar', 'check', '#/settings/kapanan', at('#/settings/kapanan'))] : []),
+    ...((can2('gunsonu_kisitli') || can2('gunsonu_tum')) && can2('g_log') ? [link('Logs', 'eye', '#/logs', at('#/logs'))] : []),
+    ...(anySettings() && can2('g_ayar') ? [link('Ayarlar', 'gear', '#/settings/genel', settingsOn)] : []),
   ].filter(Boolean);
   const yonOk = !loginRequired() || can('ust') || (st && st.role === 'yonetici') || can2('g_yonetim') || yon.length > 0;
   const who = st ? st.name : S().staffName;
@@ -104,10 +105,10 @@ function topBar(route) {
 export function render() {
   if (!isLoggedIn()) { app.replaceChildren((S().cloudSync ? renderCloudLogin : renderLogin)(() => { location.hash = '#/tables'; render(); })); return; }
   const route = (location.hash.replace(/^#\//, '') || 'tables').split('/');
-  if (route[0] === 'reports' && !can('raporlar')) { location.hash = '#/tables'; return; }
-  const NEEDS = { ai: 'raporlar', reports: 'raporlar', finance: 'finans', logs: 'raporlar', cash: 'odeme', dayend: 'odeme', club: 'ayarlar' };
-  if (NEEDS[route[0]] && !can(NEEDS[route[0]])) { location.hash = '#/tables'; return; }
-  if (route[0] === 'status' && !(can('odeme') || can('ayarlar'))) { location.hash = '#/tables'; return; }
+  /* rapor erişimi NEEDS ile */
+  const NEEDS = { ai: ['gunsonu_kisitli', 'gunsonu_tum'], reports: ['gunsonu_kisitli', 'gunsonu_tum'], finance: ['gelir_ekle', 'gelir_duzenle'], logs: ['gunsonu_kisitli', 'gunsonu_tum', 'ust_yonetici'], cash: ['odeme_al'], dayend: ['odeme_al', 'gunsonu_kisitli', 'gunsonu_tum'], club: ['isletme', 'entegrasyon'] };
+  if (NEEDS[route[0]] && !NEEDS[route[0]].flat().some((k) => can2(k))) { location.hash = '#/tables'; return; }
+  if (route[0] === 'status' && !(can2('odeme_al') || can2('urun_duzenle'))) { location.hash = '#/tables'; return; }
   document.documentElement.dataset.theme = S().darkMode ? 'dark' : 'light';
   document.body.style.zoom = String((S().fontPct || 100) / 100);
   document.body.classList.toggle('noanim', S().animations === false);

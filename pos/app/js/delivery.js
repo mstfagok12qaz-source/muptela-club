@@ -1,8 +1,9 @@
 // Paket Servis: müşteri kaydı, kurye atama, teslimat durumu, kurye konumu (harita).
 import { h, uid, tl, dateText, timeText, agoText } from './util.js';
 import { S, getData, mutate, logAct, newTicket, ticketTotal, ticketById } from './store.js';
-import { toast, openModal } from './ui.js';
-import { can2 } from './auth.js';
+import { cancelReason, recordCancel } from './reasons.js';
+import { toast, openModal, confirmBox } from './ui.js';
+import { can2, currentStaff } from './auth.js';
 import { closeTicket } from './payment.js';
 import { go } from './main.js';
 import { isTgo, tgoNotifyStatus, tgoCancel, TGO_REASONS } from './tgo.js';
@@ -90,25 +91,83 @@ export function paketModal(onCreate) {
   } }, 'Siparişe başla')] });
 }
 
-// ---------- Teslimat penceresi (hesap içinden) ----------
+// ---------- Paket durumu (Resto tarzı) ----------
+export const PK = { onay: 'Onay Bekliyor', hazir: 'Hazırlanmayı Bekliyor', yola: 'Yola Çıkmayı Bekliyor', yolda: 'Yolda', teslim: 'Teslim Edildi' };
+export function pkStatus(t) {
+  if (t.deliv === 'teslim') return 'teslim'; if (t.deliv === 'yolda') return 'yolda';
+  if (isTgo(t) && !t.tgo.accepted) return 'onay';
+  const allDone = t.lines.length && t.lines.every((l) => (l.doneQty || 0) >= l.qty);
+  return t.pkReady || allDone ? 'yola' : 'hazir';
+}
+const dueSum = (t) => Math.max(0, ticketTotal(t) - t.payments.reduce((a, p) => a + p.amountKurus, 0));
+export async function pkReady(tid) {
+  const t = ticketById(tid); if (!t) return;
+  mutate((d) => { const k = d.tickets.find((q) => q.id === tid); k.pkReady = true; k.lines.forEach((l) => { l.doneQty = l.qty; }); });
+  logAct('Paket hazır', t.name);
+  if (isTgo(t) && !t.tgo.ready) { const r = await tgoNotifyStatus(tid, 'ready'); if (r && r.ok) toast('Trendyol\'a "hazır" bildirildi.'); }
+}
+export function pkDeliver(tid, after) {
+  const t = ticketById(tid); if (!t) return; const cur = courierOf(t);
+  const go2 = (p) => { setDeliv(tid, 'teslim', cur && cur.name, p); if (after) after(); };
+  if (dueSum(t) > 0) payChoose(go2); else go2();
+}
+export async function pkCancel(tid, after) {
+  const t = ticketById(tid); if (!t) return;
+  if (isTgo(t)) {
+    if (!can2('paket_onay')) { toast('Bu işlem için yetkiniz yok.', 'err'); return; }
+    const rs = h('select', { class: 'inp' }, ...TGO_REASONS.map(([i, t2]) => h('option', { value: i }, t2))); let mm;
+    mm = openModal({ title: 'Trendyol siparişini iptal et', body: h('div', null, h('p', null, 'Sipariş Trendyol\'da iptal edilir ve hesaptan silinir (iptal kaydı tutulur).'), rs), footer: [h('button', { class: 'btn ghost', onclick: () => mm.close() }, 'Vazgeç'), h('button', { class: 'btn primary', onclick: async () => { const rid = +rs.value; const txt = rs.options[rs.selectedIndex].text; mm.close(); const r = await tgoCancel(tid, rid, txt); if (r.ok) { toast('Trendyol siparişi iptal edildi.'); if (after) after(); } else toast('İptal edilemedi: ' + (r.error || ''), 'err'); } }, 'İptal et')] });
+    return;
+  }
+  if (!can2('siparis_iptal') && !can2('paket_onay')) { toast('Bu işlem için yetkiniz yok.', 'err'); return; }
+  if (!(await confirmBox('Bu paket siparişi iptal edilsin mi? Geri alınamaz.', { danger: true, okText: 'İptal et', cancelText: 'Vazgeç' }))) return;
+  const reason = await cancelReason('Paket'); if (reason === null) return;
+  recordCancel({ what: 'Paket iptal edildi', ticket: ticketById(tid), amountKurus: ticketTotal(t), reason });
+  mutate((d) => { d.tickets = d.tickets.filter((x) => x.id !== tid); });
+  toast('Paket iptal edildi.'); if (after) after();
+}
+export function pkTake(tid) { const me = currentStaff(); if (!me) return; mutate((d) => { const k = d.tickets.find((q) => q.id === tid); k.courierId = me.id; }); logAct('Kurye atandı', `${(ticketById(tid) || {}).name} → ${me.name}`); }
+export const pkSource = (t) => (isTgo(t) ? 'Trendyol' : t.club || t.source === 'club' ? 'Müptela Club' : 'Telefon');
+
+// ---------- Sipariş Detayı (Resto tarzı) ----------
 export function deliveryModal(tid) {
-  const t = ticketById(tid); if (!t) return; const body = h('div'); let m;
+  if (!ticketById(tid)) return; let m; let zoom = 100; const body = h('div', { class: 'pkd' });
+  const after = () => { if (m) m.close(); go('#/tables/' + encodeURIComponent('Paket Servis')); };
+  const sec = (ic, title, right, ...kids) => h('div', { class: 'pkd-sec' }, h('div', { class: 'pkd-h' }, h('span', null, ic + ' ' + title), right || null), ...kids);
+  const cell = (lab, val, cls = '') => h('div', { class: 'pkd-i ' + cls }, h('small', null, lab), h('b', null, val || '—'));
   function draw() {
-    const x = ticketById(tid); const cur = courierOf(x); const loc = cur && lastLoc(cur.id); const cs = couriers();
+    const x = ticketById(tid); if (!x) { if (m) m.close(); return; }
+    const cur = courierOf(x); const loc = cur && lastLoc(cur.id); const cs = couriers(); const cu = x.customer || {};
+    const st = pkStatus(x); const total = ticketTotal(x); const paid = x.payments.reduce((a, p) => a + p.amountKurus, 0);
+    const me = currentStaff(); const canTake = me && me.role === 'kurye' && (!x.courierId || x.courierId !== me.id);
+    const hist = (getData().tickets || []).filter((q) => q.kind === 'paket' && q.id !== x.id && cu.phone && q.customer && q.customer.phone === cu.phone).length;
+    const fz = (n) => { zoom = Math.max(70, Math.min(150, zoom + n)); body.style.fontSize = zoom + '%'; draw(); };
+    body.style.fontSize = zoom + '%';
     body.replaceChildren(...[
-      h('div', { class: 'card' }, h('b', null, x.customer && x.customer.name || x.name), x.customer && x.customer.phone ? h('div', null, '📞 ' + x.customer.phone) : null, h('div', { class: 'hint' }, (x.customer && x.customer.address) || x.note || 'Adres yok')),
-      h('div', { class: 'card' }, h('b', null, 'Kurye'), h('select', { class: 'inp', disabled: !can2('kurye_ata'), onchange: (e) => { const v = e.target.value; mutate((d) => { const k = d.tickets.find((q) => q.id === tid); k.courierId = v; k.deliv = 'bekliyor'; }); logAct('Kurye atandı', `${x.name} → ${(cs.find((c) => c.id === v) || {}).name || '—'}`); draw(); } },
-        h('option', { value: '' }, 'Atanmadı'), ...cs.map((c) => h('option', { value: c.id, selected: c.id === x.courierId }, c.name))),
-        h('div', { class: 'hint' }, 'Durum: ' + (DELIV[x.deliv] || 'Hazırlanıyor')),
-        h('div', { class: 'tools' }, h('button', { class: 'btn', onclick: () => { setDeliv(tid, 'yolda', cur && cur.name); draw(); } }, '🛵 Yola çıktı'), h('button', { class: 'btn primary', onclick: () => { const go2 = (p) => { setDeliv(tid, 'teslim', cur && cur.name, p); m.close(); }; if (dueOf(ticketById(tid)) > 0) payChoose(go2); else go2(); } }, '✓ Teslim edildi'))),
-      isTgo(x) ? h('div', { class: 'card' }, h('b', null, '🟠 Trendyol siparişi · ' + x.tgo.orderCode), h('div', { class: 'hint' }, `${x.tgo.deliveryType === 'GO' ? 'Trendyol kuryesi' : 'Kendi kuryemiz'} · ${x.tgo.accepted ? 'kabul edildi' : 'kabul bekliyor'}${x.tgo.ready ? ' · hazır bildirildi' : ''}${x.tgo.pin ? ' · PIN ' + x.tgo.pin : ''}`),
-        h('div', { class: 'tools' }, !x.tgo.accepted ? h('button', { class: 'btn', onclick: async () => { const r = await import('./tgo.js').then((n) => n.act({ action: 'accept', packageId: x.tgo.packageId })); if (r.ok) { mutate((k) => { k.tickets.find((q) => q.id === tid).tgo.accepted = true; }); draw(); } else toast('Kabul edilemedi: ' + r.error, 'err'); } }, '✓ Siparişi kabul et') : null,
-          h('button', { class: 'btn', disabled: !!x.tgo.ready, onclick: async () => { const r = await tgoNotifyStatus(tid, 'ready'); if (r.ok) toast('Trendyol\'a "hazır" bildirildi.'); draw(); } }, '🍽 Hazırlandı (Trendyol\'a bildir)'),
-          h('button', { class: 'btn', style: { color: '#B3382C' }, onclick: () => { const rs = h('select', { class: 'inp' }, ...TGO_REASONS.map(([i, t2]) => h('option', { value: i }, t2))); let mm; mm = openModal({ title: 'Trendyol siparişini iptal et', body: h('div', null, h('p', null, 'Sipariş Trendyol\'da iptal edilir ve hesaptan silinir (iptal kaydı tutulur).'), rs), footer: [h('button', { class: 'btn ghost', onclick: () => mm.close() }, 'Vazgeç'), h('button', { class: 'btn primary', onclick: async () => { const rid = +rs.value; const txt = rs.options[rs.selectedIndex].text; mm.close(); const r = await tgoCancel(tid, rid, txt); if (r.ok) { m.close(); toast('Trendyol siparişi iptal edildi.'); go('#/tables'); } } }, 'İptal et')] }); } }, '✕ İptal et'))) : null,
-      cur ? h('div', { class: 'card' }, h('b', null, 'Kurye konumu'), loc ? [h('div', { class: 'hint' }, `${cur.name} · ${agoText(loc.at)} (${dateText(loc.at)} ${timeText(loc.at)})`), mapFrame(loc.lat, loc.lng)] : h('div', { class: 'hint' }, 'Kurye henüz konum paylaşmadı.')) : null].filter(Boolean));
+      h('div', { class: 'pkd-top' }, h('span', { class: 'pkst st-' + st }, '● ' + PK[st]), h('span', { class: 'sp' }), h('span', { class: 'pkno' }, '#' + (x.tgo ? x.tgo.orderCode : x.no)), h('button', { class: 'btn sm', onclick: () => import('./printask.js').then((n) => n.askPrint(ticketById(tid))) }, '🖨 Yazdır')),
+      sec('👤', 'Sipariş Bilgileri', h('span', { class: 'zm' }, h('small', null, 'YAZI BOYUTU'), h('button', { class: 'btn sm', onclick: () => fz(-10) }, '−'), h('b', null, zoom + '%'), h('button', { class: 'btn sm primary', onclick: () => fz(10) }, '+'))
+        , h('div', { class: 'pkd-grid' },
+          cell('SİPARİŞ KODU', (x.tgo ? x.tgo.orderCode : String(x.no)) + ' · ' + pkSource(x)), cell('MÜŞTERİ ADI', cu.name || x.name), cell('TELEFON', cu.phone || ''),
+          cell('ADRES TARİFİ', cu.address || x.note || '', 'wide'), cell('TESLİMAT TİPİ', x.tgo && x.tgo.pickup ? 'Gel-Al' : 'Teslimat', 'dark'),
+          cell('ÖDEME YÖNTEMİ', x.tgo ? (x.tgo.paymentType || 'Trendyol Online Ödeme') : (x.payments.length ? x.payments[0].methodName : (dueSum(x) > 0 ? 'Kapıda Ödeme' : '—'))),
+          x.note ? cell('NOT', x.note, 'wide') : null)),
+      h('div', { class: 'pkd-two' },
+        sec('🍴', 'Siparişler', h('b', { class: 'or' }, tl(total)), ...x.lines.map((l) => h('div', { class: 'pkd-row' }, h('span', { class: 'q' }, l.qty + 'x'), h('span', { class: 'n' }, l.name, (l.options || []).length ? h('small', null, ' · ' + l.options.map((o) => o.choice).join(', ')) : null), h('b', null, tl((l.priceKurus + (l.extraKurus || 0)) * l.qty))))),
+        sec('💳', 'Ödemeler', h('b', { class: 'gr' }, `${tl(paid)} / ${tl(total)}`), ...(x.payments.length ? x.payments.map((p) => h('div', { class: 'pkd-row ok' }, h('span', { class: 'q' }, '✓'), h('span', { class: 'n' }, p.methodName), h('b', null, tl(p.amountKurus)))) : [h('div', { class: 'hint' }, dueSum(x) > 0 ? `Kalan: ${tl(dueSum(x))} (teslimatta alınır)` : 'Ödeme yok')]))),
+      sec('ℹ️', 'Diğer Bilgiler', null, h('div', { class: 'pkd-grid' }, cell('İŞLETME ADI', S().business), cell('ADRESİ', cu.address || '—'), cell('KURYE', cur ? cur.name : 'Atanmadı'), cell('SİPARİŞ TARİHİ', dateText(x.openedAt) + ' ' + timeText(x.openedAt)), cell('GEÇMİŞ SİPARİŞ ADEDİ', hist ? `Bu müşterinin ${hist + 1}. siparişi` : 'İlk sipariş'))),
+      sec('🛵', 'Kurye', null, h('div', { class: 'chs' }, cs.map((c) => h('button', { class: 'ch' + (x.courierId === c.id ? ' on' : ''), disabled: !can2('kurye_ata'), onclick: () => { mutate((d) => { const k = d.tickets.find((q) => q.id === tid); k.courierId = c.id; }); logAct('Kurye atandı', `${x.name} → ${c.name}`); draw(); } }, c.name)), !cs.length ? h('small', { class: 'hint' }, 'Kurye rolünde çalışan yok.') : null),
+        canTake ? h('button', { class: 'btn pkblue', onclick: () => { pkTake(tid); draw(); } }, 'Paketi Üzerime Al 🛵') : null,
+        x.deliv !== 'teslim' && x.courierId && can2('siparis_teslim') ? h('button', { class: 'btn', style: { marginTop: '8px' }, onclick: () => { setDeliv(tid, 'yolda', cur && cur.name); draw(); } }, '🛵 Yola çıktı') : null,
+        loc ? h('div', null, h('div', { class: 'hint' }, `${cur.name} · ${agoText(loc.at)}`), mapFrame(loc.lat, loc.lng)) : null),
+      cu.phone ? sec('🟢', 'WhatsApp ile Paylaş', h('a', { class: 'btn wa', target: '_blank', rel: 'noopener', href: 'https://wa.me/?text=' + encodeURIComponent(`${x.name}\n${cu.name || ''} ${cu.phone}\n${cu.address || ''}\n` + x.lines.map((l) => `${l.qty}x ${l.name}`).join('\n') + `\nToplam: ${tl(total)}`) }, 'Paylaş')) : null,
+      isTgo(x) && !x.tgo.accepted && can2('paket_onay') ? h('button', { class: 'btn primary', style: { width: '100%' }, onclick: async () => { const r = await import('./tgo.js').then((n) => n.act({ action: 'accept', packageId: x.tgo.packageId })); if (r.ok) { mutate((k) => { k.tickets.find((q) => q.id === tid).tgo.accepted = true; }); draw(); } else toast('Kabul edilemedi: ' + r.error, 'err'); } }, '✓ Siparişi kabul et') : null,
+      h('div', { class: 'pkd-foot' },
+        x.deliv !== 'teslim' && can2('siparis_hazirla') && st !== 'yola' && st !== 'yolda' ? h('button', { class: 'btn pkgreen', onclick: async () => { await pkReady(tid); draw(); } }, 'Siparişler Hazır ✓') : null,
+        x.deliv !== 'teslim' && (can2('siparis_iptal') || can2('paket_onay')) ? h('button', { class: 'btn pkred', onclick: () => pkCancel(tid, after) }, 'İptal ⊘') : null,
+        x.deliv !== 'teslim' && can2('siparis_teslim') ? h('button', { class: 'btn pkor', onclick: () => { if (dueSum(x) > 0 && !can2('teslimatta_odeme')) { toast('Teslimatta ödeme alma yetkiniz yok.', 'err'); return; } pkDeliver(tid, after); } }, 'Teslim Edildi 🛵') : null)].filter(Boolean));
   }
   draw();
-  m = openModal({ title: `Teslimat — ${t.name}`, wide: true, body, footer: [h('button', { class: 'btn', onclick: () => m.close() }, 'Kapat')] });
+  m = openModal({ title: 'Sipariş Detayı', wide: true, body });
 }
 export const mapFrame = (lat, lng) => { const d = 0.006; return h('iframe', { class: 'mapf', src: `https://www.openstreetmap.org/export/embed.html?bbox=${(lng - d).toFixed(5)},${(lat - d).toFixed(5)},${(lng + d).toFixed(5)},${(lat + d).toFixed(5)}&layer=mapnik&marker=${lat.toFixed(5)},${lng.toFixed(5)}`, loading: 'lazy' }); };
 

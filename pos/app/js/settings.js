@@ -14,7 +14,7 @@ import { PRESETS, GROUPS } from './perms.js';
 import { timeSteps, PALETTE } from './timecolors.js';
 import { renderClubEmbed } from './clubview.js';
 import { cloudOn, cloudStaffList, cloudSaveStaff, cloudCheckLogin, cloudDeleteStaff } from './cloud.js';
-import { can, hashPin, pinTaken, newRecoveryCode, currentStaff, startSession, usernameTaken, hasCredential } from './auth.js';
+import { can, can2, hashPin, pinTaken, newRecoveryCode, currentStaff, startSession, usernameTaken, hasCredential } from './auth.js';
 
 const SECTIONS = [['genel', 'Genel Ayarlar'], ['alanlar', 'Masalar & Alanlar'], ['zamanrenk', 'Masa Zaman Renkleri'], ['fis', 'Fiş Şablonu'], ['yazicilar', 'Yazıcılar'], ['kategoriler', 'Kategoriler'], ['urunler', 'Ürünler'], ['opsiyon', 'Ürün Ek Seçenekleri'], ['odeme', 'Ödeme Yöntemleri'], ['kampanya', 'Kampanyalar'], ['personel', 'Çalışanlar & Yetkiler'], ['kapanan', 'Kapanan Hesaplar'], ['ozet', 'Gün Sonu Özeti'], ['cari', 'Cari Hesaplar'], ['menuqr', 'QR Menü'], ['trendyol', 'Trendyol'], ['ekekran', 'Ek Ekran'], ['entegrasyon', 'Entegrasyon'], ['ai', 'Yapay Zeka'], ['bulut', 'Club Bağlantısı'], ['menu', 'Menüyü Club\'tan Al'], ['clubsipay', 'Gel-Al / Paket Ayarı'], ['kurye', 'Kurye'], ['veri', 'Yedek / Veri']];
 // Ayarlar yan menüsü grupları (Müptela Club'tan gelen ayarlar ayrı kategori)
@@ -27,8 +27,13 @@ const NAV_GROUPS = [
   ['Entegrasyonlar', 'dots', ['menuqr', 'trendyol', 'ekekran', 'entegrasyon', 'ai']],
   ['Sistem', 'eye', ['veri']],
 ];
-const NEED = { kapanan: 'raporlar', ozet: 'raporlar', cari: 'raporlar', personel: 'personel' };
-const needOf = (k) => NEED[k] || 'ayarlar';
+// Ayar bölümü -> gereken ince yetki(ler) (herhangi biri yeter)
+const NEED = { genel: ['isletme'], fis: ['isletme'], zamanrenk: ['isletme'], yazicilar: ['isletme'], veri: ['isletme'], bulut: ['isletme'], menu: ['isletme', 'urun_duzenle'], clubsipay: ['isletme'], kurye: ['isletme'],
+  alanlar: ['oturma_duzenle'], kategoriler: ['kategori_duzenle'], urunler: ['urun_duzenle'], opsiyon: ['urun_duzenle'], kampanya: ['urun_duzenle', 'fiyat_degistir'], odeme: ['odeme_yontem'],
+  personel: ['calisan_duzenle'], cari: ['cari_duzenle'], kapanan: ['kapanan_duzenle', 'kapanan_sil'], ozet: ['gunsonu_kisitli', 'gunsonu_tum'],
+  menuqr: ['entegrasyon'], trendyol: ['entegrasyon'], ekekran: ['entegrasyon'], entegrasyon: ['entegrasyon'], ai: ['entegrasyon'] };
+const secOk = (k) => (NEED[k] || ['isletme']).some((p) => can2(p));
+export const anySettings = () => Object.keys(NEED).some(secOk);
 
 function autoStartRow() {
   const wrap = h('div');
@@ -524,12 +529,12 @@ const VIEWS = { zamanrenk: secZamanRenk, clubsipay: () => renderClubEmbed('sipay
 
 export function renderSettings(section) {
   if (!VIEWS[section]) section = 'genel';
-  if (!can(needOf(section))) { const ok = SECTIONS.find(([k]) => can(needOf(k))); if (!ok) { setTimeout(() => go('#/tables'), 0); return h('div'); } section = ok[0]; }
+  if (!secOk(section)) { const ok = SECTIONS.find(([k]) => secOk(k)); if (!ok) { setTimeout(() => go('#/tables'), 0); return h('div'); } section = ok[0]; }
   const title = (SECTIONS.find((x) => x[0] === section) || [])[1];
   const label = Object.fromEntries(SECTIONS);
   const btn = (k) => h('button', { class: k === section ? 'on' : '', 'data-sec': k, onclick: () => go('#/settings/' + k) }, label[k]);
   const nav = h('div', { class: 'snav snav2' }, h('button', { class: 'back', onclick: () => go('#/tables') }, '← Açık Masalar'),
-    NAV_GROUPS.map(([gt, ic, keys]) => { const ks = keys.filter((k) => can(needOf(k))); return ks.length ? h('div', { class: 'sng' + (gt === 'Müptela Club' ? ' club' : '') }, h('div', { class: 'sng-h' }, icon(ic), gt), ks.map(btn)) : null; }));
+    NAV_GROUPS.map(([gt, ic, keys]) => { const ks = keys.filter((k) => secOk(k)); return ks.length ? h('div', { class: 'sng' + (gt === 'Müptela Club' ? ' club' : '') }, h('div', { class: 'sng-h' }, icon(ic), gt), ks.map(btn)) : null; }));
   return h('div', { class: 'settings' }, nav, h('div', { class: 'sbody' }, h('h2', null, title), VIEWS[section]()));
 }
 void tlShort; void catById;

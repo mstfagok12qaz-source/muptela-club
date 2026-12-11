@@ -8,7 +8,8 @@ import { go } from './main.js';
 import { can, can2, currentStaff } from './auth.js';
 import { qrBar } from './qrguest.js';
 import { timeBg } from './timecolors.js';
-import { paketModal, courierOf, DELIV, couriersMap } from './delivery.js';
+import { courierOf, DELIV, couriersMap } from './delivery.js';
+import { paketPanel } from './paketlist.js';
 
 const OPEN = 'Açık Masalar', PAKET = 'Paket Servis';
 
@@ -24,7 +25,7 @@ function card(t) {
     h('div', { class: 'tot' }, tl(ticketTotal(t))),
     ticketPaid(t) > 0 ? h('div', { class: 'partial', style: { fontSize: '13px', fontWeight: 700, background: 'rgba(255,255,255,.22)', borderRadius: '8px', padding: '3px 8px', margin: '2px 0 6px' } }, `Ödenen ${tl(ticketPaid(t))} · Kalan ${tl(ticketRemaining(t))}`) : null,
     h('div', { class: 'acts' },
-      can('odeme') ? h('button', { class: 'btn-pay', onclick: (e) => { e.stopPropagation(); openPayment(t.id); } }, icon('card'), 'Öde') : null,
+      can2('odeme_al') ? h('button', { class: 'btn-pay', onclick: (e) => { e.stopPropagation(); openPayment(t.id); } }, icon('card'), 'Öde') : null,
       h('button', { class: 'btn-prt', title: 'Adisyon yazdır', onclick: (e) => { e.stopPropagation(); askPrint(ticketById(t.id)); } }, icon('print'))));
 }
 
@@ -43,17 +44,13 @@ export function renderTables(area) {
     if (!dine.length) kids.push(h('div', { class: 'hint' }, 'Açık hesap yok. Bir alan sekmesinden masa seçerek sipariş başlatın.'));
     else kids.push(h('div', { class: 'grid' }, dine.map(card)));
   } else if (area === PAKET) {
-    const me = currentStaff(); const onlyMine = me && me.role === 'kurye' && !can2('kurye_ata');
-    const list = open.filter((t) => t.kind === 'paket' && (!onlyMine || t.courierId === me.id));
-    kids.push(h('div', { class: 'grid' },
-      h('div', { class: 'tcard empty', onclick: () => paketModal((id) => go('#/ticket/' + id)) }, icon('plus'), h('div', { class: 'name' }, 'Yeni paket')),
-      list.map(card)));
+    kids.push(paketPanel());
   } else {
     const tbs = d.tables.filter((t) => t.area === area && t.active !== false).sort((a, b) => a.order - b.order);
     kids.push(h('div', { class: 'grid' }, tbs.map((tb) => {
       const ts = open.filter((x) => x.tableId === tb.id);
       if (ts.length) return ts.map(card);
-      return h('div', { class: 'tcard empty', 'data-table': tb.name, onclick: () => go('#/ticket/' + newTicket({ tableId: tb.id, name: tb.name })) }, h('div', { class: 'name' }, tb.name), h('div', { class: 'no' }, 'Boş'));
+      return h('div', { class: 'tcard empty', 'data-table': tb.name, onclick: () => { if (!can2('yeni_siparis')) { toast('Sipariş ekleme yetkiniz yok.', 'err'); return; } go('#/ticket/' + newTicket({ tableId: tb.id, name: tb.name })); } }, h('div', { class: 'name' }, tb.name), h('div', { class: 'no' }, 'Boş'));
     })));
   }
   if (area === PAKET && can2('kurye_ata')) kids.unshift(h('div', { class: 'tools', style: { marginBottom: '10px' } }, h('button', { class: 'btn', onclick: couriersMap }, '🗺 Kurye Haritası')));
