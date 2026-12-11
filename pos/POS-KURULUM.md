@@ -81,3 +81,6 @@ Ayarlar › Kurye › "Club kurye hesabı eşleştirme": kuryeyi Club'taki "Kury
 
 ## 0.9.5
 - Hesap ekranında görünür "Siparişi Onayla (N ürün)" düğmesi: onay penceresi çıkar, onaylanınca mutfağa/bara gider.
+
+## 0.9.6
+- Resto düzeni: hesapta gönderilmemiş ürün varken "Ödeme Al" yerine mavi "Siparişleri Onayla: tutar" düğmesi. Onayla → mutfağa/bara gider → masa listesine döner. Ödeme masa listesindeki "Öde"den (ya da hesaba tekrar girince "Ödeme Al"dan) alınır.
