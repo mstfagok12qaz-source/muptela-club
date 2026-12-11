@@ -183,6 +183,17 @@ export async function cloudStaffList() {
     return { id: s.id, cloud: true, name: s.name || s.email || '', username: s.username || '', email: s.email || '', role: same ? preset : 'ozel', perms, active: s.active !== false, days: Array.isArray(s.days) && s.days.length ? s.days : [1, 2, 3, 4, 5, 6, 0], shiftStart: s.shiftStart || '', shiftEnd: s.shiftEnd || '', kind: s.kind || '', clubRole: s.role };
   });
 }
+// Kayıttan sonra: bu kullanıcı adı + şifre gerçekten giriş yapabiliyor mu? (oturumu değiştirmez)
+export async function cloudCheckLogin(username, password) {
+  const c = C(); const u = String(username || '').trim().toLowerCase();
+  try {
+    const f = await post(ep().fn('kullaniciGiris'), { data: { username: u, password, apiKey: c.apiKey } });
+    if (f.ok && f.j && f.j.result && f.j.result.idToken) return { ok: true };
+    const st = f.j && f.j.error && f.j.error.status; const msg = (f.j && f.j.error && f.j.error.message) || '';
+    if (st === 'NOT_FOUND' || /not.?found/i.test(msg)) return { ok: false, error: 'Sunucuda "kullaniciGiris" fonksiyonu yok: npm run test-yayinla çalıştırılmalı.' };
+    return { ok: false, error: msg || 'Giriş doğrulanamadı.' };
+  } catch (e) { return { ok: false, error: String(e.message || e) }; }
+}
 export async function cloudSaveStaff(x, password, linkEmail) {
   return callFn('personelKaydet', { uid: x.cloud ? x.id : '', username: x.username, name: x.name, role: ROLE_TO_CLUB(x), perms: x.perms, days: x.days, shiftStart: x.shiftStart, shiftEnd: x.shiftEnd, active: x.active !== false, password: password || '', linkEmail: linkEmail || '' });
 }

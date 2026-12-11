@@ -104,3 +104,6 @@ Ayarlar › Kurye › "Club kurye hesabı eşleştirme": kuryeyi Club'taki "Kury
 - Windows uygulamasında Gel-Al / Paket ayarı tarayıcıda açılır.
 - Otomatik güncelleme sessiz: indirilince 8 sn uyarıdan sonra sihirbazsız kurulur ve program kendiliğinden yeniden açılır.
 - Giriş ekranında "Beni hatırla" kutusu (kapalıysa program yeniden açılınca tekrar giriş istenir).
+
+## 0.9.12
+- Personel kaydedince şifre ile giriş otomatik doğrulanır ("✓ Giriş doğrulandı" ya da nedeni).

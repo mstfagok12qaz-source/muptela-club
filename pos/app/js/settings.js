@@ -11,7 +11,7 @@ import { renderClosed, showCancels } from './closed.js';
 import { bizDay, currentHour, hourText, setDayEnd, pendingChange } from './bizday.js';
 import { secKurye, secTrendyol, secMenuQr, secEkEkran, secEntegrasyon, secAi, secBulut, aiDescribe } from './integr.js';
 import { PRESETS, GROUPS } from './perms.js';
-import { cloudOn, cloudStaffList, cloudSaveStaff } from './cloud.js';
+import { cloudOn, cloudStaffList, cloudSaveStaff, cloudCheckLogin } from './cloud.js';
 import { can, hashPin, pinTaken, newRecoveryCode, currentStaff, startSession, usernameTaken, hasCredential } from './auth.js';
 
 const SECTIONS = [['genel', 'Genel'], ['alanlar', 'Masalar & Alanlar'], ['kategoriler', 'Kategoriler'], ['urunler', 'Ürünler'], ['odeme', 'Ödeme Yöntemleri'], ['yazicilar', 'Yazıcılar'], ['fis', 'Fiş Şablonu'], ['kapanan', 'Kapanan Hesaplar'], ['ozet', 'Gün Sonu Özeti'], ['cari', 'Cari Hesaplar'], ['menu', 'Menüyü Müptela Club\'tan Al'], ['bulut', 'Club Bağlantısı'], ['menuqr', 'QR Menü'], ['kurye', 'Kurye'], ['trendyol', 'Trendyol'], ['ekekran', 'Ek Ekran'], ['entegrasyon', 'Entegrasyon'], ['ai', 'Yapay Zeka'], ['opsiyon', 'Ürün Ek Seçenekleri'], ['kampanya', 'Kampanyalar'], ['personel', 'Personel & Yetkiler'], ['veri', 'Yedek / Veri']];
@@ -356,7 +356,8 @@ function staffModal(st) {
       if (newPass && newPass.length < 6) { toast('Şifre en az 6 karakter olmalı.', 'err'); return; }
       if (!can('ust')) { x.perms = x.perms.filter((p) => p !== 'ust_yonetici'); if (x.role === 'ust') x.role = 'ozel'; }
       try { await cloudSaveStaff(x, newPass, linkEmail); } catch (e) { toast('Kaydedilemedi: ' + e.message, 'err'); return; }
-      logAct(isNew ? 'Çalışan eklendi (Club)' : 'Çalışan düzenlendi (Club)', x.name); toast('Kaydedildi.'); m.close(); cloudStaffCache = null; go(location.hash); return;
+      logAct(isNew ? 'Çalışan eklendi (Club)' : 'Çalışan düzenlendi (Club)', x.name); toast('Kaydedildi.'); m.close();
+      if (newPass && !linkEmail) { cloudCheckLogin(x.username, newPass).then((r) => { if (r.ok) toast(`✓ Giriş doğrulandı: ${x.username} bu şifreyle girebilir.`); else toast('Kaydedildi ama giriş doğrulanamadı: ' + r.error, 'err'); }); } cloudStaffCache = null; go(location.hash); return;
     }
     if (x.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x.email)) { toast('Geçerli bir e-posta yazın.', 'err'); return; }
     if (x.email && getData().staff.some((k) => k.id !== x.id && ((k.email || '').toLocaleLowerCase('tr') === x.email || (k.username || '').toLocaleLowerCase('tr') === x.email))) { toast('Bu e-posta başka bir çalışanda var.', 'err'); return; }
