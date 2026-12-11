@@ -1,6 +1,6 @@
 // Müptela Club - çevrimdışı kabuk önbelleği + Firebase bildirimleri.
 // Müşteri verileri (Firebase) ASLA önbelleğe alınmaz; yalnızca uygulamanın kendi dosyaları saklanır.
-const CACHE = 'muptela-v4';
+const CACHE = 'muptela-v5';
 const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icons/icon-192.png'];
 
 // Bildirimler (FCM). Ayarlar, kayıt sırasında adres üzerinden gelir.

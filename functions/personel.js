@@ -73,7 +73,7 @@ module.exports = (deps) => {
     let out = null;
     if (st && st.active === true && st.email) {
       const r = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${apiKey}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: st.email, password: pass, returnSecureToken: true }) });
-      if (r.ok) { const j = await r.json(); out = { idToken: j.idToken, refreshToken: j.refreshToken, localId: j.localId, expiresIn: j.expiresIn }; }
+      if (r.ok) { const j = await r.json(); out = { idToken: j.idToken, refreshToken: j.refreshToken, localId: j.localId, expiresIn: j.expiresIn, email: st.email }; }
     }
     if (!out) {
       console.warn('kullaniciGiris reddedildi:', username, !st ? 'staff kaydı yok' : st.active !== true ? 'pasif' : !st.email ? 'e-posta alanı yok' : 'şifre/anahtar hatası');

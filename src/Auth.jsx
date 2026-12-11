@@ -4,7 +4,8 @@ import {
   signInWithEmailAndPassword, signOut,
 } from 'firebase/auth';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
-import { auth, db } from './firebase.js';
+import { httpsCallable } from 'firebase/functions';
+import { auth, db, functions } from './firebase.js';
 import { KVKK_VERSION, errText, makeMemberNo, normPhone, validPhone } from './lib.js';
 import { Logo, Modal, Notice, Sprig, useSettings } from './ui.jsx';
 import { claimNotifBonus, getPushToken, pushStatus, requestPush, saveDevice } from './push.js';
@@ -47,7 +48,12 @@ export function Auth() {
     try {
       if (mode === 'giris') {
         const id = email.trim(); // personel kullanıcı adıyla da girer (POS'tan eklenen hesaplar)
-        await signInWithEmailAndPassword(auth, id.includes('@') ? id : `${id.toLowerCase()}@personel.muptela.local`, pass);
+        let loginEmail = id;
+        if (!id.includes('@')) { // kullanıcı adı: sunucu doğrular ve bu kişinin giriş e-postasını verir (kullanıcı adı gerçek e-postaya bağlı olabilir)
+          try { const r = await httpsCallable(functions, 'kullaniciGiris')({ username: id.toLowerCase(), password: pass, apiKey: auth.app.options.apiKey }); loginEmail = (r.data && r.data.email) || `${id.toLowerCase()}@personel.muptela.local`; }
+          catch { throw { code: 'auth/invalid-credential' }; }
+        }
+        await signInWithEmailAndPassword(auth, loginEmail, pass);
       } else if (mode === 'uye') {
         if (pass.length < 8) throw { code: 'auth/weak-password' };
         const cred = await createUserWithEmailAndPassword(auth, email.trim(), pass);
