@@ -26,7 +26,8 @@ function cleanLine(l) {
 function cleanPayment(p) {
   if (!p || typeof p !== 'object') return null;
   const id = str(p.id, 40).replace(/[^A-Za-z0-9_-]/g, ''); if (!id) return null;
-  return { id, methodId: str(p.methodId, 60), methodName: str(p.methodName, 80), kind: str(p.kind, 20), amountKurus: int(p.amountKurus, 0, 100000000), reason: str(p.reason, 200), at: int(p.at, 0, 4102444800000) };
+  return { id, methodId: str(p.methodId, 60), methodName: str(p.methodName, 80), kind: str(p.kind, 20), amountKurus: int(p.amountKurus, 0, 100000000), reason: str(p.reason, 200), at: int(p.at, 0, 4102444800000),
+    lids: (Array.isArray(p.lids) ? p.lids : []).slice(0, 40).map((x) => str(x, 40).replace(/[^A-Za-z0-9_-]/g, '')).filter(Boolean) };
 }
 const lineTotal = (l) => l.qty * (l.priceKurus + (l.extraKurus || 0));
 const sub = (t) => t.lines.reduce((a, l) => a + lineTotal(l), 0);

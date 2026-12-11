@@ -90,3 +90,7 @@ Ayarlar › Kurye › "Club kurye hesabı eşleştirme": kuryeyi Club'taki "Kury
 
 ## 0.9.8
 - Ürün düzenleme penceresinden "Satırı sil" kaldırıldı. Hesapta her satırın solunda seçme kutusu, üstte masa adının yanında "Tümü" kutusu; seçilince "Seçilenleri sil" (sebep sorulur) ve "Seçimi kaldır" çıkar.
+
+## 0.9.9
+- Hesapta seçili ürünler için: "Seçilenleri öde" (tek tek ödeme, ürün satırında ✓ Ödendi), "Cariye taşı", "Başka masaya taşı" (dolu masaya eklenir).
+- Kısmi ödeme: masa kartında "Ödenen · Kalan" görünür. Sunucu (posKaydet) ödenen satır bilgisini saklar -> functions deploy gerekir.

@@ -1,6 +1,6 @@
 // "Açık Masalar" ekranı
 import { h, tl, tlShort, agoText } from './util.js';
-import { S, getData, mutate, openTickets, ticketTotal, newTicket, ticketById } from './store.js';
+import { S, getData, mutate, openTickets, ticketTotal, ticketPaid, ticketRemaining, newTicket, ticketById } from './store.js';
 import { icon, toast, promptBox } from './ui.js';
 import { askPrint } from './printask.js';
 import { openPayment } from './payment.js';
@@ -24,6 +24,7 @@ function card(t) {
     h('div', { class: 'pills' }, h('span', { class: 'pill' }, agoText(t.openedAt)), t.kind === 'paket' ? h('span', { class: 'pill' }, icon('pack'), 'Paket') : null, t.kind === 'paket' && courierOf(t) ? h('span', { class: 'pill' }, '🛵 ' + courierOf(t).name + ' · ' + (DELIV[t.deliv] || 'Hazırlanıyor')) : null),
     t.kind === 'paket' && t.customer && t.customer.address ? h('div', { class: 'addr' }, '📍 ' + t.customer.address) : null,
     h('div', { class: 'tot' }, tl(ticketTotal(t))),
+    ticketPaid(t) > 0 ? h('div', { class: 'partial', style: { fontSize: '13px', fontWeight: 700, background: 'rgba(255,255,255,.22)', borderRadius: '8px', padding: '3px 8px', margin: '2px 0 6px' } }, `Ödenen ${tl(ticketPaid(t))} · Kalan ${tl(ticketRemaining(t))}`) : null,
     h('div', { class: 'acts' },
       can('odeme') ? h('button', { class: 'btn-pay', onclick: (e) => { e.stopPropagation(); openPayment(t.id); } }, icon('card'), 'Öde') : null,
       h('button', { class: 'btn-prt', title: 'Adisyon yazdır', onclick: (e) => { e.stopPropagation(); askPrint(ticketById(t.id)); } }, icon('print'))));
