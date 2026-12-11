@@ -96,7 +96,7 @@ function secAlanlar() {
 
 // ---------------- Kategoriler ----------------
 function catModal(cat) {
-  const c = cat ? clone(cat) : { id: uid(), name: '', code: '', c1: GRADIENTS[0][0], c2: GRADIENTS[0][1], image: '', order: 999, active: true, printerId: '' };
+  const c = cat ? clone(cat) : { id: uid(), name: '', code: '', c1: GRADIENTS[0][0], c2: GRADIENTS[0][1], image: '', order: 999, active: true, printerId: '', group: '' };
   const isNew = !cat; let codeTouched = !!cat;
   const body = h('div'); let m;
   const name = h('input', { class: 'inp', value: c.name, oninput: (e) => { c.name = e.target.value; if (!codeTouched) { c.code = codeOf(c.name); codeIn.value = c.code; } } });
@@ -105,6 +105,8 @@ function catModal(cat) {
   function draw() {
     body.replaceChildren(
       h('div', { class: 'two' }, field('Kategori adı', name), field('Kısa kod (2 harf)', codeIn)),
+      field('Grup (sipariş ekranında kategoriler bu gruplar altında toplanır)', h('div', null, h('input', { class: 'inp', list: 'catgrps', placeholder: 'Örn. İçecekler, Tatlılar, Yemekler', value: c.group || '', oninput: (e) => { c.group = e.target.value.trim(); } }),
+        h('datalist', { id: 'catgrps' }, [...new Set(getData().categories.map((k) => (k.group || '').trim()).filter(Boolean))].map((g) => h('option', { value: g }))))),
       h('span', { class: 'fld-l' }, 'Renk'), h('div', { class: 'gradpick', style: { marginTop: '6px' } }, GRADIENTS.map(([a, b]) => h('button', { class: c.c1 === a && c.c2 === b ? 'on' : '', style: { background: `linear-gradient(135deg,${a},${b})` }, onclick: () => { c.c1 = a; c.c2 = b; draw(); } }))),
       h('div', { class: 'two' }, field('Renk 1', h('input', { type: 'color', value: c.c1, onchange: (e) => { c.c1 = e.target.value; draw(); } })), field('Renk 2', h('input', { type: 'color', value: c.c2, onchange: (e) => { c.c2 = e.target.value; draw(); } }))),
       h('div', { class: 'setrow' }, h('div', { style: { display: 'flex', gap: '12px', alignItems: 'center' } }, swatch(c), h('span', null, 'Önizleme')), h('div', { class: 'tools', style: { margin: 0 } }, file, h('button', { class: 'btn sm', onclick: () => file.click() }, c.image ? 'Resmi değiştir' : 'Resim ekle'), c.image ? h('button', { class: 'btn sm', onclick: () => { c.image = ''; draw(); } }, 'Resmi kaldır') : null)),
@@ -118,8 +120,8 @@ function secKategoriler() {
   const d = getData(); const cats = [...d.categories].sort((a, b) => a.order - b.order);
   return [h('p', { class: 'lead' }, 'Her kategori için renk, kısa kod, resim, sıra ve yazıcı ayarlayın.'),
     h('div', { class: 'tools' }, h('button', { class: 'btn primary', onclick: () => catModal(null) }, '+ Kategori ekle')),
-    h('div', { class: 'card' }, h('table', { class: 'tbl' }, h('thead', null, h('tr', null, ['', 'Kategori', 'Ürün', 'Yazıcı', 'Sıra', ''].map((x) => h('th', null, x)))),
-      h('tbody', null, cats.map((c, i) => h('tr', { class: c.active === false ? 'off' : '' }, h('td', null, swatch(c)), h('td', null, h('b', null, c.name)),
+    h('div', { class: 'card' }, h('table', { class: 'tbl' }, h('thead', null, h('tr', null, ['', 'Kategori', 'Grup', 'Ürün', 'Yazıcı', 'Sıra', ''].map((x) => h('th', null, x)))),
+      h('tbody', null, cats.map((c, i) => h('tr', { class: c.active === false ? 'off' : '' }, h('td', null, swatch(c)), h('td', null, h('b', null, c.name)), h('td', null, c.group || '—'),
         h('td', null, d.items.filter((x) => x.categoryId === c.id).length), h('td', null, (printerById(c.printerId) || {}).name || '—'),
         h('td', null, h('button', { class: 'btn sm', onclick: () => reorder(cats, c.id, -1) }, '↑'), ' ', h('button', { class: 'btn sm', onclick: () => reorder(cats, c.id, 1) }, '↓')),
         h('td', { style: { textAlign: 'right' } }, h('button', { class: 'btn sm', onclick: () => catModal(c) }, 'Düzenle'), ' ', h('button', { class: 'btn sm danger', onclick: async () => { const n = d.items.filter((x) => x.categoryId === c.id).length; if (await confirmBox(`"${c.name}" kategorisi${n ? ' ve içindeki ' + n + ' ürün' : ''} silinsin mi?`, { danger: true, okText: 'Sil' })) mutate((x) => { x.categories = x.categories.filter((k) => k.id !== c.id); x.items = x.items.filter((k) => k.categoryId !== c.id); }); } }, 'Sil')))))))];

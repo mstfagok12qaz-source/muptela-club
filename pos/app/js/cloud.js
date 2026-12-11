@@ -84,7 +84,7 @@ async function loadStaff(uid) {
   setCloudStaff(me);
   return me;
 }
-export async function cloudLogin(email, password) {
+export async function cloudLogin(email, password, remember = true) {
   email = String(email || '').trim();
   const c = C(); if (!c.apiKey || !c.projectId) return { ok: false, error: 'Firebase bilgileri eksik (Ayarlar › Club Bağlantısı).' };
   let r;
@@ -97,12 +97,14 @@ export async function cloudLogin(email, password) {
   }
   if (!r.ok || !r.j || !r.j.idToken) return { ok: false, error: 'Giriş yapılamadı: e-posta veya şifre hatalı.' };
   tok = { id: r.j.idToken, exp: Date.now() + Number(r.j.expiresIn || 3600) * 1000 };
-  mutate((d) => { d.settings.cloud.refreshToken = r.j.refreshToken; d.settings.cloud.email = email; }, { silent: true });
+  mutate((d) => { d.settings.cloud.refreshToken = r.j.refreshToken; d.settings.cloud.email = email; d.settings.cloud.remember = remember !== false; }, { silent: true });
+  try { if (remember === false) sessionStorage.setItem('posSess', '1'); else sessionStorage.removeItem('posSess'); } catch (e) { /* yok say */ }
   try { await loadStaff(r.j.localId); } catch (e) { cloudLogout(); return { ok: false, error: e.message }; }
   startSync(); logAct('Club hesabıyla giriş', me.name);
   return { ok: true, staff: me };
 }
 export async function cloudResume() {
+  try { if (C().remember === false && !sessionStorage.getItem('posSess') && C().refreshToken) mutate((d) => { d.settings.cloud.refreshToken = ''; }, { silent: true }); } catch (e) { /* yok say */ } // "Beni hatırla" kapalıysa yeni oturumda yeniden giriş istenir
   if (!C().refreshToken) return false;
   try { const t = await idToken(); const uid = JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).user_id; await loadStaff(uid); startSync(); return true; } catch { return false; }
 }
@@ -409,8 +411,9 @@ export async function initCloud() {
 export function renderCloudLogin(onOk) {
   const err = h('div', { class: 'login-err' }); const em = h('input', { class: 'inp', type: 'text', autocapitalize: 'none', autocomplete: 'username', placeholder: 'Kullanıcı adı', value: C().email || '' });
   const pw = h('input', { class: 'inp', type: 'password', autocomplete: 'current-password', placeholder: 'Şifre' }); const btn = h('button', { class: 'btn primary', style: { width: '100%' } }, 'Giriş yap');
-  const go = async () => { btn.disabled = true; err.textContent = ''; const r = await cloudLogin(em.value.trim(), pw.value); btn.disabled = false; pw.value = ''; if (r.ok) onOk(); else err.textContent = r.error; };
+  const go = async () => { btn.disabled = true; err.textContent = ''; const r = await cloudLogin(em.value.trim(), pw.value, rem.checked); btn.disabled = false; pw.value = ''; if (r.ok) onOk(); else err.textContent = r.error; };
+  const rem = h('input', { type: 'checkbox', checked: C().remember !== false, style: { width: '18px', height: '18px' } }); const remRow = h('label', { style: { display: 'flex', alignItems: 'center', gap: '8px', margin: '4px 0 10px', fontWeight: 600, cursor: 'pointer' } }, rem, 'Beni hatırla');
   const fg = h('button', { class: 'btn ghost', type: 'button', style: { width: '100%', marginTop: '8px' }, onclick: async () => { const r = await cloudForgot(em.value); err.style.color = r.ok ? 'var(--green, #2e7d32)' : ''; err.textContent = r.ok ? r.info : r.error; if (!em.value.trim()) { err.style.color = ''; err.textContent = 'Önce e-posta veya kullanıcı adınızı yazın.'; } } }, 'Şifremi unuttum');
   btn.onclick = go; pw.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
-  return h('div', { class: 'login' }, h('div', { class: 'login-card' }, h('img', { src: 'assets/logo.png', alt: '', style: { width: '72px', borderRadius: '14px' } }), h('h2', null, 'Müptela POS'), h('p', { class: 'lead' }, 'Club personel hesabınızla giriş yapın.'), em, pw, err, btn, fg));
+  return h('div', { class: 'login' }, h('div', { class: 'login-card' }, h('img', { src: 'assets/logo.png', alt: '', style: { width: '72px', borderRadius: '14px' } }), h('h2', null, 'Müptela POS'), h('p', { class: 'lead' }, 'Club personel hesabınızla giriş yapın.'), em, pw, remRow, err, btn, fg));
 }

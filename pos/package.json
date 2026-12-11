@@ -1,7 +1,7 @@
 {
   "name": "muptela-pos",
   "productName": "Müptela POS",
-  "version": "0.9.9",
+  "version": "0.9.11",
   "description": "Müptela Consept Cafe kasa (POS) programı",
   "main": "main.js",
   "author": "Müptela Consept Cafe",
@@ -48,6 +48,7 @@
       "perMachine": false,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
+      "runAfterFinish": true,
       "shortcutName": "Müptela POS",
       "language": "1055"
     },

@@ -21,11 +21,10 @@ function initUpdater() {
   if (!app.isPackaged) return;
   let au; try { au = require('electron-updater').autoUpdater; } catch { return; }
   au.autoDownload = true; au.autoInstallOnAppQuit = true; au.logger = null;
-  au.on('update-downloaded', async (info) => {
-    try {
-      const r = await dialog.showMessageBox(win || undefined, { type: 'info', buttons: ['Şimdi yeniden başlat', 'Sonra (kapanırken kurulsun)'], defaultId: 1, cancelId: 1, title: 'Müptela POS güncellemesi', message: `Yeni sürüm hazır: ${info.version}`, detail: 'Hesaplar kaybolmaz. Yoğun saatteyseniz "Sonra" deyin; program kapanırken kendiliğinden kurulur.' });
-      if (r.response === 0) au.quitAndInstall();
-    } catch { /* yok say */ }
+  au.on('update-downloaded', (info) => {
+    // Sessiz kurulum: kurulum sihirbazı açılmaz, kurulunca program kendiliğinden yeniden açılır.
+    try { if (win && !win.isDestroyed()) win.webContents.executeJavaScript(`(function(){var d=document.createElement('div');d.textContent='Yeni sürüm ${String(info.version).replace(/[^0-9.]/g, '')} kuruluyor — program birkaç saniye içinde kendiliğinden yeniden açılacak…';d.style.cssText='position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:99999;background:#0d2a1f;color:#fff;padding:12px 20px;border-radius:12px;font:700 15px sans-serif;box-shadow:0 4px 18px #0006';document.body.appendChild(d);})()`).catch(() => {}); } catch { /* yok say */ }
+    setTimeout(() => { try { au.quitAndInstall(true, true); } catch { /* yok say */ } }, 8000);
   });
   au.on('error', () => { /* internet yok / sürüm bulunamadı: sessizce geç */ });
   const check = () => { try { au.checkForUpdates().catch(() => {}); } catch { /* yok say */ } };
@@ -257,6 +256,7 @@ app.whenReady().then(async () => {
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 
 // ---------- Veri dosyası ----------
+ipcMain.handle('app:openExternal', (_e, url) => { try { const u = new URL(String(url)); if (u.protocol !== 'https:') return false; require('electron').shell.openExternal(u.href); return true; } catch { return false; } });
 ipcMain.handle('app:info', () => ({ version: app.getVersion(), dataFile: dataFile(), platform: process.platform }));
 
 ipcMain.handle('data:load', () => {

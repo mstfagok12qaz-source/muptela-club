@@ -3,6 +3,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('posNative', {
   isNative: true,
+  openExternal: (u) => ipcRenderer.invoke('app:openExternal', u),
   info: () => ipcRenderer.invoke('app:info'),
   load: () => ipcRenderer.invoke('data:load'),
   save: (data) => ipcRenderer.invoke('data:save', data),

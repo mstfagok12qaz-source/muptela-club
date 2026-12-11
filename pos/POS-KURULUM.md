@@ -94,3 +94,13 @@ Ayarlar › Kurye › "Club kurye hesabı eşleştirme": kuryeyi Club'taki "Kury
 ## 0.9.9
 - Hesapta seçili ürünler için: "Seçilenleri öde" (tek tek ödeme, ürün satırında ✓ Ödendi), "Cariye taşı", "Başka masaya taşı" (dolu masaya eklenir).
 - Kısmi ödeme: masa kartında "Ödenen · Kalan" görünür. Sunucu (posKaydet) ödenen satır bilgisini saklar -> functions deploy gerekir.
+
+## 0.9.10
+- Seçili ürünleri dolu masaya taşırken "Emin misiniz? Bu masada açık hesap var" uyarısı.
+
+## 0.9.11
+- Kategoriler sipariş ekranında gruplara (İçecekler/Tatlılar/Yemekler…) toplanır; Ayarlar › Kategoriler › Düzenle › Grup ile değiştirilir.
+- Hesap satırlarında + / − düğmeleri.
+- Windows uygulamasında Gel-Al / Paket ayarı tarayıcıda açılır.
+- Otomatik güncelleme sessiz: indirilince 8 sn uyarıdan sonra sihirbazsız kurulur ve program kendiliğinden yeniden açılır.
+- Giriş ekranında "Beni hatırla" kutusu (kapalıysa program yeniden açılınca tekrar giriş istenir).
