@@ -16,6 +16,7 @@ let mTab = 'prod'; // telefonda: 'prod' | 'order'
 let curCat = null;
 let query = '';
 let favTab = false;
+let sel = new Set(); let selTid = null; // seçili satırlar (lid)
 
 const optSub = (l) => [...(l.options || []).map((o) => o.choice + (o.extraKurus ? ` (+${tlShort(o.extraKurus)})` : '')), l.note ? 'Not: ' + l.note : ''].filter(Boolean).join(' · ');
 
@@ -79,7 +80,6 @@ function openItemModal(tid, item, line) {
     m.close();
   }
   const foot = [];
-  if (line) foot.push(h('button', { class: 'btn danger', style: { marginRight: 'auto' }, onclick: async () => { const reason = await cancelReason(line.name); if (reason === null) return; recordCancel({ what: 'Satır silindi: ' + line.qty + '× ' + line.name, ticket: ticketById(tid), amountKurus: lineTotal(line), reason }); mutate((d) => { const t = d.tickets.find((x) => x.id === tid); t.lines = t.lines.filter((x) => x.lid !== line.lid); }); m.close(); } }, 'Satırı sil'));
   foot.push(h('button', { class: 'btn ghost', onclick: () => m.close() }, 'Vazgeç'), h('button', { class: 'btn primary', id: 'item-save', onclick: save }, 'Kaydet'));
   const onKey = (e) => { if (e.key === 'Enter' && e.target.tagName !== 'TEXTAREA' && m && m.el.isConnected && document.querySelectorAll('.modal-bg').length === 1) { e.preventDefault(); save(); } };
   document.addEventListener('keydown', onKey);
@@ -173,11 +173,28 @@ export function renderTicket(id) {
       h('span', { class: 'pp' }, tlShort(it.priceKurus)), h('span', { class: 'pn' }, it.name));
   })));
 
+  if (selTid !== id) { sel = new Set(); selTid = id; }
+  sel = new Set([...sel].filter((x) => t.lines.some((l) => l.lid === x)));
+  const redraw = () => go(location.hash);
+  const allSel = t.lines.length > 0 && t.lines.every((l) => sel.has(l.lid));
+  const delSel = async () => {
+    const del = t.lines.filter((l) => sel.has(l.lid)); if (!del.length) return;
+    if (!(await confirmBox(`${del.length} satır silinsin mi? ${del.map((l) => l.qty + '× ' + l.name).join(', ')}`, { danger: true, okText: 'Seçilenleri sil' }))) return;
+    const reason = await cancelReason(del.length + ' satır'); if (reason === null) return;
+    recordCancel({ what: 'Satırlar silindi: ' + del.map((l) => l.qty + '× ' + l.name).join(', '), ticket: ticketById(id), amountKurus: del.reduce((a, l) => a + lineTotal(l), 0), reason });
+    mutate((d) => { const tt = d.tickets.find((x) => x.id === id); tt.lines = tt.lines.filter((x) => !sel.has(x.lid)); }); sel = new Set(); };
   const rem = ticketRemaining(t);
   const side = h('div', { class: 'ticket-side' },
     h('div', { class: 'ts-head' }, h('button', { class: 'icon-btn', title: 'Geri', id: 'back', onclick: back }, icon('back')),
-      h('div', { class: 'tt' }, t.name, h('small', null, `#${t.no} · ${t.staff} · ${agoText(t.openedAt)}`), (t.moves && t.moves.length) ? h('small', { style: { display: 'block', color: 'var(--gold,#C8A24A)' } }, '↪ ' + t.moves.map((v) => `${v.from} → ${v.to}`).join('  ·  ')) : null)),
-    h('div', { class: 'lines' }, t.lines.length ? t.lines.map((l) => h('div', { class: 'line' + (l.qty > (l.sentQty || 0) ? ' new' : '') },
+      h('div', { class: 'tt' }, t.name, h('small', null, `#${t.no} · ${t.staff} · ${agoText(t.openedAt)}`), (t.moves && t.moves.length) ? h('small', { style: { display: 'block', color: 'var(--gold,#C8A24A)' } }, '↪ ' + t.moves.map((v) => `${v.from} → ${v.to}`).join('  ·  ')) : null),
+      t.lines.length ? h('label', { class: 'selall', title: 'Tüm ürünleri seç', style: { display: 'flex', alignItems: 'center', gap: '6px', marginLeft: 'auto', cursor: 'pointer', fontWeight: 700, fontSize: '13px' } },
+        h('input', { type: 'checkbox', id: 'selall', checked: allSel, style: { width: '20px', height: '20px' }, onchange: (e) => { sel = e.target.checked ? new Set(t.lines.map((l) => l.lid)) : new Set(); redraw(); } }), 'Tümü') : null),
+    sel.size ? h('div', { class: 'selbar', style: { display: 'flex', gap: '8px', alignItems: 'center', padding: '6px 4px', background: 'var(--cream)', borderRadius: '8px', margin: '4px 0' } },
+      h('b', { style: { flex: 1 } }, `${sel.size} seçili`),
+      can('iptal') ? h('button', { class: 'btn danger', id: 'delsel', onclick: async () => { await delSel(); redraw(); } }, 'Seçilenleri sil') : null,
+      h('button', { class: 'btn', onclick: () => { sel = new Set(); redraw(); } }, 'Seçimi kaldır')) : null,
+    h('div', { class: 'lines' }, t.lines.length ? t.lines.map((l) => h('div', { class: 'line' + (l.qty > (l.sentQty || 0) ? ' new' : '') + (sel.has(l.lid) ? ' sel' : '') },
+      h('input', { type: 'checkbox', class: 'lsel', checked: sel.has(l.lid), style: { width: '20px', height: '20px', marginTop: '4px' }, onchange: (e) => { if (e.target.checked) sel.add(l.lid); else sel.delete(l.lid); redraw(); } }),
       h('span', { class: 'q' }, l.qty), h('div', { class: 'nm' }, h('b', null, l.name), optSub(l) ? h('span', { class: 'sub' }, optSub(l)) : null),
       h('span', { class: 'pr' }, tlShort(lineTotal(l))),
       h('button', { class: 'icon-btn', title: 'Düzenle', onclick: () => { const it = itemById(l.itemId) || { id: l.itemId, name: l.name, priceKurus: l.priceKurus, options: [] }; openItemModal(id, it, l); } }, icon('edit')))) : h('div', { class: 'hint' }, 'Soldan ürün seçin.')),

@@ -87,3 +87,6 @@ Ayarlar › Kurye › "Club kurye hesabı eşleştirme": kuryeyi Club'taki "Kury
 
 ## 0.9.7
 - "Siparişleri Onayla" düğmesi ve onay penceresi sadece yeni eklenen ürünleri gösterir/gönderir (önceden gönderilenler tekrar gitmez).
+
+## 0.9.8
+- Ürün düzenleme penceresinden "Satırı sil" kaldırıldı. Hesapta her satırın solunda seçme kutusu, üstte masa adının yanında "Tümü" kutusu; seçilince "Seçilenleri sil" (sebep sorulur) ve "Seçimi kaldır" çıkar.

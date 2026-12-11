@@ -293,3 +293,4 @@ body.noanim *{transition:none!important;animation:none!important}
 .sn-fold.sub{margin-left:6px}.sn-fold.sub>.sn-h{font-size:10.5px;letter-spacing:.6px;opacity:.85}
 .sn-kids{display:flex;flex-direction:column;gap:2px}.sn-fold.sub .sn-kids{padding-left:6px;border-left:2px solid rgba(200,162,74,.25);margin-left:4px}
 .sidenav.mini .sn-fold>.sn-h{display:none}
+.line.sel{background:#fff6dd}
