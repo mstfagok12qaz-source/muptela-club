@@ -107,3 +107,6 @@ Ayarlar › Kurye › "Club kurye hesabı eşleştirme": kuryeyi Club'taki "Kury
 
 ## 0.9.12
 - Personel kaydedince şifre ile giriş otomatik doğrulanır ("✓ Giriş doğrulandı" ya da nedeni).
+
+## 0.9.13
+- Club "admin" rolündeki hesap POS'ta otomatik Üst Düzey Yönetici olur (loglar, bildirimler, üst düzey yetkiler).

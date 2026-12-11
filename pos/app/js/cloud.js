@@ -14,7 +14,7 @@ import { clubOrdersRound } from './clubsip.js';
 
 const ORDER_ROLES = ['admin', 'owner', 'manager', 'cashier', 'waiter', 'kitchen', 'barista', 'cook'];
 export const ROLE_LABEL = { admin: 'Müdür', owner: 'Müdür', manager: 'Müdür', cashier: 'Kasiyer', waiter: 'Garson', kitchen: 'Mutfak', barista: 'Mutfak', cook: 'Mutfak' };
-export const ROLE_PERMS = { admin: PRESETS.yonetici.perms, owner: PRESETS.yonetici.perms, kitchen: PRESETS.mutfak.perms, barista: PRESETS.mutfak.perms, cook: PRESETS.mutfak.perms, manager: PRESETS.yonetici.perms, cashier: PRESETS.kasiyer.perms, waiter: PRESETS.garson.perms };
+export const ROLE_PERMS = { admin: PRESETS.ust.perms, owner: PRESETS.yonetici.perms, kitchen: PRESETS.mutfak.perms, barista: PRESETS.mutfak.perms, cook: PRESETS.mutfak.perms, manager: PRESETS.yonetici.perms, cashier: PRESETS.kasiyer.perms, waiter: PRESETS.garson.perms };
 
 const C = () => S().cloud;
 let tok = { id: '', exp: 0 }; let me = null; let busy = false; let timer = null; let lastSync = '';
@@ -81,6 +81,7 @@ async function loadStaff(uid) {
   if (!s || s.active !== true) throw new Error('Bu hesap personel olarak tanımlı değil veya pasif.');
   if (!ORDER_ROLES.includes(s.role)) throw new Error('Bu rol POS kullanamaz (kurye uygulaması Club içindedir).');
   me = { id: 'cloud:' + uid, uid, name: s.name || s.email || 'Personel', role: s.role, perms: Array.isArray(s.perms) && s.perms.length ? normalizePerms(s.perms) : ROLE_PERMS[s.role], active: true, cloud: true };
+  if (s.role === 'admin' && !me.perms.includes('ust_yonetici')) me.perms = [...me.perms, 'ust_yonetici']; // Club yöneticisi (admin) POS'ta her zaman Üst Düzey Yönetici
   setCloudStaff(me);
   return me;
 }
@@ -172,7 +173,7 @@ export async function syncMenu() {
 
 
 // ---------- Personel (Club tek kaynak; POS Personel ekranı buraya yazar) ----------
-const ROLE_FROM_CLUB = { admin: 'yonetici', owner: 'yonetici', barista: 'mutfak', cook: 'mutfak', manager: 'yonetici', cashier: 'kasiyer', waiter: 'garson', kitchen: 'mutfak', courier: 'kurye' };
+const ROLE_FROM_CLUB = { admin: 'ust', owner: 'yonetici', barista: 'mutfak', cook: 'mutfak', manager: 'yonetici', cashier: 'kasiyer', waiter: 'garson', kitchen: 'mutfak', courier: 'kurye' };
 const ROLE_TO_CLUB = (x) => (x.role === 'ust' || x.role === 'yonetici' ? 'manager' : x.role === 'kasiyer' ? 'cashier' : x.role === 'garson' ? 'waiter' : x.role === 'mutfak' ? 'kitchen' : x.role === 'kurye' ? 'courier' : ((x.perms || []).includes('calisan_duzenle') ? 'manager' : 'cashier'));
 export async function cloudStaffList() {
   const l = await fsList('staff');
