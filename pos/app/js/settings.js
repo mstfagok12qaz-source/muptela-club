@@ -321,7 +321,7 @@ function staffModal(st) {
   const name = h('input', { class: 'inp', value: x.name, oninput: (e) => { x.name = e.target.value; } });
   const user = h('input', { class: 'inp', value: x.username || '', autocapitalize: 'none', autocomplete: 'off', placeholder: 'örn. mehmet', oninput: (e) => { x.username = e.target.value.replace(/\s/g, '').toLocaleLowerCase('tr'); e.target.value = x.username; } });
   const mail = h('input', { class: 'inp', type: 'email', value: x.email || '', placeholder: 'İsteğe bağlı', autocapitalize: 'none', oninput: (e) => { x.email = e.target.value.trim().toLocaleLowerCase('tr'); } });
-  const pass = h('input', { class: 'inp', type: 'password', autocomplete: 'new-password', placeholder: x.passHash ? '•••••• (değiştirmek için yeni şifre)' : 'En az 4 karakter', oninput: (e) => { newPass = e.target.value; } });
+  const pass = h('input', { class: 'inp', type: 'password', autocomplete: 'new-password', placeholder: x.passHash || x.cloud ? '•••••• (değiştirmek için yeni şifre, en az 6 karakter)' : (cloudOn() ? 'En az 6 karakter' : 'En az 4 karakter'), oninput: (e) => { newPass = e.target.value; } });
   const eye = h('button', { type: 'button', class: 'pw-eye', onclick: () => { pass.type = pass.type === 'password' ? 'text' : 'password'; } }, '\u{1F441}');
   const pin = h('input', { class: 'inp', type: 'password', inputmode: 'numeric', maxlength: 4, placeholder: x.pinHash ? '•••• (değiştirmek için yeni 4 hane)' : 'İsteğe bağlı 4 haneli PIN', oninput: (e) => { newPin = e.target.value.replace(/\D/g, '').slice(0, 4); e.target.value = newPin; } });
   const time = (key) => h('input', { class: 'inp', type: 'time', value: x[key] || '', onchange: (e) => { x[key] = e.target.value; } });

@@ -76,6 +76,7 @@ module.exports = (deps) => {
       if (r.ok) { const j = await r.json(); out = { idToken: j.idToken, refreshToken: j.refreshToken, localId: j.localId, expiresIn: j.expiresIn }; }
     }
     if (!out) {
+      console.warn('kullaniciGiris reddedildi:', username, !st ? 'staff kaydı yok' : st.active !== true ? 'pasif' : !st.email ? 'e-posta alanı yok' : 'şifre/anahtar hatası');
       const fresh = now - td.at >= WINDOW;
       await tRef.set({ n: fresh ? 1 : td.n + 1, at: fresh ? now : td.at });
       throw new HttpsError('permission-denied', 'Kullanıcı adı veya şifre hatalı.');
