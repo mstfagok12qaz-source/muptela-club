@@ -64,3 +64,9 @@ Ayarlar › Kurye › "Club kurye hesabı eşleştirme": kuryeyi Club'taki "Kury
 - POS artık garson, mutfak, barista, aşçı ve (eski) işletme sahibi hesaplarıyla da girişe izin verir (mutfak yetkisi / müdür yetkisi). Kurye uygulaması Club'ta kalır.
 - Club'ta yalnızca: QR tarama, müşteri takibi, sadakat, ödül & kampanya, bildirim, QR afişi ve "POS" sekmesi (direkt POS'a girer). Sipariş, masa, menü, muhasebe, kayıtlar, personel, yazıcı ve sıfırlama POS'tadır.
 - Gel-Al / Paket açma-kapama ve saatleri POS'ta: Yönetim › Gel-Al / Paket Ayarı.
+
+## 0.9.3 – Otomatik güncelleme
+- Windows programı artık açılışta ve 30 dakikada bir GitHub sürümlerinden yeni sürüm arar, arka planda indirir; hazır olunca "Şimdi yeniden başlat / Sonra" sorar ("Sonra" derseniz kapanırken kurulur).
+- Bu sürüm bir kez elle kurulmalıdır; sonraki sürümler kendiliğinden gelir.
+- Yeni sürüm çıkarmak: `pos/package.json` içindeki `version` artırılır, `git push` yapılır. GitHub Actions kurulum dosyasını üretir ve "Releases" bölümüne yayınlar.
+- Güncellemenin çalışması için depo herkese açık (public) olmalı ya da sürümler ayrı bir herkese açık depoya yayınlanmalıdır.

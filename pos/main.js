@@ -13,6 +13,25 @@ let serverPort = 0;
 const APP_DIR = path.join(__dirname, 'app');
 const dataFile = () => path.join(app.getPath('userData'), 'pos-data.json');
 
+
+// ---------- Otomatik güncelleme (GitHub sürümleri) ----------
+// Kurulu program açılışta ve 30 dakikada bir yeni sürümü arar, arka planda indirir.
+// Kasa hizmet verirken yeniden başlatılmaz: indirme bitince sorulur; "Sonra" derseniz program kapanırken kurulur.
+function initUpdater() {
+  if (!app.isPackaged) return;
+  let au; try { au = require('electron-updater').autoUpdater; } catch { return; }
+  au.autoDownload = true; au.autoInstallOnAppQuit = true; au.logger = null;
+  au.on('update-downloaded', async (info) => {
+    try {
+      const r = await dialog.showMessageBox(win || undefined, { type: 'info', buttons: ['Şimdi yeniden başlat', 'Sonra (kapanırken kurulsun)'], defaultId: 1, cancelId: 1, title: 'Müptela POS güncellemesi', message: `Yeni sürüm hazır: ${info.version}`, detail: 'Hesaplar kaybolmaz. Yoğun saatteyseniz "Sonra" deyin; program kapanırken kendiliğinden kurulur.' });
+      if (r.response === 0) au.quitAndInstall();
+    } catch { /* yok say */ }
+  });
+  au.on('error', () => { /* internet yok / sürüm bulunamadı: sessizce geç */ });
+  const check = () => { try { au.checkForUpdates().catch(() => {}); } catch { /* yok say */ } };
+  setTimeout(check, 15000); setInterval(check, 30 * 60 * 1000);
+}
+
 function createWindow() {
   Menu.setApplicationMenu(null);
   win = new BrowserWindow({
@@ -231,7 +250,7 @@ app.whenReady().then(async () => {
     srv.on('error', reject);
     srv.listen(0, '127.0.0.1', () => { serverPort = srv.address().port; resolve(); });
   });
-  createWindow();
+  createWindow(); initUpdater();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
 

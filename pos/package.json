@@ -1,7 +1,7 @@
 {
   "name": "muptela-pos",
   "productName": "Müptela POS",
-  "version": "0.9.2",
+  "version": "0.9.3",
   "description": "Müptela Consept Cafe kasa (POS) programı",
   "main": "main.js",
   "author": "Müptela Consept Cafe",
@@ -18,10 +18,27 @@
     "appId": "com.muptela.pos",
     "productName": "Müptela POS",
     "copyright": "Müptela Consept Cafe",
-    "directories": { "output": "dist", "buildResources": "build" },
-    "files": ["main.js", "tgo.js", "preload.js", "app/**/*", "cert/*", "package.json"],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "tgo.js",
+      "preload.js",
+      "app/**/*",
+      "cert/*",
+      "package.json"
+    ],
     "win": {
-      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "icon": "build/icon.ico",
       "artifactName": "Muptela-POS-Kurulum-${version}.${ext}"
     },
@@ -33,6 +50,17 @@
       "createStartMenuShortcut": true,
       "shortcutName": "Müptela POS",
       "language": "1055"
-    }
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "mstfagok12qaz-source",
+        "repo": "muptela-club",
+        "releaseType": "release"
+      }
+    ]
+  },
+  "dependencies": {
+    "electron-updater": "^6.3.9"
   }
 }
