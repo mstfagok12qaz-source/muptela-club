@@ -41,3 +41,4 @@ jobs:
           name: Muptela-POS-Kurulum
           path: pos/dist/*.exe
           if-no-files-found: error
+
