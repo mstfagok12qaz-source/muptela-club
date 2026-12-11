@@ -10,7 +10,7 @@
     "yayinla": "vite build && firebase deploy --only hosting,firestore",
     "bildirim-yayinla": "firebase deploy --only functions",
     "pos-ayar-test": "node club-asama2/scripts/pos-ayar.mjs test",
-    "test-yayinla": "vite build --mode test && node club-asama2/scripts/pos-kopyala.mjs test && firebase deploy --only hosting,firestore,functions --project test",
+    "test-yayinla": "vite build --mode test && node club-asama2/scripts/pos-kopyala.mjs test && firebase deploy --only hosting,firestore,functions --project test --config firebase.test.json",
     "canli-yayinla": "vite build && firebase deploy --only hosting,firestore,functions --project default"
   },
   "dependencies": {
