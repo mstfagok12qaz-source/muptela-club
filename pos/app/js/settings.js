@@ -153,7 +153,14 @@ function itemModal(item, catId) {
       rowSwitch('Favori ürün (Favoriler sekmesinde görünür)', null, !!it.fav, (v) => { it.fav = v; }),
       rowSwitch('Porsiyon seçimi (1 / 1,5 / yarım)', null, !!it.portions, (v) => { it.portions = v; }),
       getData().optionTemplates.length ? field('Hazır seçenek grubu ekle', sel([['', 'Seçin…'], ...getData().optionTemplates.map((t) => [t.id, t.name])], '', (v) => { const t = getData().optionTemplates.find((q) => q.id === v); if (t) { opt.value = (opt.value.trim() ? opt.value.trim() + '\n\n' : '') + groupsToText([t]); } })) : null,
-      field('Seçenek grupları', opt, 'Satır başına bir seçenek. "# Grup adı" başlık; sonuna * = zorunlu, + = birden fazla seçilebilir. Ek ücret için "Ad | 5".'),
+      h('div', { class: 'card', style: { background: 'var(--card2, #f7f3e8)' } },
+        h('b', null, 'Müşteriye sorulacak sorular (bu ürüne özel)'),
+        h('p', { class: 'lead', style: { margin: '4px 0 8px' } }, 'Ürün sepete eklenirken bu sorular çıkar. Örnek: "Kahveniz nasıl olsun?" → Sade / Orta / Şekerli.'),
+        h('div', { class: 'tools', style: { margin: '0 0 8px' } },
+          h('button', { class: 'btn sm', onclick: () => { opt.value = (opt.value.trim() ? opt.value.trim() + '\n\n' : '') + '# Soru adı *\nSeçenek 1\nSeçenek 2\nSeçenek 3'; opt.focus(); } }, '+ Zorunlu soru ekle (tek seçim)'),
+          h('button', { class: 'btn sm', onclick: () => { opt.value = (opt.value.trim() ? opt.value.trim() + '\n\n' : '') + '# Ekstralar +\nSüt | 5\nKaramel | 10'; opt.focus(); } }, '+ İsteğe bağlı ekstra ekle (çoklu seçim, ek ücretli)')),
+        opt,
+        h('small', { style: { color: 'var(--mut)' } }, '"# Soru adı" başlıktır. Sonuna * koyarsanız cevap zorunlu olur, + koyarsanız birden fazla seçilebilir. Her satır bir seçenektir; ek ücret için "Ad | 5" yazın.')),
       rowSwitch('Satışta', null, it.active !== false, (v) => { it.active = v; }), rowSwitch('Stokta var (kapatılırsa satılamaz)', null, it.available !== false, (v) => { it.available = v; }));
   }
   draw();

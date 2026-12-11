@@ -4,6 +4,7 @@ import { staffName } from './auth.js';
 import { S, getData, mutate, logAct, ticketById, itemById, catById, sortedCats, lineTotal, ticketSub, ticketTotal, ticketPaid, ticketRemaining, openTickets } from './store.js';
 import { icon, toast, openModal, confirmBox, promptBox } from './ui.js';
 import { printReceipt, sendKitchen } from './print.js';
+import { askPrint } from './printask.js';
 import { openPayment, closeTicket } from './payment.js';
 import { go } from './main.js';
 import { can } from './auth.js';
@@ -46,7 +47,8 @@ function openItemModal(tid, item, line) {
   const body = h('div');
   let m;
   function draw() {
-    body.replaceChildren(
+    const put = (...k) => body.replaceChildren(...k.flat().filter(Boolean)); // null eleman "null" yazısı olmasın
+    put(
       h('div', { class: 'qtyrow' }, [1, 2, 3, 4, 5].map((n) => h('button', { class: qty === n ? 'on' : '', onclick: () => { qty = n; draw(); } }, n))),
       h('div', { class: 'two', style: { marginBottom: '10px' } },
         h('label', { class: 'fld' }, h('span', { class: 'fld-l' }, 'Adet'), h('input', { type: 'number', min: 1, class: 'inp', value: qty, onchange: (e) => { qty = Math.max(1, parseInt(e.target.value) || 1); draw(); } })),
@@ -146,7 +148,15 @@ export function renderTicket(id) {
   if (!curCat || !cats.some((c) => c.id === curCat)) curCat = cats[0] ? cats[0].id : null;
   const d = getData();
 
-  const back = async () => { if (S().autoKitchen && t.lines.length) await sendKitchenToast(id); go('#/tables'); };
+  const back = async () => {
+    const unsent = t.lines.filter((l) => l.qty > (l.sentQty || 0));
+    if (S().autoKitchen && unsent.length) {
+      const n = unsent.reduce((a, l) => a + l.qty - (l.sentQty || 0), 0);
+      if (!(await confirmBox(`${n} ürün mutfağa / bara gönderilecek. Siparişleri onaylıyor musunuz?`, { title: 'Sipariş onayı', okText: 'Onayla ve gönder', cancelText: 'Düzenlemeye devam' }))) return;
+      await sendKitchenToast(id);
+    }
+    go('#/tables');
+  };
 
   const hasFav = d.items.some((i) => i.fav && i.active !== false);
   const favBtn = hasFav ? h('button', { class: 'cat' + (favTab && !query ? ' on' : ''), style: { background: 'linear-gradient(135deg,#C8A24A,#8f6f1f)' }, onclick: () => { favTab = true; query = ''; go(location.hash); } }, h('span', { class: 'cd' }, '★'), h('span', null, 'Favoriler')) : null;
@@ -186,7 +196,7 @@ export function renderTicket(id) {
         h('button', { onclick: () => otherMenu(t) }, icon('more'), 'Diğer'),
         h('button', { onclick: () => (can('tasima') ? moveTable(t) : toast('Bu işlem için yetkiniz yok.', 'err')) }, icon('move'), 'Taşı'),
         h('button', { onclick: () => (can('odeme') ? toCari(t) : toast('Bu işlem için yetkiniz yok.', 'err')) }, icon('user2'), 'Cariye'),
-        h('button', { onclick: async () => { const r = await printReceipt(ticketById(id)); toast(r.ok ? 'Adisyon gönderildi' : r.error, r.ok ? 'ok' : 'err'); } }, icon('print'), 'Yazdır'))));
+        h('button', { onclick: () => askPrint(ticketById(id)) }, icon('print'), 'Yazdır'))));
   const cnt = t.lines.reduce((a, l) => a + l.qty, 0);
   const mbar = h('div', { class: 'mbar' }, mTab === 'prod'
     ? h('button', { class: 'btn-take', id: 'm-order', onclick: () => { mTab = 'order'; go(location.hash); } }, icon('card'), `Sipariş (${cnt}) · ${tl(ticketTotal(t))}`)

@@ -2,7 +2,7 @@
 import { h, tl, tlShort, agoText } from './util.js';
 import { S, getData, mutate, openTickets, ticketTotal, newTicket, ticketById } from './store.js';
 import { icon, toast, promptBox } from './ui.js';
-import { printReceipt } from './print.js';
+import { askPrint } from './printask.js';
 import { openPayment } from './payment.js';
 import { go } from './main.js';
 import { can, can2, currentStaff } from './auth.js';
@@ -26,7 +26,7 @@ function card(t) {
     h('div', { class: 'tot' }, tl(ticketTotal(t))),
     h('div', { class: 'acts' },
       can('odeme') ? h('button', { class: 'btn-pay', onclick: (e) => { e.stopPropagation(); openPayment(t.id); } }, icon('card'), 'Öde') : null,
-      h('button', { class: 'btn-prt', title: 'Adisyon yazdır', onclick: async (e) => { e.stopPropagation(); const r = await printReceipt(ticketById(t.id)); toast(r.ok ? 'Adisyon gönderildi' : r.error, r.ok ? 'ok' : 'err'); } }, icon('print'))));
+      h('button', { class: 'btn-prt', title: 'Adisyon yazdır', onclick: (e) => { e.stopPropagation(); askPrint(ticketById(t.id)); } }, icon('print'))));
 }
 
 export function renderTables(area) {

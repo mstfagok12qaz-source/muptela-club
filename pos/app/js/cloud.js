@@ -114,6 +114,23 @@ export const clubSignOut = () => new Promise((resolve) => {
     setTimeout(resolve, 1500);
   } catch { resolve(); }
 });
+// Kullanıcının kendi adı / şifresi (Hesap Ayarları)
+export async function cloudUpdateAccount({ name, password }) {
+  await callFn('hesapGuncelle', { name: name || '', password: password || '' });
+  if (name && me) { me = { ...me, name }; setCloudStaff(me); }
+}
+// Şifremi unuttum: gerçek e-postalı hesaplara sıfırlama bağlantısı gönderir (kullanıcı adlı personel için yöneticiye yönlendirir)
+export async function cloudForgot(idOrMail) {
+  const v = String(idOrMail || '').trim();
+  if (!C().apiKey) return { ok: false, error: 'Club bağlantısı yapılmamış.' };
+  if (!v.includes('@') || /@personel\.muptela\.local$/i.test(v)) return { ok: true, info: 'Kullanıcı adıyla giriş yapan personelin e-postası olmadığı için şifreyi yöneticiniz belirler: POS › Personel Yönetimi › personeli seçip yeni şifre yazın.' };
+  try {
+    const r = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${encodeURIComponent(C().apiKey)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ requestType: 'PASSWORD_RESET', email: v }) });
+    if (!r.ok) { const j = await r.json().catch(() => ({})); const m = (j.error && j.error.message) || ''; if (/EMAIL_NOT_FOUND/.test(m)) return { ok: true, info: 'Bu e-posta kayıtlıysa sıfırlama bağlantısı gönderildi. Spam klasörüne de bakın.' }; return { ok: false, error: 'Gönderilemedi: ' + (m || r.status) }; }
+    return { ok: true, info: 'Sıfırlama bağlantısı e-postanıza gönderildi. Spam klasörüne de bakın.' };
+  } catch { return { ok: false, error: 'İnternet bağlantısı yok.' }; }
+}
+
 export function cloudLogout() {
   stopSync(); tok = { id: '', exp: 0 }; me = null; setCloudStaff(null);
   mutate((d) => { d.settings.cloud.refreshToken = ''; }, { silent: true });
@@ -393,6 +410,7 @@ export function renderCloudLogin(onOk) {
   const err = h('div', { class: 'login-err' }); const em = h('input', { class: 'inp', type: 'text', autocapitalize: 'none', autocomplete: 'username', placeholder: 'Kullanıcı adı', value: C().email || '' });
   const pw = h('input', { class: 'inp', type: 'password', autocomplete: 'current-password', placeholder: 'Şifre' }); const btn = h('button', { class: 'btn primary', style: { width: '100%' } }, 'Giriş yap');
   const go = async () => { btn.disabled = true; err.textContent = ''; const r = await cloudLogin(em.value.trim(), pw.value); btn.disabled = false; pw.value = ''; if (r.ok) onOk(); else err.textContent = r.error; };
+  const fg = h('button', { class: 'btn ghost', type: 'button', style: { width: '100%', marginTop: '8px' }, onclick: async () => { const r = await cloudForgot(em.value); err.style.color = r.ok ? 'var(--green, #2e7d32)' : ''; err.textContent = r.ok ? r.info : r.error; if (!em.value.trim()) { err.style.color = ''; err.textContent = 'Önce e-posta veya kullanıcı adınızı yazın.'; } } }, 'Şifremi unuttum');
   btn.onclick = go; pw.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
-  return h('div', { class: 'login' }, h('div', { class: 'login-card' }, h('img', { src: 'assets/logo.png', alt: '', style: { width: '72px', borderRadius: '14px' } }), h('h2', null, 'Müptela POS'), h('p', { class: 'lead' }, 'Club personel hesabınızla giriş yapın.'), em, pw, err, btn));
+  return h('div', { class: 'login' }, h('div', { class: 'login-card' }, h('img', { src: 'assets/logo.png', alt: '', style: { width: '72px', borderRadius: '14px' } }), h('h2', null, 'Müptela POS'), h('p', { class: 'lead' }, 'Club personel hesabınızla giriş yapın.'), em, pw, err, btn, fg));
 }

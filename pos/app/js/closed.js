@@ -3,7 +3,7 @@ import { h, tl, dateText, timeText } from './util.js';
 import { getData, mutate, logAct, ticketTotal } from './store.js';
 import { toast, confirmBox } from './ui.js';
 import { saveTextFile } from './native.js';
-import { printReceipt } from './print.js';
+import { askPrint } from './printask.js';
 import { can, can2 } from './auth.js';
 import { go } from './main.js';
 import { cancelReason, recordDelete, realCancels, allDeletes } from './reasons.js';
@@ -92,7 +92,7 @@ export function renderClosed() {
         ...t.payments.map((p) => h('div', { class: 'cl-row' }, h('div', { style: { flex: 1 } }, h('div', null, p.methodName), h('small', null, `${p.at ? dateText(p.at) + ' ' + timeText(p.at) : ''}${p.reason ? ' · ' + p.reason : ''}`)), h('b', null, tl(p.amountKurus)))),
         h('div', { class: 'cl-total' }, h('span', null, 'Toplam:'), h('b', null, tl(paidOf(t))))),
       h('div', { class: 'tools', style: { marginTop: '12px' } },
-        h('button', { class: 'btn', style: { background: '#2b3544', color: '#fff' }, onclick: async () => { const r = await printReceipt(t); toast(r.ok ? 'Fiş gönderildi' : r.error, r.ok ? 'ok' : 'err'); } }, '🖨 Yazdır'),
+        h('button', { class: 'btn', style: { background: '#2b3544', color: '#fff' }, onclick: () => askPrint(t) }, '🖨 Yazdır'),
         can2('kapanan_sil') ? h('button', { class: 'btn danger', onclick: () => delTicket(t) }, '🗑 Sil') : null,
         can2('kapanan_duzenle') ? h('button', { class: 'btn primary', style: { flex: 1 }, onclick: () => reopen(t) }, '↻ Geri Aç') : null));
   }

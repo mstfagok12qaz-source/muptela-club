@@ -86,6 +86,17 @@ export function renderReports() {
       h('div', { class: 'card' }, h('b', null, 'Saatlik satış'), bars(hours, tlShort, 'var(--blue)')),
       h('div', { class: 'card' }, h('b', null, 'Alanlara göre'), bars(Object.entries(R.byArea).sort((a, b) => b[1] - a[1]), tl, 'var(--or2)')),
       h('div', { class: 'card' }, h('b', null, 'Personel'), bars(Object.entries(R.byStaff).sort((a, b) => b[1] - a[1]), tl, 'var(--red)'))),
+    (() => { // Çalışan performansı: hesabı açan çalışana göre
+      const P = {}; const row = (n) => (P[n] ||= { n, count: 0, total: 0, items: 0, disc: 0, cancel: 0, cancelTl: 0, prod: {} });
+      for (const t of R.closed) { const e = row(t.staff || '—'); const tot = ticketTotal(t); e.count++; e.total += tot; e.disc += t.discountKurus || 0; for (const l of t.lines) { e.items += l.qty; e.prod[l.name] = (e.prod[l.name] || 0) + l.qty; } }
+      for (const c of cn) { const e = row(c.staff || '—'); e.cancel++; e.cancelTl += c.amountKurus || 0; }
+      const rows = Object.values(P).sort((a, b) => b.total - a.total);
+      if (!rows.length) return null;
+      const best = (e) => { const x = Object.entries(e.prod).sort((a, b) => b[1] - a[1])[0]; return x ? `${x[0]} (${x[1]})` : '—'; };
+      return h('div', { class: 'card', style: { marginTop: '12px', overflowX: 'auto' } }, h('b', null, 'Çalışan performansı'),
+        h('table', { class: 'tbl' }, h('thead', null, h('tr', null, ['Çalışan', 'Hesap', 'Ciro', 'Ort. hesap', 'Ürün', 'İndirim', 'İptal', 'En çok sattığı'].map((x) => h('th', null, x)))),
+          h('tbody', null, rows.map((e) => h('tr', null, h('td', null, h('b', null, e.n)), h('td', null, e.count), h('td', null, tl(e.total)), h('td', null, tl(e.count ? Math.round(e.total / e.count) : 0)), h('td', null, e.items), h('td', null, e.disc ? tl(e.disc) : '—'), h('td', null, e.cancel ? `${e.cancel} · ${tl(e.cancelTl)}` : '—'), h('td', null, best(e)))))));
+    })(),
     (() => { if (!can('ust')) return null; const by = {}; (dd.logs || []).filter((l) => l.action === 'Kapanan hesap geri açıldı' && inR({ at: l.at })).forEach((l) => { by[l.staff || '—'] = (by[l.staff || '—'] || 0) + 1; }); const rows = Object.entries(by).sort((a, b) => b[1] - a[1]); return h('div', { class: 'card' }, h('b', null, '↩ Geri açılan hesaplar (kişi başı)'), rows.length ? rows.map(([n, c]) => h('div', { class: 'kv' }, h('span', null, n), h('b', null, c + ' kez'))) : h('div', { class: 'hint' }, 'Bu aralıkta geri açma yok.')); })(),
     (() => { const by = {}; R.closed.forEach((t) => t.payments.filter((p) => p.byCourier).forEach((p) => { const e = (by[p.byCourier] ||= {}); e[p.methodName] = (e[p.methodName] || 0) + p.amountKurus; })); const rows = Object.entries(by); return rows.length ? h('div', { class: 'card' }, h('b', null, '🛵 Kurye tahsilatı (kapıda)'), ...rows.map(([n, m]) => h('div', { class: 'kv' }, h('span', null, n), h('span', null, Object.entries(m).map(([k, v]) => `${k}: ${tl(v)}`).join(' · '))))) : null; })(),
     h('div', { class: 'card' }, h('div', { class: 'kv' }, h('span', null, 'Cari hesaplarda toplam alacak (tüm zamanlar)'), h('b', null, tl(cari)))));

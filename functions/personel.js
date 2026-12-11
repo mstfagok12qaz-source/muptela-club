@@ -83,7 +83,21 @@ module.exports = (deps) => {
     if (t.exists) await tRef.delete();
     return out;
   });
-  return { personelKaydet, kullaniciGiris };
+  // Kullanıcının kendi adını / şifresini değiştirmesi (POS > Hesap Ayarları). Yetki, rol ve kullanıcı adı buradan değişmez.
+  const hesapGuncelle = onCall(async (req) => {
+    if (!req.auth) throw new HttpsError('unauthenticated', 'Giriş gerekli.');
+    const me = await staffOf(req.auth.uid);
+    if (!me) throw new HttpsError('permission-denied', 'Personel kaydınız bulunamadı.');
+    const d = req.data || {}; const name = str(d.name, 60).trim(); const pass = str(d.password, 100);
+    if (!name && !pass) throw bad('Değiştirilecek bir şey yok.');
+    if (pass && pass.length < 6) throw bad('Şifre en az 6 karakter olmalı.');
+    const patch = {}; if (pass) patch.password = pass; if (name) patch.displayName = name;
+    await auth.updateUser(req.auth.uid, patch);
+    if (name) await db.doc(`staff/${req.auth.uid}`).set({ name, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    await db.collection('auditLogs').add({ action: 'hesap_guncelle', detail: `${name ? 'ad ' : ''}${pass ? 'şifre' : ''}`.trim(), staffId: req.auth.uid, staffName: name || me.name || '', createdAt: FieldValue.serverTimestamp() });
+    return { ok: true };
+  });
+  return { personelKaydet, kullaniciGiris, hesapGuncelle };
 };
 module.exports.cleanStaff = cleanStaff;
 module.exports.emailOf = emailOf;

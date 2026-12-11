@@ -70,3 +70,11 @@ Ayarlar › Kurye › "Club kurye hesabı eşleştirme": kuryeyi Club'taki "Kury
 - Bu sürüm bir kez elle kurulmalıdır; sonraki sürümler kendiliğinden gelir.
 - Yeni sürüm çıkarmak: `pos/package.json` içindeki `version` artırılır, `git push` yapılır. GitHub Actions kurulum dosyasını üretir ve "Releases" bölümüne yayınlar.
 - Güncellemenin çalışması için depo herkese açık (public) olmalı ya da sürümler ayrı bir herkese açık depoya yayınlanmalıdır.
+
+## 0.9.4
+- Hesap ayarları (ad + şifre) artık POS'tan değişir (`hesapGuncelle` fonksiyonu → functions deploy gerekir).
+- Sipariş gönderirken "Siparişleri onaylıyor musunuz?" penceresi.
+- Yazdır: hangi yazıcıdan çıkacağı sorulur; kategori yazıcıları (içecek→bar, tatlı→kasa) Ayarlar › Kategoriler'den.
+- Ürüne özel müşteri soruları: Ürünler › ürün › "Müşteriye sorulacak sorular".
+- Giriş ekranında "Şifremi unuttum" (e-posta hesapları). Kullanıcı adlı personelin şifresini yönetici Personel'den belirler.
+- Raporlar: Çalışan performansı tablosu.

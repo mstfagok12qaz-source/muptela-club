@@ -96,16 +96,16 @@ async function send(printer, kind, vars, htmlBody) {
 
 export async function printReceipt(t, opts = {}) {
   const s = S();
-  const p = pickPrinter(s.receiptPrinterId);
+  const p = pickPrinter(opts.printerId || s.receiptPrinterId);
   if (!p) return { ok: false, error: 'Fiş yazıcısı tanımlı değil. Ayarlar > Yazıcılar bölümünden ekleyin.' };
   const v = receiptVars(t, opts);
   return send(p, 'receipt', v, renderTemplate(s.receiptTemplate, v));
 }
 
 // Mutfak/bar fişi: yalnızca henüz gönderilmemiş satırlar, kategoriye atanmış yazıcıya göre gruplanır.
-export async function printKitchenNew(t) {
+export async function printKitchenNew(t, opts = {}) {
   const s = S(); const d = getData();
-  const fresh = t.lines.filter((l) => l.qty > (l.sentQty || 0)).map((l) => ({ ...l, qty: l.qty - (l.sentQty || 0) }));
+  const fresh = opts.all ? t.lines.filter((l) => l.qty > 0).map((l) => ({ ...l })) : t.lines.filter((l) => l.qty > (l.sentQty || 0)).map((l) => ({ ...l, qty: l.qty - (l.sentQty || 0) }));
   if (!fresh.length) return { ok: true, sent: [], errors: [] };
   if (!d.printers.some((p) => p.active !== false)) return { ok: true, sent: fresh.map((l) => l.lid), errors: [], noPrinter: true };
   const groups = new Map();

@@ -139,7 +139,11 @@ export function accountModal() {
   const f = (l, el) => h('label', { class: 'field' }, h('span', null, l), el);
   const card = (t, ...k) => h('div', { class: 'card' }, h('b', null, t), ...k);
   if (cloud) {
-    body.append(card('Hesap Bilgileri', h('div', null, me.name), h('div', { class: 'hint' }, 'Bu hesap Müptela Club ile bağlı. Ad, kullanıcı adı ve şifre Club yöneticisi tarafından değiştirilir.')));
+    const nm = inp('text', '', me.name); const p1 = inp('password', 'Yeni şifre (en az 6 karakter)'); const p2 = inp('password', 'Yeni şifre tekrar');
+    const doSave = async (patch, ok) => { try { const { cloudUpdateAccount } = await import('./cloud.js'); await cloudUpdateAccount(patch); toast(ok); } catch (e) { toast('Kaydedilemedi: ' + (e.message || e), 'err'); } };
+    body.append(
+      card('Hesap Bilgileri', f('Ad Soyad', nm), h('div', { class: 'hint' }, 'Kullanıcı adı ve yetkiler yöneticiniz tarafından değiştirilir.'), h('button', { class: 'btn primary', onclick: () => { if (!nm.value.trim()) { toast('Ad boş olamaz.', 'err'); return; } doSave({ name: nm.value.trim() }, 'Adınız güncellendi.'); } }, 'Kaydet')),
+      card('Şifre Değiştir', f('Yeni şifre', p1), f('Yeni şifre tekrar', p2), h('button', { class: 'btn primary', onclick: () => { if (p1.value.length < 6) { toast('Şifre en az 6 karakter olmalı.', 'err'); return; } if (p1.value !== p2.value) { toast('Şifreler aynı değil.', 'err'); return; } doSave({ password: p1.value }, 'Şifreniz değişti. Bir sonraki girişte yenisini kullanın.'); p1.value = ''; p2.value = ''; } }, 'Şifreyi değiştir')));
   } else {
     const nm = inp('text', '', me.name); const un = inp('text', 'kullanıcı adı', me.username || '');
     const cur1 = inp('password', 'Mevcut şifre'); const np = inp('password', 'Yeni şifre (en az 4 karakter)'); const np2 = inp('password', 'Yeni şifre tekrar');
