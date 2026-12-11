@@ -7,6 +7,9 @@ on:
       - 'pos/**'
       - '.github/workflows/pos-build.yml'
 
+permissions:
+  contents: write   # güncelleme sürümünü GitHub'a yayınlamak için
+
 jobs:
   build:
     runs-on: windows-latest
@@ -20,10 +23,17 @@ jobs:
           node-version: 20
       - name: Paketleri yükle
         run: npm install --no-audit --no-fund
-      - name: Windows kurulum dosyasını üret
-        run: npx electron-builder --win --publish never
+      - name: Yerel ağ (LAN) sertifikasını üret   # özel anahtar depoda tutulmaz, her derlemede yeniden üretilir
+        shell: bash
+        run: |
+          mkdir -p cert
+          openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -keyout cert/lan.key -out cert/lan.crt -subj "/CN=Muptela POS Yerel Ag"
+      - name: Windows kurulum dosyasını üret ve sürüm olarak yayınla
+        run: npx electron-builder --win --publish always
+        continue-on-error: true   # yayın başarısız olsa bile kurulum dosyası aşağıda yine indirilebilir
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - uses: actions/upload-artifact@v4
         with:
           name: Muptela-POS-Kurulum
