@@ -11,12 +11,16 @@ export function renderTemplate(tpl, ctx) {
   return out.replace(/\{\{(\w+)\}\}/g, (_, k) => esc(ctx[k] ?? ''));
 }
 
-export function htmlDoc(body, widthMm = 80) {
+export function htmlDoc(body, widthMm = 80, o = {}) {
   const w = Number(widthMm) || 80;
+  // Yazıcılar kağıdın tamamına basamaz (80 mm kağıtta ~72 mm): içerik bu alana sığdırılır, yoksa sağ taraf kesilir.
+  const safe = o.safeMm != null && o.safeMm !== '' ? Number(o.safeMm) : (w >= 80 ? 8 : 6);
+  const bw = Math.max(30, w - (Number.isFinite(safe) ? safe : 8)); const side = Number(o.sideMm) || 0; const fs = Number(o.fontPx) || 12; const bot = Number(o.bottomMm) || 0;
+  body = (o.header ? o.header : '') + body + (o.footer ? o.footer : '');
   return `<!doctype html><html><head><meta charset="utf-8"><style>
 @page{size:${w}mm auto;margin:0}
 *{box-sizing:border-box}
-body{margin:0;padding:2mm 3mm;width:${w}mm;font-family:Arial,"Segoe UI",sans-serif;font-size:12px;color:#000;line-height:1.25}
+body{margin:0;padding:2mm ${2 + side}mm ${2 + bot}mm 2mm;width:${bw}mm;overflow:hidden;word-break:break-word;font-family:Arial,"Segoe UI",sans-serif;font-size:${fs}px;color:#000;line-height:1.25}
 .row{display:flex;justify-content:space-between;gap:6px}.row span:first-child{flex:1}
 .c{text-align:center}.b{font-weight:700}.big{font-size:15px}.small{font-size:11px}.ind{padding-left:10px}
 hr{border:0;border-top:1px dashed #000;margin:4px 0}
@@ -88,10 +92,19 @@ function pickPrinter(id) {
   return d.printers.find((x) => x.active !== false) || null;
 }
 
-async function send(printer, kind, vars, htmlBody) {
-  const s = S();
+// Yazıcıya özel görünüm seçenekleri (notları/ek seçenekleri/fiyatı gizle, çalışan adı)
+function vp(v, p) {
+  const o = { ...v, lines: (v.lines || []).map((l) => ({ ...l })) };
+  if (p.hideNotes) { o.note = ''; o.lines.forEach((l) => { l.note = ''; }); }
+  if (p.hideOptions) o.lines.forEach((l) => { l.options = ''; });
+  if (p.hidePrice) { o.lines.forEach((l) => { l.price = ''; l.total = ''; }); }
+  if (p.showStaff === false) o.staff = '';
+  return o;
+}
+async function send(printer, kind, vars0, tpl) {
+  const s = S(); const vars = vp(vars0, printer); const htmlBody = renderTemplate(tpl, vars);
   if (printer.type === 'network') return printRaw({ ip: printer.ip, port: printer.port || 9100, bytes: escposBytes(kind, vars, printer) });
-  return printHtml({ html: htmlDoc(htmlBody, printer.paperMm || s.receiptWidthMm), deviceName: printer.deviceName || '', widthMm: printer.paperMm || s.receiptWidthMm, copies: printer.copies || 1, silent: !s.askBeforePrint });
+  return printHtml({ html: htmlDoc(htmlBody, printer.paperMm || s.receiptWidthMm, { safeMm: printer.safeMm, sideMm: printer.sideMm, fontPx: printer.fontPx, bottomMm: printer.bottomMm, header: printer.headerHtml, footer: printer.footerHtml }), deviceName: printer.deviceName || '', widthMm: printer.paperMm || s.receiptWidthMm, copies: printer.copies || 1, silent: kind === 'kitchen' ? true : !s.askBeforePrint });
 }
 
 export async function printReceipt(t, opts = {}) {
@@ -99,7 +112,7 @@ export async function printReceipt(t, opts = {}) {
   const p = pickPrinter(opts.printerId || s.receiptPrinterId);
   if (!p) return { ok: false, error: 'Fiş yazıcısı tanımlı değil. Ayarlar > Yazıcılar bölümünden ekleyin.' };
   const v = receiptVars(t, opts);
-  return send(p, 'receipt', v, renderTemplate(s.receiptTemplate, v));
+  return send(p, 'receipt', v, s.receiptTemplate);
 }
 
 // Mutfak/bar fişi: yalnızca henüz gönderilmemiş satırlar, kategoriye atanmış yazıcıya göre gruplanır.
@@ -119,7 +132,7 @@ export async function printKitchenNew(t, opts = {}) {
   const sent = []; const errors = [];
   for (const { p, lines } of groups.values()) {
     const v = kitchenVars(t, lines, p.name ? p.name.toLocaleUpperCase('tr') : 'MUTFAK');
-    const r = await send(p, 'kitchen', v, renderTemplate(s.kitchenTemplate, v));
+    const r = await send(p, 'kitchen', v, s.kitchenTemplate);
     if (r && r.ok) sent.push(...lines.map((l) => l.lid)); else errors.push(`${p.name}: ${(r && r.error) || 'hata'}`);
   }
   return { ok: !errors.length, sent, errors };
@@ -128,7 +141,7 @@ export async function printKitchenNew(t, opts = {}) {
 export async function testPrint(printer) {
   const s = S();
   const v = { business: s.business, header: 'YAZICI TESTİ', footer: 'Yazıcı çalışıyor ✓', date: dateText(), time: timeText(), ticketNo: 0, tableName: 'Test', staff: s.staffName, lines: [{ qty: 1, name: 'Deneme ürünü', total: tl(12500), options: 'Türkçe: ğüşiöçİĞÜŞÖÇ', note: '' }], subtotal: tl(12500), discount: '', total: tl(12500), payments: [], paid: '', change: '', remaining: '' };
-  return send(printer, 'receipt', v, renderTemplate(s.receiptTemplate, v));
+  return send(printer, 'receipt', v, s.receiptTemplate);
 }
 
 export const previewHtml = (tpl, vars, widthMm) => htmlDoc(renderTemplate(tpl, vars), widthMm);
@@ -140,10 +153,13 @@ export const sampleReceiptVars = () => ({
 });
 
 // Henüz gönderilmemiş satırları ilgili yazıcılara yollar ve gönderildi olarak işaretler.
+const inflight = new Set(); // aynı hesap için çift gönderimi önler
 export async function sendKitchen(id) {
   const t = ticketById(id);
   if (!t) return { ok: true, sent: [], errors: [] };
-  const r = await printKitchenNew(t);
+  if (inflight.has(id)) return { ok: true, sent: [], errors: [], busy: true };
+  inflight.add(id);
+  let r; try { r = await printKitchenNew(t); } finally { inflight.delete(id); }
   if (r.sent && r.sent.length) mutate((d) => { const x = d.tickets.find((k) => k.id === id); x.lines.forEach((l) => { if (r.sent.includes(l.lid)) l.sentQty = l.qty; }); }, { silent: true });
   return r;
 }

@@ -145,6 +145,7 @@ async function toCari(t) {
 export function renderTicket(id) {
   const t = ticketById(id);
   if (!t || t.status !== 'open') { setTimeout(() => go('#/tables'), 0); return h('div'); }
+  if (t.reopenBackup && !t.reopenTouched) setTimeout(() => mutate((d) => { const k = d.tickets.find((x) => x.id === id); if (k) k.reopenTouched = true; }, { silent: true }), 0); // geri açılan hesaba girildi: otomatik kapanma iptal
   const cats = sortedCats();
   if (!curCat || !cats.some((c) => c.id === curCat)) curCat = cats[0] ? cats[0].id : null;
   const d = getData();
@@ -153,8 +154,8 @@ export function renderTicket(id) {
     const unsent = t.lines.filter((l) => l.qty > (l.sentQty || 0));
     if (S().autoKitchen && unsent.length) {
       const n = unsent.reduce((a, l) => a + l.qty - (l.sentQty || 0), 0);
-      if (!(await confirmBox(`${n} ürün mutfağa / bara gönderilecek. Siparişleri onaylıyor musunuz?`, { title: 'Sipariş onayı', okText: 'Onayla ve gönder', cancelText: 'Düzenlemeye devam' }))) return;
-      await sendKitchenToast(id);
+      if (!(await confirmBox(`${n} ürün mutfağa / bara gönderilecek. Siparişleri onaylıyor musunuz?`, { title: 'Sipariş onayı', okText: 'Evet', cancelText: 'Hayır' }))) return;
+      sendKitchenToast(id); // arka planda: yazıcıyı beklemeden masalara dön
     }
     go('#/tables');
   };
@@ -269,8 +270,8 @@ export function renderTicket(id) {
           const sum = un.reduce((a, l) => a + dq(l) * ((l.priceKurus || 0) + (l.extraKurus || 0)), 0);
           return h('button', { class: 'btn-take', id: 'confirmord', style: { flex: 1, background: 'var(--blue, #2563eb)' }, onclick: async () => {
             const list = un.map((l) => `${dq(l)} × ${l.name}`).join(', ');
-            if (!(await confirmBox(`Yeni eklenenler mutfağa / bara gönderilecek: ${list}. Siparişleri onaylıyor musunuz?`, { title: 'Sipariş onayı', okText: 'Onayla ve gönder', cancelText: 'Düzenlemeye devam' }))) return;
-            const r = await sendKitchenToast(id); if (r && r.ok) { toast(r.noPrinter ? 'Tanımlı yazıcı yok; sipariş kaydedildi.' : 'Sipariş onaylandı ve gönderildi.'); go('#/tables'); } } }, `✓ Siparişleri Onayla: ${tl(sum)}`); })() ||
+            if (!(await confirmBox(`Yeni eklenenler mutfağa / bara gönderilecek: ${list}. Siparişleri onaylıyor musunuz?`, { title: 'Sipariş onayı', okText: 'Evet', cancelText: 'Hayır' }))) return;
+            go('#/tables'); sendKitchenToast(id).then((r) => { if (r && r.ok && !r.busy) toast(r.noPrinter ? 'Tanımlı yazıcı yok; sipariş kaydedildi.' : 'Sipariş onaylandı ve gönderildi.'); }); } }, `✓ Siparişleri Onayla: ${tl(sum)}`); })() ||
         (can('odeme') ? h('button', { class: 'btn-take', id: 'take', style: { flex: 1 }, disabled: !t.lines.length || rem <= 0, onclick: () => openPayment(id) }, icon('card'), `Ödeme Al: ${tl(rem || ticketTotal(t))}`) : h('div', { class: 'btn-take', style: { flex: 1, background: '#8a948e', cursor: 'default' } }, `Toplam: ${tl(ticketTotal(t))}`)),
         can('iptal') ? h('button', { class: 'btn-trash', title: 'Tüm satırları temizle', onclick: async () => { if (t.lines.length && await confirmBox('Tüm ürünler silinsin mi?', { danger: true, okText: 'Sil' })) { const reason = await cancelReason('Tüm ürünler'); if (reason === null) return; recordCancel({ what: 'Tüm satırlar silindi', ticket: t, amountKurus: ticketSub(t), reason }); mutate((x) => { x.tickets.find((k) => k.id === id).lines = []; }); } } }, icon('trash')) : null),
       h('div', { class: 'row4' },

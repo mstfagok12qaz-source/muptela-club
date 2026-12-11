@@ -13,6 +13,7 @@ const toLocal = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${p
 import { bizDay, bizDayOfLabel, shiftLabel } from './bizday.js';
 const f = { from: 0, to: 0, method: '', table: '', closer: '', opener: '', sort: 'kapanis' };
 let tab = 'kapanan'; let selId = null;
+export const sigOf = (t) => JSON.stringify([(t.lines || []).map((l) => [l.lid, l.qty, l.priceKurus]), (t.payments || []).length, t.discountKurus || 0]);
 const paidOf = (t) => t.payments.reduce((a, p) => a + p.amountKurus, 0);
 const methodsOf = (t) => [...new Set(t.payments.map((p) => p.methodName.split(' – ')[0]))];
 const csv = (rows) => '﻿' + rows.map((r) => r.map((x) => `"${String(x == null ? '' : x).replace(/"/g, '""')}"`).join(';')).join('\n');
@@ -102,9 +103,9 @@ export function renderClosed() {
     const re = new RegExp('^' + base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ' \\((\\d+)\\)$');
     let n = 0; x.tickets.forEach((k) => { const m = re.exec(k.name); if (m) n = Math.max(n, +m[1]); }); n++;
     const newName = `${base} (${n})`; const oldName = t.name;
-    mutate((z) => { const k = z.tickets.find((q) => q.id === t.id); k.status = 'open'; k.payments = []; k.name = newName; k.reopenSnap = ticketTotal(k); k.reopenedFrom = oldName; k.reopenedAt = Date.now(); delete k.closedAt; delete k.closedBy; });
+    mutate((z) => { const k = z.tickets.find((q) => q.id === t.id); k.reopenBackup = { payments: JSON.parse(JSON.stringify(k.payments || [])), name: oldName, closedAt: k.closedAt, closedBy: k.closedBy }; delete k.reopenTouched; k.status = 'open'; k.payments = []; k.name = newName; k.reopenSnap = ticketTotal(k); k.reopenedFrom = oldName; k.reopenedAt = Date.now(); delete k.closedAt; delete k.closedBy; k.reopenSig = sigOf(k); });
     logAct('Kapanan hesap geri açıldı', `${oldName} → ${newName}`);
-    selId = null; toast(`"${newName}" olarak geri açıldı.`); draw();
+    selId = null; toast(`"${newName}" geri açıldı. 10 saniye içinde işlem yapmazsanız eski haliyle kapanır.`); go('#/tables');
   }
   async function delTicket(t) {
     if (!(await confirmBox('Bu hesap tamamen silinsin mi? Geri alınamaz.', { danger: true, okText: 'Sil' }))) return;

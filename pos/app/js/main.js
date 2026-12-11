@@ -18,7 +18,8 @@ import { toggleBell, bellPanel, unreadCount, checkNew } from './notif.js';
 import { renderClubEmbed, CLUB_TABS } from './clubview.js';
 import { initCloud, renderCloudLogin, cloudLogout, clubSignOut, cloudState } from './cloud.js';
 import { can, can2, loginRequired, isLoggedIn, currentStaff, logout, renderLogin, staffName, ROLES, accountModal, restoreSession } from './auth.js';
-import { setStaffNameFn, newTicket, logAct } from './store.js';
+import { setStaffNameFn, newTicket, logAct, mutate, getData } from './store.js';
+import { sigOf } from './closed.js';
 
 const app = document.getElementById('app');
 let clockEl = null;
@@ -27,7 +28,7 @@ export const go = (hash) => { if (location.hash === hash) render(); else locatio
 
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch { /* yok say */ } };
-const DOCKED = ['club', 'tables', 'kitchen', 'reports', 'cash', 'status', 'finance', 'logs', 'tasks', 'ai'];
+const DOCKED = ['club', 'settings', 'dayend', 'tables', 'kitchen', 'reports', 'cash', 'status', 'finance', 'logs', 'tasks', 'ai'];
 const mq = window.matchMedia('(max-width: 800px)');
 export const isMobile = () => mq.matches;
 let navOpen = lsGet('pos_nav') !== '0';
@@ -46,36 +47,38 @@ function sideNav(hash, close) {
   const isTables = dec === '' || dec === '#/tables' || (dec.startsWith('#/tables/') && !dec.includes('Paket Servis'));
   const st = currentStaff();
   const grp = (t) => h('div', { class: 'sn-h' }, t);
+  const settingsOn = dec.startsWith('#/settings') && !['#/settings/cari', '#/settings/kapanan', '#/settings/ozet', '#/settings/personel'].includes(dec);
   const gen = [
-    ...(can2('g_acik') ? [link('Açık Masalar', 'menu', '#/tables', isTables)] : []),
+    ...(can('raporlar') ? [link('Raporlar', 'star', '#/reports', at('#/reports'))] : []),
+    ...(can2('g_acik') ? [link('Masalar', 'menu', '#/tables', isTables)] : []),
     ...(can2('g_hizli') && can2('yeni_siparis') ? [link('Hızlı Sipariş', 'plus', () => go('#/ticket/' + newTicket({ name: 'Hızlı Satış', kind: 'hizli' })), false)] : []),
     ...(can2('g_hazirla') ? [link('Hazırlanacaklar', 'dots', () => { setKitchenTab('hazirla'); go('#/kitchen'); }, at('#/kitchen') && kitchenTab() === 'hazirla', pendingCount())] : []),
     ...(can2('g_teslim') ? [link('Teslim Edilecekler', 'check', () => { setKitchenTab('teslim'); go('#/kitchen'); }, at('#/kitchen') && kitchenTab() === 'teslim')] : []),
     ...(can2('g_paket') ? [link('Paket Servis', 'pack', '#/tables/' + encodeURIComponent('Paket Servis'), dec.includes('Paket Servis'))] : []),
-    ...(can('odeme') ? [link('Kasa', 'card', '#/cash', at('#/cash')), link('Gün Sonu', 'star', '#/dayend', at('#/dayend'))] : []),
-    ...(can('raporlar') ? [link('Raporlar', 'star', '#/reports', at('#/reports')), ...(can2('g_cari') ? [link('Cari Hesaplar', 'user2', '#/settings/cari', at('#/settings/cari'))] : []), link('Kapanan Masalar', 'check', '#/settings/kapanan', at('#/settings/kapanan')), link('Gün Sonu Özeti', 'star', '#/settings/ozet', at('#/settings/ozet'))] : []),
+    ...(can('raporlar') && can2('g_cari') ? [link('Cari Hesaplar', 'user2', '#/settings/cari', at('#/settings/cari'))] : []),
+    ...(can('odeme') || can('ayarlar') ? [link('Ürün Durumu', 'edit', '#/status', at('#/status'))] : []),
   ];
-  const yonItems = {
-    rapor: [
-      ...(can('finans') ? [link('Finans', 'card', '#/finance', at('#/finance'))] : []),
-      link('Görevler', 'check', '#/tasks', at('#/tasks')),
-      ...(S().aiEnabled && can('raporlar') ? [link('Asistan (YZ)', 'star', '#/ai', at('#/ai'))] : []),
-      ...(can('raporlar') && can2('g_log') ? [link('Loglar', 'eye', '#/logs', at('#/logs'))] : [])],
-    menu: [
-      ...(can('odeme') || can('ayarlar') ? [link('Ürün Durumu', 'edit', '#/status', at('#/status'))] : []),
-      ...(can('ayarlar') && can2('g_ayar') ? [link('Kategoriler', 'edit', '#/settings/kategoriler', at('#/settings/kategoriler')), link('Ürünler', 'plus', '#/settings/urunler', at('#/settings/urunler')), link('Ödeme Yöntemleri', 'card', '#/settings/odeme', at('#/settings/odeme'))] : [])],
-    club: S().cloudSync && can('ayarlar') ? [link(CLUB_TABS.sipay, 'pack', '#/club/sipay', at('#/club/sipay'))] : [],
-    sistem: [
-      ...(can('ayarlar') && can2('g_ayar') ? [link('Yazıcılar', 'print', '#/settings/yazicilar', at('#/settings/yazicilar')), link('Ayarlar', 'gear', '#/settings/genel', at('#/settings/genel'))] : []),
-      ...(can('personel') ? [link('Personel Yönetimi', 'user', '#/settings/personel', at('#/settings/personel'))] : [])],
-  };
-  // Açılıp kapanan menü grupları (durum bu cihazda hatırlanır)
-  const fold = (id, title, kids, sub) => { if (!kids.length) return null; const open = lsGet('pos_fold_' + id) !== '0'; return h('div', { class: 'sn-fold' + (sub ? ' sub' : '') }, h('button', { class: 'sn-h fold', onclick: () => { lsSet('pos_fold_' + id, open ? '0' : '1'); render(); } }, h('span', null, title), h('span', { class: 'chev' }, open ? '▾' : '▸')), open ? h('div', { class: 'sn-kids' }, ...kids) : null); };
-  const yonOk = !loginRequired() || can('ust') || (st && st.role === 'yonetici') || can2('g_yonetim');
-  const yon = yonOk ? [fold('rapor', 'Raporlama', yonItems.rapor, true), fold('menu', 'Menü & Ürünler', yonItems.menu, true), fold('club', 'Gel-Al / Paket', yonItems.club, true), fold('sistem', 'Sistem', yonItems.sistem, true)].filter(Boolean) : [];
+  // Açılıp kapanan ana madde (Finans, Personel Yönetimi): durum bu cihazda hatırlanır
+  const parent = (id, label, ic, kids, anyOn) => { if (!kids.length) return null; const open = lsGet('pos_fold_' + id) === '1' || (lsGet('pos_fold_' + id) === null && anyOn); return h('div', { class: 'sn-par' }, h('button', { class: 'sn' + (anyOn && !open ? ' on' : ''), onclick: () => { lsSet('pos_fold_' + id, open ? '0' : '1'); render(); } }, icon(ic), h('span', { class: 'sn-l' }, label), h('span', { class: 'chev', style: { marginLeft: 'auto' } }, open ? '▾' : '▸')), open ? h('div', { class: 'sn-kids2' }, ...kids) : null); };
+  const finKids = [
+    ...(can('finans') ? [link('Finans', 'card', '#/finance', at('#/finance'))] : []),
+    ...(can('odeme') ? [link('Kasa', 'card', '#/cash', at('#/cash')), link('Gün Sonu', 'star', '#/dayend', at('#/dayend'))] : []),
+    ...(can('raporlar') ? [link('Gün Sonu Özeti', 'star', '#/settings/ozet', at('#/settings/ozet'))] : [])];
+  const perKids = [
+    ...(can('personel') ? [link('Çalışanlar', 'user', '#/settings/personel', at('#/settings/personel'))] : []),
+    link('Görevler', 'check', '#/tasks', at('#/tasks'))];
+  const yon = [
+    parent('finans', 'Finans', 'card', finKids, finKids.length && finKids.some((_, i) => ['#/finance', '#/cash', '#/dayend', '#/settings/ozet'].includes(dec))),
+    parent('personel', 'Personel Yönetimi', 'user', perKids, ['#/settings/personel', '#/tasks'].includes(dec)),
+    ...(S().aiEnabled && can('raporlar') ? [link('Asistan (YZ)', 'star', '#/ai', at('#/ai'))] : []),
+    ...(can('raporlar') ? [link('Kapanan Masalar', 'check', '#/settings/kapanan', at('#/settings/kapanan'))] : []),
+    ...(can('raporlar') && can2('g_log') ? [link('Logs', 'eye', '#/logs', at('#/logs'))] : []),
+    ...(can('ayarlar') && can2('g_ayar') ? [link('Ayarlar', 'gear', '#/settings/genel', settingsOn)] : []),
+  ].filter(Boolean);
+  const yonOk = !loginRequired() || can('ust') || (st && st.role === 'yonetici') || can2('g_yonetim') || yon.length > 0;
   const who = st ? st.name : S().staffName;
   const docked = DOCKED.includes((location.hash.replace(/^#\//, '') || 'tables').split('/')[0]) && !isMobile();
-  return h('div', { class: 'sidenav' + (docked && navMini ? ' mini' : '') }, docked ? h('button', { class: 'sn-collapse', title: navMini ? 'Menüyü genişlet' : 'Menüyü daralt', onclick: () => { navMini = !navMini; lsSet('pos_nav_mini', navMini ? '1' : '0'); render(); } }, navMini ? '»' : '«') : null, fold('genel', 'GENEL', gen), ...(yon.length ? [fold('yonetim', 'YÖNETİM', yon)] : []),
+  return h('div', { class: 'sidenav' + (docked && navMini ? ' mini' : '') }, docked ? h('button', { class: 'sn-collapse', title: navMini ? 'Menüyü genişlet' : 'Menüyü daralt', onclick: () => { navMini = !navMini; lsSet('pos_nav_mini', navMini ? '1' : '0'); render(); } }, navMini ? '»' : '«') : null, grp('GENEL'), ...gen, ...(yonOk && yon.length ? [grp('YÖNETİM'), ...yon] : []),
     h('div', { class: 'usercard' }, h('div', { class: 'who' }, h('span', { class: 'av' }, (who || '?').slice(0, 1).toLocaleUpperCase('tr')), h('div', null, h('b', null, who), h('small', null, st ? (ROLES[st.role] || {}).label || '' : 'Giriş zorunlu değil'))),
       st ? link('Hesap Ayarları', 'user', () => accountModal(), false, 0, 'acc') : null,
       S().cloudSync && location.pathname.indexOf('/pos') === 0 ? link('Club paneline dön', 'back', () => { location.href = '/'; }, false, 0, 'club') : null,
@@ -134,6 +137,16 @@ async function boot() {
   mq.addEventListener('change', () => { drawer = false; render(); });
   setInterval(() => { if (clockEl) clockEl.textContent = timeText(); }, 15000);
   setInterval(() => { if (location.hash.startsWith('#/tables') || location.hash.startsWith('#/kitchen') || !location.hash) { if (!document.querySelector('.modal-bg')) render(); } }, 30000);
+  // Geri açılan hesapta 10 sn içinde işlem yapılmazsa eski adıyla ve ödemeleriyle yeniden kapanır.
+  setInterval(() => {
+    const now = Date.now();
+    const t = getData().tickets.find((x) => x.status === 'open' && x.reopenBackup && !x.reopenTouched && now - (x.reopenedAt || 0) > 10000);
+    if (!t) return;
+    if (sigOf(t) !== t.reopenSig) { mutate((d) => { const k = d.tickets.find((x) => x.id === t.id); if (k) k.reopenTouched = true; }, { silent: true }); return; }
+    const nm = t.reopenBackup.name;
+    mutate((d) => { const k = d.tickets.find((x) => x.id === t.id); const b = k.reopenBackup; k.status = 'closed'; k.payments = b.payments; k.name = b.name; k.closedAt = b.closedAt || now; if (b.closedBy) k.closedBy = b.closedBy; delete k.reopenBackup; delete k.reopenSig; delete k.reopenSnap; delete k.reopenedFrom; delete k.reopenedAt; });
+    logAct('Geri açılan hesap işlem görmediği için tekrar kapandı', nm); toast(`"${nm}" işlem yapılmadığı için tekrar kapandı.`);
+  }, 1000);
   setInterval(() => { const e = lastSaveError(); if (e) toast('Kayıt hatası: ' + e, 'err'); }, 20000);
   render();
   initLan(); initTgo(); initQr();

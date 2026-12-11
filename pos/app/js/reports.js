@@ -61,6 +61,42 @@ function exportCsv(R, r) {
   toast('CSV hazırlandı.');
 }
 
+
+// ---- Günlük finansal özet (renkli kartlar) ----
+const pct = (a, b) => (b > 0 ? Math.round(((a - b) / b) * 1000) / 10 : 0);
+const tip = (t) => h('span', { class: 'rtip', 'data-tip': t, tabindex: 0 }, 'i');
+function dashboard(r, R) {
+  const d = getData(); const len = r[1] - r[0]; const prev = computeReport(d.tickets, [r[0] - len, r[0]]);
+  const inR = (at) => at >= r[0] && at < r[1];
+  const nonCari = (R.closed || []).reduce((a, t) => a + t.payments.filter((p) => p.kind !== 'cari').reduce((b, p) => b + p.amountKurus, 0), 0);
+  const prevNonCari = (prev.closed || []).reduce((a, t) => a + t.payments.filter((p) => p.kind !== 'cari').reduce((b, p) => b + p.amountKurus, 0), 0);
+  const cariSale = (R.closed || []).reduce((a, t) => a + t.payments.filter((p) => p.kind === 'cari').reduce((b, p) => b + p.amountKurus, 0), 0);
+  const cariPaid = d.cari.reduce((a, c) => a + c.entries.filter((e) => e.amountKurus < 0 && inR(e.at)).reduce((b, e) => b - e.amountKurus, 0), 0);
+  const open = d.tickets.filter((t) => t.status === 'open'); const openDine = open.filter((t) => t.kind !== 'paket'); const openPk = open.filter((t) => t.kind === 'paket');
+  const paidOf = (l) => l.reduce((a, t) => a + t.payments.reduce((b, p) => b + p.amountKurus, 0), 0); const totOf = (l) => l.reduce((a, t) => a + ticketTotal(t), 0);
+  const fin = d.finance.filter((f) => inR(f.at)); const gider = fin.filter((f) => f.type === 'gider').reduce((a, f) => a + f.amountKurus, 0); const gelir = fin.filter((f) => f.type === 'gelir').reduce((a, f) => a + f.amountKurus, 0);
+  const net = nonCari + cariPaid - gider + gelir;
+  const cn = realCancels(d).filter((c) => inR(c.at)); const cnTot = cn.reduce((a, c) => a + (c.amountKurus || 0), 0);
+  const gross = R.total + R.discount;
+  const guests = (R.closed || []).reduce((a, t) => a + (Number(t.guests) || 0), 0);
+  const tables = d.tables.filter((t) => t.active !== false).length; const full = new Set(openDine.map((t) => t.tableId).filter(Boolean)).size;
+  const row = (lab, v, plus) => h('div', { class: 'rd-row' }, h('span', null, plus ? '+ ' : '', lab), h('b', null, tl(v)));
+  const chg = (a, b, lab = 'Önceki güne göre') => h('div', { class: 'rd-chg' }, h('span', { class: 'rd-pill' }, (a >= b ? '↗ ' : '↘ ') + Math.abs(pct(a, b)).toFixed(1) + '%'), lab);
+  const card = (cls, ic, title, tt, val, sub, ...rest) => h('div', { class: 'rd ' + cls }, h('div', { class: 'rd-h' }, h('span', { class: 'rd-ic' }, ic), h('b', null, title), tip(tt)), h('div', { class: 'rd-v' }, tl(val), sub ? h('small', null, sub) : null), ...rest);
+  return h('div', { class: 'card rd-wrap' },
+    h('div', { class: 'rd-top' }, h('b', { style: { fontSize: '17px' } }, '📈 Finansal Özet — ' + dateText(r[0]) + (r[1] - r[0] > 90000000 ? ' – ' + dateText(r[1] - 1) : '')),
+      h('div', { class: 'tools', style: { margin: 0 } }, h('span', { class: 'rd-chip c1' }, `👥 ${guests} Ziyaretçi`), h('span', { class: 'rd-chip c2' }, `🍽 Dolu/Toplam: (${full}/${tables})`), h('span', { class: 'rd-chip c3' }, '⚡ Gerçek Zamanlı Veriler'), h('button', { class: 'btn', onclick: () => window.print() }, '🖨 Yazdır'))),
+    h('div', { class: 'rd-grid' },
+      card('g', '💵', 'ALINAN ÖDEME TOPLAMI', 'Kapanan hesaplarda alınan ödemelerin toplamı (cari satışlar hariç). Açık masa ve paketlerden alınan tutarlar dahil değildir, ayrıca gösterilir.', nonCari, 'indirimler dahil değildir',
+        row('Cari Ödemeleri (tahsilat)', cariPaid), row('Açık Masa Ödemeleri', paidOf(openDine), true), row('Açık Paket Ödemeleri', paidOf(openPk), true),
+        h('div', { class: 'rd-brut' }, '= Brüt: ' + tl(nonCari + cariPaid)), chg(nonCari, prevNonCari)),
+      card('o', '🎯', 'ÜRÜN SATIŞLARI', 'Kapanan tüm hesaplardaki net ürün satışı (masa + hızlı sipariş + paket + cari). Açık hesaplar dahil değildir, ayrıca gösterilir.', R.total, 'indirimler dahil değildir',
+        row('Cari Satış', cariSale), row('Açık Masalar', totOf(openDine), true), row('Açık Paketler', totOf(openPk), true), chg(R.total, prev.total)),
+      card('p', '💰', 'TOPLAM NET KÂR', 'Alınan ödeme toplamından Finans bölümünde girilen giderler çıkarılır, varsa diğer gelirler eklenir.', net, '', row('Gider', gider), row('Diğer gelir', gelir, true)),
+      card('b', '％', 'İNDİRİM', 'Kampanyalar dahil, hesaplarda verilen tüm indirimlerin toplamı.', R.discount, '', h('div', { class: 'rd-chg' }, h('span', { class: 'rd-pill' }, '％ ' + (gross ? ((R.discount / gross) * 100).toFixed(1) : '0.0')), 'Uygulanan indirim')),
+      card('r', '✕', 'İPTAL', 'İptal edilen siparişlerin toplam tutarı.', cnTot, '', h('div', { class: 'rd-chg' }, h('span', { class: 'rd-pill' }, '↘ ' + (gross ? ((cnTot / gross) * 100).toFixed(1) : '0.0') + '%'), 'İptal edilen (' + cn.length + ')'))));
+}
+
 export function renderReports() {
   const r = range(); const R = computeReport(getData().tickets, r);
   const P = [['bugun', 'Bugün'], ['dun', 'Dün'], ['hafta', 'Son 7 gün'], ['ay', 'Bu ay'], ['gecenay', 'Geçen ay'], ['ozel', 'Özel']];
@@ -78,6 +114,7 @@ export function renderReports() {
     h('span', { style: { flex: 1 } }), h('button', { class: 'btn gold', onclick: () => exportCsv(R, r) }, 'CSV indir (Excel)'));
   return h('div', { class: 'main' },
     h('h2', { style: { margin: '0 0 4px' } }, 'Raporlar'), h('p', { class: 'lead', style: { color: 'var(--mut)', margin: '0 0 12px' } }, `${dateText(r[0])} – ${dateText(r[1] - 1)} arası kapanan hesaplar`), head,
+    dashboard(r, R),
     h('div', { class: 'stats' }, stat('Toplam ciro', tl(R.total), 's1'), stat('Hesap sayısı', R.count, 's2'), stat('Ortalama hesap', tl(R.count ? Math.round(R.total / R.count) : 0), 's3'), stat('Satılan ürün', R.items, 's4'), stat('Verilen indirim', tl(R.discount), 's5'), stat('Açık hesap', open.length, 's6'), click(stat(`İptaller (${cn.length})`, '−' + tl(cnTot), 's5'), 'iptal'), ...(can('ust') ? [click(stat(`Silinenler (${dl.length})`, tl(dlTot), 's5'), 'silinen')] : [])),
     h('div', { class: 'rgrid' },
       h('div', { class: 'card' }, h('b', null, 'Ödeme yöntemleri'), bars(Object.entries(R.byMethod).sort((a, b) => b[1] - a[1]), tl, 'var(--green)')),

@@ -174,14 +174,16 @@ export async function syncMenu() {
 
 // ---------- Personel (Club tek kaynak; POS Personel ekranı buraya yazar) ----------
 const ROLE_FROM_CLUB = { admin: 'ust', owner: 'yonetici', barista: 'mutfak', cook: 'mutfak', manager: 'yonetici', cashier: 'kasiyer', waiter: 'garson', kitchen: 'mutfak', courier: 'kurye' };
-const ROLE_TO_CLUB = (x) => (x.role === 'ust' || x.role === 'yonetici' ? 'manager' : x.role === 'kasiyer' ? 'cashier' : x.role === 'garson' ? 'waiter' : x.role === 'mutfak' ? 'kitchen' : x.role === 'kurye' ? 'courier' : ((x.perms || []).includes('calisan_duzenle') ? 'manager' : 'cashier'));
+const ROLE_TO_CLUB = (x) => (x.role === 'ust' ? 'admin' : x.role === 'yonetici' ? 'manager' : x.role === 'kasiyer' ? 'cashier' : x.role === 'garson' ? 'waiter' : x.role === 'mutfak' ? 'kitchen' : x.role === 'kurye' ? 'courier' : ((x.perms || []).includes('calisan_duzenle') ? 'manager' : 'cashier'));
 export async function cloudStaffList() {
   const l = await fsList('staff');
   return l.filter((s) => s.role !== 'owner').map((s) => {
     const preset = ROLE_FROM_CLUB[s.role] || 'ozel'; const pp = (PRESETS[preset] || {}).perms || [];
     const perms = Array.isArray(s.perms) && s.perms.length ? normalizePerms(s.perms) : [...pp];
-    const same = perms.length === pp.length && perms.every((k) => pp.includes(k));
-    return { id: s.id, cloud: true, name: s.name || s.email || '', username: s.username || '', email: s.email || '', role: same ? preset : 'ozel', perms, active: s.active !== false, days: Array.isArray(s.days) && s.days.length ? s.days : [1, 2, 3, 4, 5, 6, 0], shiftStart: s.shiftStart || '', shiftEnd: s.shiftEnd || '', kind: s.kind || '', clubRole: s.role };
+    const eq = (a, b) => a.length === b.length && a.every((k) => b.includes(k));
+    const same = eq(perms, pp);
+    const hit = same ? preset : (['ust', 'yonetici', 'garson', 'kasiyer', 'mutfak', 'kurye'].find((k) => eq(perms, PRESETS[k].perms)) || 'ozel');
+    return { id: s.id, cloud: true, name: s.name || s.email || '', username: s.username || '', email: s.email || '', role: hit, perms, active: s.active !== false, days: Array.isArray(s.days) && s.days.length ? s.days : [1, 2, 3, 4, 5, 6, 0], shiftStart: s.shiftStart || '', shiftEnd: s.shiftEnd || '', kind: s.kind || '', clubRole: s.role };
   });
 }
 // Kayıttan sonra: bu kullanıcı adı + şifre gerçekten giriş yapabiliyor mu? (oturumu değiştirmez)
@@ -195,8 +197,10 @@ export async function cloudCheckLogin(username, password) {
     return { ok: false, error: msg || 'Giriş doğrulanamadı.' };
   } catch (e) { return { ok: false, error: String(e.message || e) }; }
 }
+export async function cloudDeleteStaff(uid) { const r = await callFn('personelSil', { uid }); mirrorCouriers().catch(() => {}); return r; }
 export async function cloudSaveStaff(x, password, linkEmail) {
-  return callFn('personelKaydet', { uid: x.cloud ? x.id : '', username: x.username, name: x.name, role: ROLE_TO_CLUB(x), perms: x.perms, days: x.days, shiftStart: x.shiftStart, shiftEnd: x.shiftEnd, active: x.active !== false, password: password || '', linkEmail: linkEmail || '' });
+  const r = await callFn('personelKaydet', { uid: x.cloud ? x.id : '', username: x.username, name: x.name, role: ROLE_TO_CLUB(x), perms: x.perms, days: x.days, shiftStart: x.shiftStart, shiftEnd: x.shiftEnd, active: x.active !== false, password: password || '', linkEmail: linkEmail || '' });
+  mirrorCouriers().catch(() => {}); return r; // yeni/değişen kurye hemen POS'ta kurye listesine girsin
 }
 // Club'ta "Kurye" rollü personel POS'ta otomatik kurye olur (elle eşleştirme gerekmez).
 async function mirrorCouriers() {
@@ -336,7 +340,7 @@ async function pushCouriers() {
     try {
       await callFn('kuryeAta', { ticketId: t.id, courierUid: c.cloudUid, name: cu.name || t.name, phone: cu.phone || '', address: cu.address || '', note: t.note || '', lines: t.lines.map((l) => `${l.qty}x ${l.name}`), totalKurus: ticketTotal(t), dueKurus: due });
       mutate((x) => { (x.cloudCour ||= {})[t.id] = key; }, { silent: true });
-    } catch (e) { if (e.auth) throw e; }
+    } catch (e) { if (e.auth) throw e; if (Date.now() - (pushCouriers.warnAt || 0) > 600000) { pushCouriers.warnAt = Date.now(); toast('Kuryeye sipariş gönderilemedi: ' + (/not.?found/i.test(e.message || '') ? 'sunucu güncel değil.' : e.message), 'err'); } }
   }
 }
 async function pullCouriers() {
@@ -366,16 +370,17 @@ async function clubOrders() {
   await clubOrdersRound({ query, call: callFn });
 }
 
+let lastMirror = Date.now(); let again = false;
 export async function syncOnce() {
-  if (busy || !me) return; busy = true;
-  try { await pushDirty(); await pullChanges(); try { await pushCouriers(); await pullCouriers(); } catch (e) { if (e.auth) throw e; } try { await clubOrders(); } catch (e) { if (e.auth) throw e; } try { await menuRound(); } catch (e) { if (e.auth) throw e; } cloudState.ok = true; cloudState.error = ''; cloudState.lastAt = Date.now(); }
+  if (!me) return; if (busy) { again = true; return; } busy = true; // tur sürerken gelen değişiklik bitince hemen gönderilir
+  try { await pushDirty(); await pullChanges(); try { if (Date.now() - lastMirror > 120000) { lastMirror = Date.now(); try { await mirrorCouriers(); } catch { /* yok say */ } } await pushCouriers(); await pullCouriers(); } catch (e) { if (e.auth) throw e; } try { await clubOrders(); } catch (e) { if (e.auth) throw e; } try { await menuRound(); } catch (e) { if (e.auth) throw e; } cloudState.ok = true; cloudState.error = ''; cloudState.lastAt = Date.now(); }
   catch (e) { cloudState.ok = false; cloudState.error = e.message || String(e); if (e.auth) { stopSync(); } }
-  finally { busy = false; }
+  finally { busy = false; if (again) { again = false; setTimeout(syncOnce, 50); } }
 }
 let unsub = null;
 function startSync() {
   cloudState.on = true; stopSync(); cloudState.on = true;
-  timer = setInterval(syncOnce, 3000); let deb = null; unsub = subscribe(() => { clearTimeout(deb); deb = setTimeout(syncOnce, 700); });
+  timer = setInterval(syncOnce, 3000); let deb = null; unsub = subscribe(() => { clearTimeout(deb); deb = setTimeout(syncOnce, 250); });
   syncOnce(); const d = getData(); if (!d.items.some((i) => i.clubOnly)) syncMenu().catch((e) => toast('Menü alınamadı: ' + e.message, 'err'));
 }
 function stopSync() { clearInterval(timer); timer = null; if (unsub) unsub(); unsub = null; cloudState.on = false; }

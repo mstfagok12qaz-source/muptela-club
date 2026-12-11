@@ -11,10 +11,22 @@ import { renderClosed, showCancels } from './closed.js';
 import { bizDay, currentHour, hourText, setDayEnd, pendingChange } from './bizday.js';
 import { secKurye, secTrendyol, secMenuQr, secEkEkran, secEntegrasyon, secAi, secBulut, aiDescribe } from './integr.js';
 import { PRESETS, GROUPS } from './perms.js';
-import { cloudOn, cloudStaffList, cloudSaveStaff, cloudCheckLogin } from './cloud.js';
+import { timeSteps, PALETTE } from './timecolors.js';
+import { renderClubEmbed } from './clubview.js';
+import { cloudOn, cloudStaffList, cloudSaveStaff, cloudCheckLogin, cloudDeleteStaff } from './cloud.js';
 import { can, hashPin, pinTaken, newRecoveryCode, currentStaff, startSession, usernameTaken, hasCredential } from './auth.js';
 
-const SECTIONS = [['genel', 'Genel'], ['alanlar', 'Masalar & Alanlar'], ['kategoriler', 'Kategoriler'], ['urunler', 'Ürünler'], ['odeme', 'Ödeme Yöntemleri'], ['yazicilar', 'Yazıcılar'], ['fis', 'Fiş Şablonu'], ['kapanan', 'Kapanan Hesaplar'], ['ozet', 'Gün Sonu Özeti'], ['cari', 'Cari Hesaplar'], ['menu', 'Menüyü Müptela Club\'tan Al'], ['bulut', 'Club Bağlantısı'], ['menuqr', 'QR Menü'], ['kurye', 'Kurye'], ['trendyol', 'Trendyol'], ['ekekran', 'Ek Ekran'], ['entegrasyon', 'Entegrasyon'], ['ai', 'Yapay Zeka'], ['opsiyon', 'Ürün Ek Seçenekleri'], ['kampanya', 'Kampanyalar'], ['personel', 'Personel & Yetkiler'], ['veri', 'Yedek / Veri']];
+const SECTIONS = [['genel', 'Genel Ayarlar'], ['alanlar', 'Masalar & Alanlar'], ['zamanrenk', 'Masa Zaman Renkleri'], ['fis', 'Fiş Şablonu'], ['yazicilar', 'Yazıcılar'], ['kategoriler', 'Kategoriler'], ['urunler', 'Ürünler'], ['opsiyon', 'Ürün Ek Seçenekleri'], ['odeme', 'Ödeme Yöntemleri'], ['kampanya', 'Kampanyalar'], ['personel', 'Çalışanlar & Yetkiler'], ['kapanan', 'Kapanan Hesaplar'], ['ozet', 'Gün Sonu Özeti'], ['cari', 'Cari Hesaplar'], ['menuqr', 'QR Menü'], ['trendyol', 'Trendyol'], ['ekekran', 'Ek Ekran'], ['entegrasyon', 'Entegrasyon'], ['ai', 'Yapay Zeka'], ['bulut', 'Club Bağlantısı'], ['menu', 'Menüyü Club\'tan Al'], ['clubsipay', 'Gel-Al / Paket Ayarı'], ['kurye', 'Kurye'], ['veri', 'Yedek / Veri']];
+// Ayarlar yan menüsü grupları (Müptela Club'tan gelen ayarlar ayrı kategori)
+const NAV_GROUPS = [
+  ['İşletme', 'gear', ['genel', 'alanlar', 'zamanrenk', 'fis', 'yazicilar']],
+  ['Ürünler & Satış', 'plus', ['kategoriler', 'urunler', 'opsiyon', 'odeme', 'kampanya']],
+  ['Çalışanlar', 'user', ['personel']],
+  ['Raporlar', 'star', ['kapanan', 'ozet', 'cari']],
+  ['Müptela Club', 'pack', ['bulut', 'menu', 'clubsipay', 'kurye']],
+  ['Entegrasyonlar', 'dots', ['menuqr', 'trendyol', 'ekekran', 'entegrasyon', 'ai']],
+  ['Sistem', 'eye', ['veri']],
+];
 const NEED = { kapanan: 'raporlar', ozet: 'raporlar', cari: 'raporlar', personel: 'personel' };
 const needOf = (k) => NEED[k] || 'ayarlar';
 
@@ -48,8 +60,6 @@ function secGenel() {
     card('Gün sonu saati',
       field('Gün kaçta biter / yeni gün kaçta başlar?', sel(Array.from({ length: 24 }, (_, i) => [String(i), hourText(i)]), String((pendingChange() || { hour: currentHour() }).hour), (v) => { if (setDayEnd(+v)) toast('Yeni gün sonu saati yarından itibaren geçerli olacak. Geçmiş raporlar değişmez.'); go(location.hash); })),
       h('div', { class: 'hint' }, `Şu an: gün ${hourText(currentHour())}'da başlıyor.` + (pendingChange() ? ` Yarından itibaren: ${hourText(pendingChange().hour)}.` : '') + ' Raporlar, Kapanan Hesaplar ve Gün Sonu Özeti bu saate göre hesaplanır; ayar değişince eski günler olduğu gibi kalır.')),
-    card('Masa süre renkleri',
-      h('div', { class: 'two' }, field('Turuncuya dönme süresi (dk)', inp(s.warnMin, (v) => setS('warnMin', Math.max(1, parseInt(v) || 30)), { type: 'number' })), field('Kırmızıya dönme süresi (dk)', inp(s.alertMin, (v) => setS('alertMin', Math.max(1, parseInt(v) || 60)), { type: 'number' })))),
     card('Sesli uyarılar',
       field('Ödeme ve mutfak uyarı sesi', sel([['yok', 'Ses yok'], ['bip', 'Bip'], ['zil', 'Zil']], s.sound, (v) => { setS('sound', v); import('./sound.js').then((m) => m.playSound('odeme')); }))),
     card('Görünüm',
@@ -75,6 +85,23 @@ function secGenel() {
       h('p', { style: { color: 'var(--mut)', margin: '0 0 8px' } }, '1 dolar / 1 euro kaç ₺ olduğunu yazın; fişte toplamın karşılığı görünür. 0 = gösterme.'),
       h('div', { class: 'two' }, field('1 USD = ₺', inp(s.fx.usd || '', (v) => mutate((d) => { d.settings.fx.usd = Math.max(0, parseFloat(String(v).replace(',', '.')) || 0); }, { silent: true }), { inputmode: 'decimal' })), field('1 EUR = ₺', inp(s.fx.eur || '', (v) => mutate((d) => { d.settings.fx.eur = Math.max(0, parseFloat(String(v).replace(',', '.')) || 0); }, { silent: true }), { inputmode: 'decimal' })))),
     info];
+}
+
+// ---------------- Masa zaman renkleri ----------------
+function secZamanRenk() {
+  const steps = timeSteps(); const save = (l) => { const a = [...l].sort((x, y) => x.min - y.min); a[0].min = 0; mutate((d) => { d.settings.timeColors = a; if (a.length > 1) { d.settings.warnMin = a[1].min; d.settings.alertMin = a[a.length - 1].min; } }, { silent: true }); go(location.hash); };
+  const out = [h('p', { class: 'lead' }, 'Açık masa kartı, son siparişten beri geçen süreye göre renk değiştirir. Her süre için dakikayı ve rengi seçin.'),
+    h('div', { class: 'tools' }, h('button', { class: 'btn', onclick: () => { mutate((d) => { delete d.settings.timeColors; }, { silent: true }); go(location.hash); } }, '↺ Sıfırla'),
+      steps.length < 8 ? h('button', { class: 'btn primary', onclick: () => save([...steps, { min: (steps[steps.length - 1].min || 30) + 15, color: PALETTE[8] }]) }, '+ Süre ekle') : null)];
+  steps.forEach((st, i) => out.push(h('div', { class: 'card' },
+    h('div', { class: 'tools', style: { justifyContent: 'space-between', margin: 0 } }, h('b', null, i === 0 ? 'Masa açıldığında (başlangıç rengi)' : 'Son siparişten beri geçen dakika'), h('span', { class: 'swatch', style: { background: st.color, width: '34px', height: '24px', borderRadius: '8px' } })),
+    i === 0 ? null : h('div', { class: 'two' }, field('Dakika', inp(st.min, (v) => { const n = Math.max(1, parseInt(v) || 1); save(steps.map((x, k) => (k === i ? { ...x, min: n } : x))); }, { type: 'number', min: 1 })), h('div', null)),
+    h('span', { class: 'fld-l' }, 'Renk seç'),
+    h('div', { class: 'palette' }, PALETTE.map((c) => h('button', { type: 'button', class: 'pdot' + (c.toLowerCase() === st.color.toLowerCase() ? ' on' : ''), style: { background: c }, title: c, onclick: () => save(steps.map((x, k) => (k === i ? { ...x, color: c } : x))) })),
+      h('input', { type: 'color', value: st.color, title: 'Başka renk', onchange: (e) => save(steps.map((x, k) => (k === i ? { ...x, color: e.target.value } : x))) })),
+    i > 0 ? h('div', { class: 'tools' }, h('button', { class: 'btn sm danger', onclick: () => save(steps.filter((_, k) => k !== i)) }, 'Bu süreyi sil')) : null)));
+  out.push(h('div', { class: 'card' }, h('b', null, 'Önizleme'), h('div', { class: 'tools' }, steps.map((st, i) => h('span', { class: 'pill', style: { background: st.color, color: '#fff', padding: '6px 12px', borderRadius: '10px', fontWeight: 700 } }, i === 0 ? '0 dk' : st.min + ' dk+')))));
+  return out;
 }
 
 // ---------------- Alanlar / Masalar ----------------
@@ -105,8 +132,7 @@ function catModal(cat) {
   function draw() {
     body.replaceChildren(
       h('div', { class: 'two' }, field('Kategori adı', name), field('Kısa kod (2 harf)', codeIn)),
-      field('Grup (sipariş ekranında kategoriler bu gruplar altında toplanır)', h('div', null, h('input', { class: 'inp', list: 'catgrps', placeholder: 'Örn. İçecekler, Tatlılar, Yemekler', value: c.group || '', oninput: (e) => { c.group = e.target.value.trim(); } }),
-        h('datalist', { id: 'catgrps' }, [...new Set(getData().categories.map((k) => (k.group || '').trim()).filter(Boolean))].map((g) => h('option', { value: g }))))),
+      field('Ana grup (Yemek / İçecek… — sipariş ekranında kategoriler bu grubun altında toplanır)', h('div', null, (() => { const gs = [...new Set(['Yemekler', 'İçecekler', 'Tatlılar', 'Diğer', ...getData().categories.map((k) => (k.group || '').trim()).filter(Boolean)])]; const s2 = h('select', { class: 'inp' }, h('option', { value: '' }, '— Otomatik —'), ...gs.map((g) => h('option', { value: g, selected: g === c.group }, g)), h('option', { value: '__yeni' }, '+ Yeni grup…')); s2.addEventListener('change', async () => { if (s2.value === '__yeni') { const n = await promptBox({ title: 'Yeni grup', label: 'Grup adı', placeholder: 'Örn. Kahvaltı' }); c.group = (n || '').trim(); draw(); } else c.group = s2.value; }); return s2; })())),
       h('span', { class: 'fld-l' }, 'Renk'), h('div', { class: 'gradpick', style: { marginTop: '6px' } }, GRADIENTS.map(([a, b]) => h('button', { class: c.c1 === a && c.c2 === b ? 'on' : '', style: { background: `linear-gradient(135deg,${a},${b})` }, onclick: () => { c.c1 = a; c.c2 = b; draw(); } }))),
       h('div', { class: 'two' }, field('Renk 1', h('input', { type: 'color', value: c.c1, onchange: (e) => { c.c1 = e.target.value; draw(); } })), field('Renk 2', h('input', { type: 'color', value: c.c2, onchange: (e) => { c.c2 = e.target.value; draw(); } }))),
       h('div', { class: 'setrow' }, h('div', { style: { display: 'flex', gap: '12px', alignItems: 'center' } }, swatch(c), h('span', null, 'Önizleme')), h('div', { class: 'tools', style: { margin: 0 } }, file, h('button', { class: 'btn sm', onclick: () => file.click() }, c.image ? 'Resmi değiştir' : 'Resim ekle'), c.image ? h('button', { class: 'btn sm', onclick: () => { c.image = ''; draw(); } }, 'Resmi kaldır') : null)),
@@ -148,7 +174,7 @@ function itemModal(item, catId) {
   function draw() {
     body.replaceChildren(
       h('div', { class: 'two' }, field('Ürün adı', nm), field('Fiyat (₺)', price)),
-      field('Kategori', sel(getData().categories.map((c) => [c.id, c.name]), it.categoryId, (v) => { it.categoryId = v; })),
+      field('Kategori (ana grubuyla)', (() => { const cs = [...getData().categories].sort((a, b) => a.order - b.order); const gs = [...new Set(cs.map((c) => c.group || 'Diğer'))]; const s2 = h('select', { class: 'inp' }, gs.map((g) => h('optgroup', { label: g }, cs.filter((c) => (c.group || 'Diğer') === g).map((c) => h('option', { value: c.id, selected: c.id === it.categoryId }, c.name))))); s2.addEventListener('change', () => { it.categoryId = s2.value; }); return s2; })()),
       h('div', { class: 'setrow' }, h('div', { class: 'tools', style: { margin: 0 } }, file, it.image ? h('img', { src: it.image, style: { width: '64px', height: '64px', objectFit: 'cover', borderRadius: '10px' } }) : h('span', { class: 'tag' }, 'Resim yok'), h('button', { class: 'btn sm', onclick: () => file.click() }, it.image ? 'Resmi değiştir' : 'Resim ekle'), it.image ? h('button', { class: 'btn sm', onclick: () => { it.image = ''; draw(); } }, 'Kaldır') : null)),
       field('Açıklama (QR menüde görünür)', h('div', { class: 'tools', style: { margin: 0 } }, h('input', { class: 'inp', id: 'it-desc', value: it.desc || '', placeholder: 'Örn. Taze çekilmiş, süt köpüklü', oninput: (e) => { it.desc = e.target.value; } }), S().aiKey ? h('button', { class: 'btn sm', onclick: async (e) => { if (!it.name.trim()) { toast('Önce ürün adını yazın.', 'err'); return; } e.target.disabled = true; const r = await aiDescribe(it.name, (getData().categories.find((c) => c.id === it.categoryId) || {}).name); e.target.disabled = false; if (r.ok) { it.desc = r.text.trim(); const i = document.getElementById('it-desc'); if (i) i.value = it.desc; } else toast(r.error, 'err'); } }, 'YZ yaz') : null)),
       h('div', { class: 'two' }, field('Barkod', h('input', { class: 'inp', value: it.barcode || '', oninput: (e) => { it.barcode = e.target.value.trim(); } })), field('Stok adedi (boş = takip yok)', h('input', { class: 'inp', inputmode: 'numeric', value: it.stock == null ? '' : it.stock, oninput: (e) => { const n = parseInt(e.target.value); it.stock = Number.isFinite(n) ? n : null; } }))),
@@ -202,6 +228,8 @@ async function printerModal(p) {
   const pr = p ? clone(p) : { id: uid(), name: '', type: 'windows', deviceName: '', ip: '', port: 9100, paperMm: 80, copies: 1, codePage: 13, active: true };
   const wins = await listPrinters();
   const body = h('div'); let m;
+  const D0 = getData(); const S0 = S();
+  const role = { rec: S0.receiptPrinterId === pr.id, kit: S0.defaultKitchenPrinterId === pr.id, cats: new Set(D0.categories.filter((c) => c.printerId === pr.id).map((c) => c.id)) };
   function draw() {
     body.replaceChildren(
       field('Yazıcı adı (ör. Mutfak, Bar, Kasa)', h('input', { class: 'inp', value: pr.name, oninput: (e) => { pr.name = e.target.value; } })),
@@ -210,23 +238,44 @@ async function printerModal(p) {
         ? field('Windows yazıcısı', sel([['', '— Seçin —'], ...wins.map((w) => [w.name, (w.displayName || w.name) + (w.isDefault ? ' (varsayılan)' : '')])], pr.deviceName, (v) => { pr.deviceName = v; if (!pr.name) { pr.name = v; draw(); } }), 'Liste boşsa yazıcı sürücüsünü Windows\'a kurduğunuzdan emin olun.')
         : h('div', { class: 'two' }, field('IP adresi', h('input', { class: 'inp', value: pr.ip, placeholder: '192.168.1.50', oninput: (e) => { pr.ip = e.target.value.trim(); } })), field('Port', h('input', { class: 'inp', type: 'number', value: pr.port, oninput: (e) => { pr.port = parseInt(e.target.value) || 9100; } }))),
       h('div', { class: 'three' }, field('Kağıt genişliği', sel([['58', '58 mm'], ['80', '80 mm']], String(pr.paperMm), (v) => { pr.paperMm = Number(v); })), field('Kopya sayısı', h('input', { class: 'inp', type: 'number', min: 1, max: 5, value: pr.copies, oninput: (e) => { pr.copies = Math.max(1, parseInt(e.target.value) || 1); } })), pr.type === 'network' ? field('Karakter tablosu (Türkçe)', h('input', { class: 'inp', type: 'number', value: pr.codePage, oninput: (e) => { pr.codePage = parseInt(e.target.value) || 13; } }), 'Çoğu yazıcıda 13 (CP857). Harfler bozuksa 19 deneyin.') : h('div')),
+      pr.type === 'windows' ? h('div', { class: 'card', style: { margin: '10px 0' } }, h('b', null, 'Fiş görünümü'), h('small', { class: 'hint', style: { display: 'block' } }, 'Sağ taraf kesiliyorsa "Yazdırılabilir genişlik"i küçültün (80 mm kağıt için 72 önerilir).'),
+        rowSwitch('Çalışan isimlerini göster', null, pr.showStaff !== false, (v) => { pr.showStaff = v; }),
+        rowSwitch('Sipariş notlarını gizle', null, !!pr.hideNotes, (v) => { pr.hideNotes = v; }),
+        rowSwitch('Ek seçenekleri gizle', null, !!pr.hideOptions, (v) => { pr.hideOptions = v; }),
+        rowSwitch('Fiyat gizle', 'Satır fiyatları bu yazıcının fişinde görünmez.', !!pr.hidePrice, (v) => { pr.hidePrice = v; }),
+        h('div', { class: 'three' }, field('Yazdırılabilir genişlik (mm)', h('input', { class: 'inp', type: 'number', value: pr.safeMm ?? (pr.paperMm >= 80 ? 72 : 52), oninput: (e) => { const v = parseFloat(e.target.value); pr.safeMm = Number.isFinite(v) ? Math.max(0, (pr.paperMm || 80) - v) : ''; } })), field('Yazı boyutu (px)', h('input', { class: 'inp', type: 'number', value: pr.fontPx ?? 12, oninput: (e) => { pr.fontPx = Number(e.target.value) || 12; } })), field('Kenar boşluğu (mm)', h('input', { class: 'inp', type: 'number', value: pr.sideMm ?? 0, oninput: (e) => { pr.sideMm = Number(e.target.value) || 0; } }))),
+        h('div', { class: 'two' }, field('Alt boşluk (mm)', h('input', { class: 'inp', type: 'number', value: pr.bottomMm ?? 0, oninput: (e) => { pr.bottomMm = Number(e.target.value) || 0; } })), h('div', null)),
+        field('Üst kısım (HTML olabilir)', h('textarea', { class: 'inp', rows: 2, value: pr.headerHtml || '', oninput: (e) => { pr.headerHtml = e.target.value; } })), field('Alt kısım (HTML olabilir)', h('textarea', { class: 'inp', rows: 2, value: pr.footerHtml || '', oninput: (e) => { pr.footerHtml = e.target.value; } }))) : null,
+      h('div', { class: 'card', style: { margin: '10px 0' } }, h('b', null, 'Bu yazıcı ne yazdırsın?'),
+        rowSwitch('Adisyon / fiş yazıcısı (kasa)', 'Hesap fişleri bu yazıcıdan çıkar.', role.rec, (v) => { role.rec = v; }),
+        rowSwitch('Varsayılan mutfak yazıcısı', 'Yazıcısı seçilmemiş kategoriler bu yazıcıdan çıkar.', role.kit, (v) => { role.kit = v; }),
+        h('small', { class: 'hint', style: { display: 'block', margin: '8px 0 4px' } }, 'Mutfak/bar fişi bu yazıcıdan çıkacak kategoriler:'),
+        h('div', { class: 'chs' }, [...D0.categories].sort((a, b) => a.order - b.order).map((c) => h('button', { type: 'button', class: 'ch' + (role.cats.has(c.id) ? ' on' : ''), onclick: (e) => { if (role.cats.has(c.id)) role.cats.delete(c.id); else role.cats.add(c.id); e.currentTarget.classList.toggle('on'); } }, c.name)))),
       rowSwitch('Kullanımda', null, pr.active !== false, (v) => { pr.active = v; }));
   }
   draw();
-  const save = () => { if (!pr.name.trim()) { toast('Yazıcıya bir ad verin.', 'err'); return false; } if (pr.type === 'windows' && !pr.deviceName) { toast('Windows yazıcısını seçin.', 'err'); return false; } if (pr.type === 'network' && !pr.ip) { toast('IP adresi yazın.', 'err'); return false; } pr.name = pr.name.trim(); mutate((d) => { const i = d.printers.findIndex((x) => x.id === pr.id); if (i >= 0) d.printers[i] = pr; else d.printers.push(pr); }); return true; };
+  const save = () => { if (!pr.name.trim()) { toast('Yazıcıya bir ad verin.', 'err'); return false; } if (pr.type === 'windows' && !pr.deviceName) { toast('Windows yazıcısını seçin.', 'err'); return false; } if (pr.type === 'network' && !pr.ip) { toast('IP adresi yazın.', 'err'); return false; } pr.name = pr.name.trim(); mutate((d) => { const i = d.printers.findIndex((x) => x.id === pr.id); if (i >= 0) d.printers[i] = pr; else d.printers.push(pr); if (role.rec) d.settings.receiptPrinterId = pr.id; else if (d.settings.receiptPrinterId === pr.id) d.settings.receiptPrinterId = ''; if (role.kit) d.settings.defaultKitchenPrinterId = pr.id; else if (d.settings.defaultKitchenPrinterId === pr.id) d.settings.defaultKitchenPrinterId = ''; d.categories.forEach((c) => { if (role.cats.has(c.id)) c.printerId = pr.id; else if (c.printerId === pr.id) c.printerId = ''; }); }); return true; };
   m = openModal({ title: p ? 'Yazıcıyı düzenle' : 'Yazıcı ekle', body, footer: [h('button', { class: 'btn ghost', onclick: () => m.close() }, 'Vazgeç'), h('button', { class: 'btn gold', onclick: async () => { if (!save()) return; const r = await testPrint(pr); toast(r.ok ? 'Deneme fişi gönderildi.' : 'Hata: ' + r.error, r.ok ? 'ok' : 'err'); } }, 'Kaydet + Deneme fişi'), h('button', { class: 'btn primary', onclick: () => { if (save()) m.close(); } }, 'Kaydet')] });
 }
 function secYazicilar() {
   const d = getData(); const s = S();
-  const popt = [['', '— Seçilmedi —'], ...d.printers.map((p) => [p.id, p.name])];
-  return [h('p', { class: 'lead' }, 'Önce yazıcıları ekleyin; sonra fiş yazıcısını ve her kategorinin hangi yazıcıdan çıkacağını seçin.'),
+  const catsOf = (p) => d.categories.filter((c) => c.printerId === p.id).sort((x, y) => x.order - y.order);
+  const unrouted = d.categories.filter((c) => !c.printerId);
+  const delP = async (p) => { if (await confirmBox(`"${p.name}" silinsin mi?`, { danger: true, okText: 'Sil' })) mutate((x) => { x.printers = x.printers.filter((k) => k.id !== p.id); x.categories.forEach((c) => { if (c.printerId === p.id) c.printerId = ''; }); if (x.settings.receiptPrinterId === p.id) x.settings.receiptPrinterId = ''; if (x.settings.defaultKitchenPrinterId === p.id) x.settings.defaultKitchenPrinterId = ''; }); };
+  const test = async (p) => { const r = await testPrint(p); toast(r.ok ? 'Deneme fişi gönderildi.' : 'Hata: ' + r.error, r.ok ? 'ok' : 'err'); };
+  const pcard = (p) => h('div', { class: 'card prn' + (p.active === false ? ' off' : '') },
+    h('div', { class: 'prn-h' }, h('div', null, icon('print'), ' ', h('b', null, p.name), p.active === false ? h('span', { class: 'tag' }, 'Pasif') : null),
+      h('div', { class: 'tools', style: { margin: 0 } }, h('button', { class: 'btn sm', onclick: () => test(p) }, 'Deneme fişi'), h('button', { class: 'btn sm', onclick: () => printerModal(p) }, 'Düzenle'), h('button', { class: 'btn sm danger', onclick: () => delP(p) }, 'Sil'))),
+    h('div', { class: 'hint' }, (p.type === 'network' ? `Ağ yazıcısı · ${p.ip}:${p.port}` : `Windows · ${p.deviceName}`) + ` · ${p.paperMm} mm · ${p.copies || 1} kopya`),
+    h('div', { class: 'tools' },
+      s.receiptPrinterId === p.id ? h('span', { class: 'tag', style: { background: '#2e9e63', color: '#fff' } }, 'Adisyon / fiş') : null,
+      s.defaultKitchenPrinterId === p.id ? h('span', { class: 'tag', style: { background: '#E08E1B', color: '#fff' } }, 'Varsayılan mutfak') : null,
+      ...catsOf(p).map((c) => h('span', { class: 'tag' }, c.name)),
+      (s.receiptPrinterId !== p.id && s.defaultKitchenPrinterId !== p.id && !catsOf(p).length) ? h('small', { class: 'hint' }, 'Henüz görev atanmadı. Düzenle › "Bu yazıcı ne yazdırsın?"') : null));
+  return [h('p', { class: 'lead' }, 'Yazıcıları ekleyin; her yazıcının adisyon mu, mutfak mı, hangi kategorileri yazdıracağını yazıcının kendi ekranından seçin.'),
     h('div', { class: 'tools' }, h('button', { class: 'btn primary', onclick: () => printerModal(null) }, '+ Yazıcı ekle')),
-    h('div', { class: 'card' }, d.printers.length ? h('table', { class: 'tbl' }, h('thead', null, h('tr', null, ['Ad', 'Bağlantı', 'Kağıt', ''].map((x) => h('th', null, x)))),
-      h('tbody', null, d.printers.map((p) => h('tr', { class: p.active === false ? 'off' : '' }, h('td', null, h('b', null, p.name)), h('td', null, p.type === 'network' ? `Ağ · ${p.ip}:${p.port}` : `Windows · ${p.deviceName}`), h('td', null, p.paperMm + ' mm'),
-        h('td', { style: { textAlign: 'right' } }, h('button', { class: 'btn sm', onclick: async () => { const r = await testPrint(p); toast(r.ok ? 'Deneme fişi gönderildi.' : 'Hata: ' + r.error, r.ok ? 'ok' : 'err'); } }, 'Deneme fişi'), ' ', h('button', { class: 'btn sm', onclick: () => printerModal(p) }, 'Düzenle'), ' ', h('button', { class: 'btn sm danger', onclick: async () => { if (await confirmBox(`"${p.name}" silinsin mi?`, { danger: true, okText: 'Sil' })) mutate((x) => { x.printers = x.printers.filter((k) => k.id !== p.id); x.categories.forEach((c) => { if (c.printerId === p.id) c.printerId = ''; }); if (x.settings.receiptPrinterId === p.id) x.settings.receiptPrinterId = ''; if (x.settings.defaultKitchenPrinterId === p.id) x.settings.defaultKitchenPrinterId = ''; }); } }, 'Sil')))))) : h('div', { class: 'hint' }, 'Henüz yazıcı eklenmedi.')),
-    h('div', { class: 'card' }, h('div', { class: 'two' }, field('Fiş / adisyon yazıcısı (kasa)', sel(popt, s.receiptPrinterId, (v) => mutate((x) => { x.settings.receiptPrinterId = v; }, { silent: true }))), field('Varsayılan mutfak yazıcısı', sel(popt, s.defaultKitchenPrinterId, (v) => mutate((x) => { x.settings.defaultKitchenPrinterId = v; }, { silent: true })), 'Kategoriye özel yazıcı seçilmemişse bu kullanılır.')),
-      h('small', { style: { color: 'var(--mut)' } }, 'Kategori → yazıcı eşleştirmesi: Ayarlar › Kategoriler › Düzenle.')),
-    h('div', { class: 'card' }, h('b', null, 'Kategori → yazıcı özeti'), h('div', { style: { marginTop: '8px' } }, [...d.categories].sort((a, b) => a.order - b.order).map((c) => h('div', { class: 'setrow' }, h('span', null, swatch(c), ' ', c.name), sel(popt, c.printerId || '', (v) => mutate((x) => { x.categories.find((k) => k.id === c.id).printerId = v; }, { silent: true }))))))];
+    d.printers.length ? d.printers.map(pcard) : h('div', { class: 'card hint' }, 'Henüz yazıcı eklenmedi.'),
+    (d.printers.length && unrouted.length) ? h('div', { class: 'card' }, h('b', null, 'Yazıcısı seçilmemiş kategoriler'), h('div', { class: 'hint' }, s.defaultKitchenPrinterId ? 'Bunlar varsayılan mutfak yazıcısından çıkar: ' : 'Bunlar yazdırılmaz (varsayılan mutfak yazıcısı seçilmedi): ', unrouted.map((c) => c.name).join(', '))) : null].filter(Boolean);
 }
 
 // ---------------- Fiş şablonu ----------------
@@ -386,7 +435,12 @@ function secPersonelCloud() {
     h('div', { class: 'tools' }, h('button', { class: 'btn primary', onclick: () => staffModal(null) }, '+ Personel ekle'), h('button', { class: 'btn', onclick: () => { cloudStaffCache = null; go(location.hash); } }, 'Yenile')),
     h('div', { class: 'card' }, h('table', { class: 'tbl' }, h('thead', null, h('tr', null, ['Ad', 'Kullanıcı adı', 'Rol', 'Durum', ''].map((q) => h('th', null, q)))),
       h('tbody', null, list.map((k) => h('tr', { class: k.active === false ? 'off' : '' }, h('td', null, h('b', null, k.name)), h('td', null, k.username || h('span', { class: 'tag' }, 'Yok')), h('td', null, (PRESETS[k.role] || {}).label || k.role), h('td', null, k.active === false ? 'Pasif' : 'Aktif'),
-        h('td', { style: { textAlign: 'right' } }, h('button', { class: 'btn sm', onclick: () => staffModal(k) }, 'Düzenle')))))))];
+        h('td', { style: { textAlign: 'right' } }, isUst(k) && !can('ust') ? h('span', { class: 'tag' }, '🔒 Korumalı') : [h('button', { class: 'btn sm', onclick: () => staffModal(k) }, 'Düzenle'), ' ', h('button', { class: 'btn sm danger', onclick: async () => {
+          if (k.id === (currentStaff() || {}).id) { toast('Kendi hesabınızı silemezsiniz.', 'err'); return; }
+          if (!(await confirmBox(`"${k.name}" kalıcı olarak silinsin mi? Bu kişi POS'a ve Club personel girişine bir daha giremez. Geri alınamaz.`, { danger: true, okText: 'Sil' }))) return;
+          try { await cloudDeleteStaff(k.id); cloudStaffCache = (cloudStaffCache || []).filter((q) => q.id !== k.id); logAct('Personel silindi (Club)', k.name); toast('Silindi.'); go(location.hash); }
+          catch (e) { toast('Silinemedi: ' + (/not.?found|NOT_FOUND/i.test(e.message || '') ? 'sunucu güncel değil (npm run test-yayinla gerekli).' : e.message), 'err'); }
+        } }, 'Sil')]))))))];
 }
 function secPersonel() {
   if (cloudOn()) return secPersonelCloud();
@@ -466,13 +520,16 @@ function secVeri() {
       h('div', { class: 'setrow' }, h('div', null, h('b', null, 'Deneme verisini sıfırla'), h('small', null, 'Her şeyi silip örnek menü ve masalarla yeniden başlar.')), h('button', { class: 'btn danger', onclick: async () => { if (await confirmBox('TÜM veriler silinip örnek veriler yüklensin mi? Geri alınamaz.', { danger: true, okText: 'Sıfırla' })) { await replaceAll(seedData()); toast('Sıfırlandı.'); go('#/tables'); } } }, 'Sıfırla')))];
 }
 
-const VIEWS = { genel: secGenel, alanlar: secAlanlar, kategoriler: secKategoriler, urunler: secUrunler, odeme: secOdeme, yazicilar: secYazicilar, fis: secFis, kapanan: secKapanan, personel: secPersonel, opsiyon: secOpsiyon, bulut: secBulut, menuqr: secMenuQr, kurye: secKurye, trendyol: secTrendyol, ekekran: secEkEkran, entegrasyon: secEntegrasyon, ai: secAi, kampanya: secKampanya, ozet: secOzet, cari: secCari, menu: secMenu, veri: secVeri };
+const VIEWS = { zamanrenk: secZamanRenk, clubsipay: () => renderClubEmbed('sipay'), genel: secGenel, alanlar: secAlanlar, kategoriler: secKategoriler, urunler: secUrunler, odeme: secOdeme, yazicilar: secYazicilar, fis: secFis, kapanan: secKapanan, personel: secPersonel, opsiyon: secOpsiyon, bulut: secBulut, menuqr: secMenuQr, kurye: secKurye, trendyol: secTrendyol, ekekran: secEkEkran, entegrasyon: secEntegrasyon, ai: secAi, kampanya: secKampanya, ozet: secOzet, cari: secCari, menu: secMenu, veri: secVeri };
 
 export function renderSettings(section) {
   if (!VIEWS[section]) section = 'genel';
   if (!can(needOf(section))) { const ok = SECTIONS.find(([k]) => can(needOf(k))); if (!ok) { setTimeout(() => go('#/tables'), 0); return h('div'); } section = ok[0]; }
   const title = (SECTIONS.find((x) => x[0] === section) || [])[1];
-  const nav = h('div', { class: 'snav' }, h('button', { onclick: () => go('#/tables') }, '← Açık Masalar'), SECTIONS.filter(([k]) => can(needOf(k))).map(([k, l]) => h('button', { class: k === section ? 'on' : '', 'data-sec': k, onclick: () => go('#/settings/' + k) }, l)));
+  const label = Object.fromEntries(SECTIONS);
+  const btn = (k) => h('button', { class: k === section ? 'on' : '', 'data-sec': k, onclick: () => go('#/settings/' + k) }, label[k]);
+  const nav = h('div', { class: 'snav snav2' }, h('button', { class: 'back', onclick: () => go('#/tables') }, '← Açık Masalar'),
+    NAV_GROUPS.map(([gt, ic, keys]) => { const ks = keys.filter((k) => can(needOf(k))); return ks.length ? h('div', { class: 'sng' + (gt === 'Müptela Club' ? ' club' : '') }, h('div', { class: 'sng-h' }, icon(ic), gt), ks.map(btn)) : null; }));
   return h('div', { class: 'settings' }, nav, h('div', { class: 'sbody' }, h('h2', null, title), VIEWS[section]()));
 }
 void tlShort; void catById;

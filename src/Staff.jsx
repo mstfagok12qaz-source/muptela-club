@@ -17,7 +17,6 @@ import StaffOrders, { useOpenOrders, useOrderAlert } from './StaffOrders.jsx';
 import StaffMenu from './StaffMenu.jsx';
 import PrinterSettings from './StaffPrint.jsx';
 import Accounting from './StaffAccounting.jsx';
-import QrPoster from './QrPoster.jsx';
 import StaffCourier from './StaffCourier.jsx';
 
 const ROLE_NAME = { admin: 'Müdür', manager: 'Müdür', cashier: 'Kasiyer', kitchen: 'Mutfak', owner: 'İşletme sahibi', courier: 'Kurye', waiter: 'Garson', barista: 'Barista', cook: 'Aşçı' };
@@ -27,7 +26,7 @@ const ROLE_NAME = { admin: 'Müdür', manager: 'Müdür', cashier: 'Kasiyer', ki
 const POS_GO = {}; // sipariş, masa, menü, muhasebe, kayıtlar POS'ta; Club'ta yalnızca müşteri takibi ve sadakat kalır
 const TAB_GROUPS = [
   ['op', 'Operasyon', 'siparis', ['pos', 'siparis', 'masa', 'tara']],
-  ['mus', 'Müşteriler', 'musteri', ['musteri', 'rapor', 'bildirim', 'qr']],
+  ['mus', 'Müşteriler', 'musteri', ['musteri', 'rapor', 'bildirim']],
   ['menu', 'Menü', 'menu', ['menu']],
   ['fin', 'Finans', 'muhasebe', ['muhasebe']],
   ['yon', 'Yönetim', 'ayar', ['ayar', 'kayit']],  // kayıt: yalnızca işletme sahibi
@@ -56,7 +55,7 @@ function StaffMain({ user, staff: s, settings, exit, embed }) {
   const waiting = (orders || []).filter((o) => o.status === 'yeni').length;
   const orderTab = ['siparis', waiting ? `Sipariş (${waiting})` : 'Sipariş', 'siparis'];
   const masaTab = ['masa', 'Masalar', 'menu'];
-  const tabs = [['tara', 'Tara', 'tara'], ['musteri', 'Müşteriler', 'musteri'], ['qr', 'QR', 'qr'],
+  const tabs = [['tara', 'Tara', 'tara'], ['musteri', 'Müşteriler', 'musteri'],
     ...(admin ? [['rapor', 'Sadakat', 'rapor'], ['ayar', 'Ödül & Kampanya', 'odul'], ['bildirim', 'Bildirim', 'bildirim']] : []),
     ['pos', 'POS', 'siparis']];
   // Yönetim ve kasiyer ekranları kategoriye ayrılır; mutfak ve garson sade menüde kalır.
@@ -72,7 +71,6 @@ function StaffMain({ user, staff: s, settings, exit, embed }) {
           : tab === 'sipay' && admin && !sel ? <OrderSettings staff={staff} hours={hours} />
           : tab === 'masa' && !sel ? <RO on={owner}><StaffTables staff={staff} orders={orders} /></RO>
           : tab === 'menu' && admin && !sel ? <RO on={owner}><StaffMenu staff={staff} /></RO>
-          : tab === 'qr' && !orderOnly && !waiter && !sel ? <QrPoster settings={settings} />
           : sel ? <>{owner && <button className="btn btn-sm" onClick={() => setSel(null)}>‹ Geri</button>}<RO on={owner}><CustomerPanel id={sel} staff={staff} admin={admin} settings={settings} onClose={() => setSel(null)} /></RO></>
           : tab === 'tara' && !orderOnly && !waiter ? <ScanTab onFound={setSel} />
           : tab === 'musteri' && !orderOnly && !waiter ? <CustomerList onPick={setSel} />

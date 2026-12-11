@@ -7,18 +7,16 @@ import { openPayment } from './payment.js';
 import { go } from './main.js';
 import { can, can2, currentStaff } from './auth.js';
 import { qrBar } from './qrguest.js';
+import { timeBg } from './timecolors.js';
 import { paketModal, courierOf, DELIV, couriersMap } from './delivery.js';
 
 const OPEN = 'Açık Masalar', PAKET = 'Paket Servis';
 
-function color(t) {
-  if (t.kind === 'paket' || t.kind === 'hizli') return 'p';
-  const m = (Date.now() - t.openedAt) / 60000;
-  return m >= S().alertMin ? 'r' : m >= S().warnMin ? 'o' : 'g';
-}
+function color(t) { return t.kind === 'paket' || t.kind === 'hizli' ? 'p' : ''; }
+const bgOf = (t) => (t.kind === 'paket' || t.kind === 'hizli' ? undefined : { background: timeBg((Date.now() - t.openedAt) / 60000) });
 
 function card(t) {
-  return h('div', { class: 'tcard ' + color(t), onclick: () => go('#/ticket/' + t.id), 'data-ticket': t.no },
+  return h('div', { class: 'tcard ' + color(t), style: bgOf(t), onclick: () => go('#/ticket/' + t.id), 'data-ticket': t.no },
     h('div', { class: 't1' }, h('div', null, h('div', { class: 'name' }, t.name), h('div', { class: 'no' }, '#' + t.no)),
       h('span', { class: 'pill' }, icon('user'), t.staff)),
     h('div', { class: 'pills' }, h('span', { class: 'pill' }, agoText(t.openedAt)), t.kind === 'paket' ? h('span', { class: 'pill' }, icon('pack'), 'Paket') : null, t.kind === 'paket' && courierOf(t) ? h('span', { class: 'pill' }, '🛵 ' + courierOf(t).name + ' · ' + (DELIV[t.deliv] || 'Hazırlanıyor')) : null),

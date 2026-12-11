@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { onAuthStateChanged } from 'firebase/auth';
+import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { auth, db, configured } from './firebase.js';
 import { Auth, ProfileSetup } from './Auth.jsx';
@@ -48,13 +48,13 @@ function Main() {
 
   if (user === undefined || (user && customer === undefined)) return <Spinner />;
   if (!user) return <Auth />;
-  if (embed) { if (!staffDone) return <Spinner />; if (staff) return <Staff user={user} staff={staff} settings={settings} exit={() => {}} embed={embed} />; }
+  if (embed) { if (!staffDone) return <Spinner />; if (staff) return <Staff user={user} staff={staff} settings={settings} exit={() => signOut(auth)} embed={embed} />; }
   // POS'tan eklenen personelin üye kaydı olmaz: üyelik formu açmadan doğrudan çalıştığı ekrana gider.
   if (!staffDone) return <Spinner />;
   const PANEL = ['admin', 'manager', 'cashier', 'owner'];
   if (staff && staff.role !== 'courier' && !PANEL.includes(staff.role)) { window.location.replace('/pos/'); return <Spinner />; }
   if (customer === null) {
-    if (staff && (PANEL.includes(staff.role) || staff.role === 'courier')) return <Staff user={user} staff={staff} settings={settings} exit={() => {}} />;
+    if (staff && (PANEL.includes(staff.role) || staff.role === 'courier')) return <Staff user={user} staff={staff} settings={settings} exit={() => signOut(auth)} />;
     return <ProfileSetup user={user} />;
   }
 

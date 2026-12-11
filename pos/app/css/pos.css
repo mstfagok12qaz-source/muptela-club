@@ -298,3 +298,30 @@ body.noanim *{transition:none!important;animation:none!important}
 .catg small{background:#ffffff30;border-radius:8px;padding:1px 8px}
 .catgrp{display:flex;flex-direction:column;gap:6px}.catgin{display:flex;flex-direction:column;gap:6px;padding-left:6px}
 @media (max-width:900px){.catgrp{flex-direction:row;align-items:center;flex:none}.catgin{flex-direction:row;padding-left:6px}.catg{width:auto;flex:none}}
+.prn-h{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:4px}.prn.off{opacity:.6}
+/* --- 0.9.14: Resto tarzı sol menü + Ayarlar yan menüsü --- */
+.sn-par>.sn{width:100%}.sn-kids2{display:flex;flex-direction:column;gap:2px;margin-left:14px;padding-left:8px;border-left:2px solid rgba(200,162,74,.3)}
+.sn-kids2 .sn{padding:9px 12px;font-size:14px}.sidenav.mini .sn-kids2{margin-left:0;padding-left:0;border:0}.sidenav.mini .chev{display:none}
+.settings{grid-template-columns:270px 1fr;gap:0;background:var(--bg,transparent)}
+.snav.snav2{background:var(--card);color:var(--ink);border-right:1px solid var(--line);padding:14px 12px;gap:2px}
+.snav2 button{color:var(--ink);font-weight:600;font-size:14.5px;padding:10px 14px}.snav2 button:hover:not(.on){background:#0000000a}.snav2 button.on{background:var(--gold2,#f6e3b0);color:#2b2208}
+.snav2 .back{color:var(--mut);margin-bottom:6px}
+.sng{display:flex;flex-direction:column;gap:2px;margin-bottom:8px}.sng-h{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:800;letter-spacing:.8px;color:var(--mut);text-transform:uppercase;padding:10px 8px 4px}
+.sng.club{background:#E08E1B14;border:1px solid #E08E1B55;border-radius:14px;padding:4px 6px 8px}.sng.club .sng-h{color:#B8730F}
+.palette{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:8px}.pdot{width:34px;height:34px;border-radius:50%;border:3px solid transparent;cursor:pointer}.pdot.on{border-color:var(--ink);box-shadow:0 0 0 2px var(--card) inset}
+.sbody .club-embed{height:calc(100vh - 190px)!important}
+@media (max-width:800px){.settings{grid-template-columns:1fr}.snav.snav2{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line)}.snav2 .sng{flex-direction:row;margin:0;align-items:center}.snav2 .sng-h,.snav2 .sng.club{border:0}.snav2 .sng-h{display:none}.snav2 button{white-space:nowrap}}
+/* --- Raporlar: renkli finansal özet kartları --- */
+.rd-top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.rd-chip{padding:7px 12px;border-radius:999px;font-size:13px;font-weight:700}.rd-chip.c1{background:#fdf0c9;color:#8a5b00}.rd-chip.c2{background:#eadcfb;color:#5b2aa3}.rd-chip.c3{background:#d8f5e5;color:#17794a}
+.rd-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+.rd{border-radius:20px;color:#fff;padding:18px;display:flex;flex-direction:column;gap:8px;min-height:190px;box-shadow:0 6px 16px #0002;position:relative}
+.rd.g{background:linear-gradient(145deg,#1fba81,#0f9161)}.rd.o{background:linear-gradient(145deg,#ffb020,#fb8500)}.rd.p{background:linear-gradient(145deg,#8b5cf6,#6d2bdc)}.rd.b{background:linear-gradient(145deg,#22bfdc,#1496c8);min-height:150px}.rd.r{background:linear-gradient(145deg,#ef5350,#c62828);min-height:150px}
+.rd-h{display:flex;align-items:center;gap:10px;font-size:14px}.rd-ic{width:38px;height:38px;border-radius:12px;background:#ffffff33;display:flex;align-items:center;justify-content:center;font-size:18px}
+.rd-v{font-size:34px;font-weight:800;text-align:right;line-height:1.1}.rd-v small{display:block;font-size:11px;font-weight:700;opacity:.85}
+.rd-row{display:flex;justify-content:space-between;font-size:13.5px;border-top:1px solid #ffffff40;padding-top:6px}
+.rd-brut{background:#ffffff30;border-radius:10px;padding:8px 12px;font-weight:700}
+.rd-chg{display:flex;align-items:center;gap:8px;font-size:13px;margin-top:auto}.rd-pill{background:#ffffff33;border-radius:999px;padding:4px 10px;font-weight:700}
+.rtip{width:18px;height:18px;border-radius:50%;background:#ffffff55;font-size:11px;font-style:italic;display:inline-flex;align-items:center;justify-content:center;cursor:help;position:relative}
+.rtip:hover::after,.rtip:focus::after{content:attr(data-tip);position:absolute;left:50%;top:24px;transform:translateX(-30%);width:260px;background:#111;color:#fff;font-style:normal;font-size:13px;line-height:1.35;padding:10px 12px;border-radius:10px;z-index:50;text-align:center;box-shadow:0 6px 18px #0005}
+@media print{.sidenav,.top,.tools,.tabs{display:none!important}}

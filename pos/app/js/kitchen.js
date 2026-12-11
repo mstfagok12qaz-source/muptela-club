@@ -3,6 +3,7 @@ import { h, agoText } from './util.js';
 import { S, getData, mutate, openTickets, itemById, catById, sortedCats } from './store.js';
 import { icon, toast } from './ui.js';
 import { go } from './main.js';
+import { timeColor } from './timecolors.js';
 
 let tab = 'hazirla';
 let catFilter = '';
@@ -23,8 +24,8 @@ function cardFor(t, lines, mode) {
     mutate((d) => { const x = d.tickets.find((k) => k.id === t.id); x.lines.forEach((l) => { if (list.some((p) => p.lid === l.lid)) { l[key] = mode === 'hazirla' ? l.qty : (l.doneQty || 0); if (mode === 'hazirla' && !l.sentQty) l.sentQty = 0; } }); });
   };
   const mins = Math.floor((Date.now() - t.openedAt) / 60000);
-  const cls = mins >= S().alertMin ? 'r' : mins >= S().warnMin ? 'o' : 'g';
-  return h('div', { class: 'kcard ' + (t.kind === 'paket' ? 'p' : cls), 'data-ticket': t.no },
+  const cls = '';
+  return h('div', { class: 'kcard ' + (t.kind === 'paket' ? 'p' : cls), style: t.kind === 'paket' ? undefined : { borderTopColor: timeColor(mins) }, 'data-ticket': t.no },
     h('div', { class: 'k-head' }, h('b', null, t.name), h('span', null, '#' + t.no), h('span', { class: 'pill' }, agoText(t.openedAt)), h('span', { class: 'pill' }, icon('user'), t.staff)),
     h('div', { class: 'k-lines' }, lines.map((l) => {
       const q = mode === 'hazirla' ? l.qty - (l.doneQty || 0) : (l.doneQty || 0) - (l.deliveredQty || 0);

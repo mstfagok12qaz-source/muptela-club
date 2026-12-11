@@ -110,3 +110,11 @@ Ayarlar › Kurye › "Club kurye hesabı eşleştirme": kuryeyi Club'taki "Kury
 
 ## 0.9.13
 - Club "admin" rolündeki hesap POS'ta otomatik Üst Düzey Yönetici olur (loglar, bildirimler, üst düzey yetkiler).
+
+## 0.9.14
+- Personel: Club modunda "Sil" düğmesi (sunucu fonksiyonu `personelSil`; `npm run test-yayinla` gerekir). Üst Düzey Yönetici rolü artık "Özel" görünmüyor (Club'a `admin` olarak kaydedilir).
+- Yazıcılar: her yazıcının kendi ekranında adisyon/mutfak görevi, kategori seçimi, yazdırılabilir genişlik (sağ taraf kesilmesi düzeltildi), yazı boyutu, kenar/alt boşluk, üst/alt HTML, notları/ek seçenekleri/fiyatı gizle, çalışan adı.
+- Masa Zaman Renkleri: süre ve renk seçilebilir (Ayarlar › İşletme).
+- Kapanan masa geri açılınca Açık Masalar'a gider; 10 sn işlem yapılmazsa eski adı ve ödemeleriyle tekrar kapanır.
+- Sol menü Resto düzeninde (Raporlar, Masalar, … Finans ▸, Personel Yönetimi ▸, Kapanan Masalar, Logs, Ayarlar). Ayarlar'a basınca yan menü açılır; Müptela Club'tan gelen ayarlar ayrı kategori.
+- Club: kurye ekranındaki Çıkış çalışıyor; yönetim panelinden "QR" sekmesi kaldırıldı. Yeni kurye hemen POS kurye listesine girer (2 dk'da bir de yenilenir).

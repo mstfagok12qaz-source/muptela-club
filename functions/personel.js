@@ -27,6 +27,8 @@ module.exports = (deps) => {
     const me = await adminOnly(req); const d = req.data || {};
     let c; try { c = cleanStaff(d); } catch (e) { throw bad(e.message); }
     if (!c.name) throw bad('Ad gerekli.');
+    if (c.role === 'admin' && me.role !== 'admin') throw new HttpsError('permission-denied', 'Yönetici (admin) rolünü yalnızca yönetici verebilir.');
+    if (d.uid) { const ex = await db.doc(`staff/${str(d.uid, 60).replace(/\//g, '')}`).get(); if (ex.exists && ex.data().role === 'admin' && me.role !== 'admin') throw new HttpsError('permission-denied', 'Yönetici hesabını yalnızca yönetici değiştirebilir.'); }
     const pass = str(d.password, 100);
     let uid = str(d.uid, 60).replace(/\//g, ''); let email = ''; let kind = 'username';
     const dup = await db.collection('staff').where('username', '==', c.username).limit(2).get();
@@ -98,7 +100,23 @@ module.exports = (deps) => {
     await db.collection('auditLogs').add({ action: 'hesap_guncelle', detail: `${name ? 'ad ' : ''}${pass ? 'şifre' : ''}`.trim(), staffId: req.auth.uid, staffName: name || me.name || '', createdAt: FieldValue.serverTimestamp() });
     return { ok: true };
   });
-  return { personelKaydet, kullaniciGiris, hesapGuncelle };
+  // Personeli siler (müdür/yönetici). Kendini silemez; yönetici (admin) hesabını yalnızca admin silebilir.
+  // Kullanıcı adıyla açılmış hesabın girişi de silinir; mevcut Club üyesine bağlanmış (linked) kişinin yalnızca personel kaydı kalkar.
+  const personelSil = onCall(async (req) => {
+    const me = await adminOnly(req); const uid = str((req.data || {}).uid, 60).replace(/\//g, '');
+    if (!uid) throw bad('Kimin silineceği belli değil.');
+    if (uid === me.uid) throw bad('Kendi hesabınızı silemezsiniz.');
+    const ref = db.doc(`staff/${uid}`); const snap = await ref.get();
+    if (!snap.exists) throw new HttpsError('not-found', 'Personel bulunamadı.');
+    const t = snap.data();
+    if ((t.role === 'admin' || t.role === 'owner') && me.role !== 'admin') throw new HttpsError('permission-denied', 'Üst düzey yönetici hesabını yalnızca yönetici silebilir.');
+    const own = t.kind === 'username' || String(t.email || '').endsWith('@' + DOMAIN);
+    await ref.delete();
+    if (own) { try { await auth.deleteUser(uid); } catch (e) { if (!(e && e.code === 'auth/user-not-found')) throw e; } }
+    await db.collection('auditLogs').add({ action: 'personel_sil', detail: `${t.username || t.email || uid} (${t.role})`, staffId: me.uid, staffName: me.name || '', createdAt: FieldValue.serverTimestamp() });
+    return { ok: true, authDeleted: own };
+  });
+  return { personelKaydet, kullaniciGiris, hesapGuncelle, personelSil };
 };
 module.exports.cleanStaff = cleanStaff;
 module.exports.emailOf = emailOf;
