@@ -31,7 +31,7 @@ async function pickCari(amount, ticket) {
   mutate((x) => {
     let c = x.cari.find((k) => k.name.toLocaleLowerCase('tr') === nm.toLocaleLowerCase('tr'));
     if (!c) { c = { id: uid(), name: nm, entries: [] }; x.cari.push(c); }
-    c.entries.push({ id: uid(), at: Date.now(), ticketNo: ticket.no, amountKurus: amount });
+    c.entries.push({ id: uid(), at: Date.now(), ticketNo: ticket.no, amountKurus: amount, lines: (ticket.lines || []).map((l) => ({ name: l.name, qty: l.qty, priceKurus: (l.priceKurus || 0) + (l.extraKurus || 0), note: l.note || '' })), tname: ticket.name || '' });
   }, { silent: true });
   return nm;
 }

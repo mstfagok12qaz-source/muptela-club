@@ -237,7 +237,7 @@ async function toCari(t) {
   mutate((d) => {
     let c = d.cari.find((k) => k.name.toLocaleLowerCase('tr') === nm.toLocaleLowerCase('tr'));
     if (!c) { c = { id: uid(), name: nm, entries: [] }; d.cari.push(c); }
-    c.entries.push({ id: uid(), at: Date.now(), ticketNo: t.no, amountKurus: rem });
+    c.entries.push({ id: uid(), at: Date.now(), ticketNo: t.no, amountKurus: rem, lines: (t.lines || []).map((l) => ({ name: l.name, qty: l.qty, priceKurus: (l.priceKurus || 0) + (l.extraKurus || 0), note: l.note || '' })), tname: t.name || '' });
     d.tickets.find((x) => x.id === t.id).payments.push({ id: uid(), methodId: cm.id, methodName: cm.name + ' – ' + nm, kind: 'cari', amountKurus: rem, at: Date.now() });
   });
   await sendKitchenToast(t.id);
@@ -313,7 +313,7 @@ export function renderTicket(id) {
     const name = await promptBox({ title: 'Seçilenleri cariye taşı', label: `${ls.map((l) => l.qty + '× ' + l.name).join(', ')} — ${tl(sum)}` + (names.length ? ' | kayıtlı: ' + names.join(', ') : ''), placeholder: 'Cari adı' });
     if (!name || !name.trim()) return; const nm = name.trim();
     mutate((d) => { let c = d.cari.find((k) => k.name.toLocaleLowerCase('tr') === nm.toLocaleLowerCase('tr')); if (!c) { c = { id: uid(), name: nm, entries: [] }; d.cari.push(c); }
-      c.entries.push({ id: uid(), at: Date.now(), ticketNo: t.no, amountKurus: sum, note: ls.map((l) => l.qty + '× ' + l.name).join(', ') }); });
+      c.entries.push({ id: uid(), at: Date.now(), ticketNo: t.no, amountKurus: sum, note: ls.map((l) => l.qty + '× ' + l.name).join(', '), lines: ls.map((l) => ({ name: l.name, qty: l.qty, priceKurus: (l.priceKurus || 0) + (l.extraKurus || 0), note: l.note || '' })), tname: t.name || '' }); });
     logAct('Cariye taşındı', `${t.name} → ${nm}: ${ls.map((l) => l.qty + '× ' + l.name).join(', ')} (${tl(sum)})`);
     removeLines(new Set(ls.map((l) => l.lid))); toast(`${tl(sum)} cariye yazıldı (${nm}).`); afterMove();
   };

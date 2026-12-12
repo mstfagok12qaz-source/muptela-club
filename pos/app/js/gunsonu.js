@@ -15,7 +15,8 @@ const dim = (key) => { const [y, m] = key.split('-').map(Number); return new Dat
 export function systemOf(labelMs) {
   const b = bizDay(labelMs + 1000); const d = getData();
   const cl = d.tickets.filter((t) => t.status === 'closed' && (t.closedAt || t.openedAt) >= b.start && (t.closedAt || t.openedAt) < b.end);
-  const pays = cl.flatMap((t) => t.payments); const sum = (f) => pays.filter(f).reduce((a, p) => a + p.amountKurus, 0);
+  const tah = d.cari.flatMap((c) => c.entries).filter((e) => e.amountKurus < 0 && e.kind && e.at >= b.start && e.at < b.end).map((e) => ({ kind: e.kind, amountKurus: -e.amountKurus, methodName: e.methodName || '' })); // cari tahsilatları (ödeme yöntemine göre)
+  const pays = [...cl.flatMap((t) => t.payments), ...tah]; const sum = (f) => pays.filter(f).reduce((a, p) => a + p.amountKurus, 0);
   return {
     sistemNakit: sum((p) => p.kind === 'nakit'), sistemKredi: sum((p) => p.kind === 'kart' && !isOdeal(p) && !isTgoP(p)), odeal: sum(isOdeal), trendyol: sum(isTgoP),
     havale: sum((p) => p.kind !== 'nakit' && p.kind !== 'kart' && !payNoRev(p)), tickets: cl.length,
