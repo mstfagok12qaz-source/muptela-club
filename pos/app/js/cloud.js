@@ -79,6 +79,17 @@ async function callFn(name, data) {
   return r.j.result;
 }
 
+
+// Windows kasada Trendyol bilgileri yoksa (yeniden kurulum) buluttan geri yükler.
+async function tgoBulutaGeriYukle() {
+  try {
+    const { tgoGet, tgoSet } = await import('./native.js'); const cur = await tgoGet(); if (!cur || cur.hasKey) return;
+    const c = await callFn('tgoAyarGetir', {}); if (!c || !c.exists) return;
+    await tgoSet({ supplierId: c.supplierId, storeId: c.storeId, executor: c.executor, env: c.env, apiKey: c.apiKey, apiSecret: c.apiSecret, autoAccept: c.autoAccept, prepMin: c.prepMin, enabled: !!c.enabled });
+    toast('Trendyol bağlantı bilgileri buluttan geri yüklendi.');
+  } catch (e) { /* yerel çalışmaya devam */ }
+}
+
 async function loadStaff(uid) {
   const s = await fsGet(`staff/${uid}`);
   if (!s || s.active !== true) throw new Error('Bu hesap personel olarak tanımlı değil veya pasif.');
@@ -112,7 +123,7 @@ export async function cloudLogin(email, password, remember = true) {
   mutate((d) => { d.settings.cloud.refreshToken = r.j.refreshToken; d.settings.cloud.email = email; d.settings.cloud.remember = remember !== false; }, { silent: true });
   try { if (remember === false) sessionStorage.setItem('posSess', '1'); else sessionStorage.removeItem('posSess'); } catch (e) { /* yok say */ }
   try { await loadStaff(r.j.localId); } catch (e) { cloudLogout(); return { ok: false, error: e.message }; }
-  try { startSync(); logAct('Club hesabıyla giriş', me.name); } catch (e) { toast('Eşitleme başlatılamadı: ' + e.message, 'err'); }
+  try { startSync(); tgoBulutaGeriYukle(); logAct('Club hesabıyla giriş', me.name); } catch (e) { toast('Eşitleme başlatılamadı: ' + e.message, 'err'); }
   return { ok: true, staff: me };
 }
 export async function cloudResume() {

@@ -644,6 +644,29 @@ async function requireStaff(req, roles) {
   return st;
 }
 
+
+// Trendyol Go bağlantı bilgileri (API Key/Secret dahil) yalnızca sunucuda tutulur: secrets/* istemciye kapalıdır.
+const TGO_KEYS = ['supplierId', 'storeId', 'executor', 'env'];
+exports.tgoAyarKaydet = onCall(async (req) => {
+  const st = await requireStaff(req, ['admin', 'manager']);
+  const d = req.data || {}; const o = { updatedBy: st.uid, updatedAt: FieldValue.serverTimestamp() };
+  for (const k of TGO_KEYS) if (typeof d[k] === 'string') o[k] = d[k].trim().slice(0, 200);
+  if (typeof d.apiKey === 'string' && d.apiKey.trim()) o.apiKey = d.apiKey.trim().slice(0, 300);
+  if (typeof d.apiSecret === 'string' && d.apiSecret.trim()) o.apiSecret = d.apiSecret.trim().slice(0, 300);
+  if (typeof d.enabled === 'boolean') o.enabled = d.enabled;
+  if (typeof d.autoAccept === 'boolean') o.autoAccept = d.autoAccept;
+  if (d.prepMin != null) o.prepMin = Math.min(120, Math.max(1, parseInt(d.prepMin, 10) || 20));
+  await db.doc('secrets/trendyolGo').set(o, { merge: true });
+  return { ok: true };
+});
+exports.tgoAyarGetir = onCall(async (req) => {
+  await requireStaff(req, ['admin', 'manager', 'cashier']);
+  const s = await db.doc('secrets/trendyolGo').get();
+  if (!s.exists) return { exists: false };
+  const { updatedAt, updatedBy, ...rest } = s.data();
+  return { exists: true, ...rest };
+});
+
 // Elle "Fiş yazdır" / "Tekrar bas"
 exports.fisYazdir = onCall(async (req) => {
   const st = await requireStaff(req, ['admin', 'manager', 'cashier']);
