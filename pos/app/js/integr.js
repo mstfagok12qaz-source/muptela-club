@@ -10,7 +10,7 @@ import { rangeFor, computeReport } from './reports.js';
 import { go } from './main.js';
 import { cloudLogin, cloudLogout, syncMenu, cloudState, clubCourierList, loadClubCouriers } from './cloud.js';
 import { couriers, courierToken } from './delivery.js';
-import { tgoGet, tgoSet, tgoTest } from './native.js';
+import { tgoGet, tgoSet, tgoTest, tgoStore } from './native.js';
 
 const row = (title, desc, checked, on) => h('div', { class: 'setrow' }, h('div', null, h('b', null, title), desc ? h('small', null, desc) : null), toggle(checked, on));
 const sel = (opts, v, onchange) => { const s = h('select', { class: 'inp' }, opts.map(([val, lab]) => h('option', { value: val, selected: String(val) === String(v) }, lab))); s.addEventListener('change', () => onchange(s.value)); return s; };
@@ -230,6 +230,11 @@ export function secTrendyol() {
           h('button', { class: 'btn primary', onclick: async () => { const r = await tgoSet({ ...f, enabled: c.enabled }); toast('Kaydedildi.'); draw(r); } }, 'Kaydet'),
           h('button', { class: 'btn', onclick: async () => { await tgoSet({ ...f, enabled: c.enabled }); toast('Deneniyor…'); const r = await tgoTest(); toast(r.ok ? `Bağlantı başarılı (${r.total ?? 0} paket).` : 'Bağlantı hatası: ' + r.error, r.ok ? undefined : 'err'); draw(await tgoGet()); } }, 'Bağlantıyı dene'))),
       h('div', { class: 'card' }, h('b', null, 'Deneme siparişi'), h('div', { class: 'hint', style: { textAlign: 'left' } }, 'Trendyol\'a bağlanmadan POS tarafını dener: Paket Servis\'te hesap açılır, mutfak fişi basılır, ses çalar. Hazır/yolda/teslim/iptal adımları Trendyol\'a GİTMEZ.'), h('div', { class: 'tools' }, h('button', { class: 'btn', onclick: async () => { const m = await import('./tgo.js'); const id = m.demoOrder(); toast('Deneme siparişi açıldı (Paket Servis).'); if (id) go('#/tables'); } }, '🧪 Deneme siparişi oluştur'))),
+      h('div', { class: 'card' }, h('b', null, 'Mağaza durumu (Trendyol\'da)'), h('div', { class: 'hint', style: { textAlign: 'left' } }, 'Kapatınca müşteriler Trendyol\'dan sipariş veremez. Kullanmak için yukarıdaki "Restoran / Şube ID" dolu olmalı; ID\'yi bilmiyorsan "Şubeleri listele"ye bas.'),
+        h('div', { class: 'tools' },
+          h('button', { class: 'btn primary', onclick: async () => { await tgoSet({ ...f, enabled: c.enabled }); const r = await tgoStore({ action: 'status', open: true }); toast(r.ok ? 'Mağaza AÇILDI.' : 'Açılamadı: ' + r.error, r.ok ? undefined : 'err'); } }, 'Mağazayı AÇ'),
+          h('button', { class: 'btn danger', onclick: async () => { if (!(await confirmBox('Mağaza Trendyol\'da kapatılsın mı? Yeni sipariş gelmez.', { danger: true, okText: 'Kapat' }))) return; await tgoSet({ ...f, enabled: c.enabled }); const r = await tgoStore({ action: 'status', open: false }); toast(r.ok ? 'Mağaza KAPATILDI.' : 'Kapatılamadı: ' + r.error, r.ok ? undefined : 'err'); } }, 'Mağazayı KAPAT'),
+          h('button', { class: 'btn', onclick: async () => { await tgoSet({ ...f, enabled: c.enabled }); const r = await tgoStore({ action: 'list' }); if (!r.ok) return toast('Liste alınamadı: ' + r.error, 'err'); const arr = Array.isArray(r.stores) ? r.stores : (r.stores && (r.stores.stores || r.stores.content || r.stores.data)) || []; await confirmBox(arr.length ? arr.map((x) => (x.id || x.storeId || '?') + ' · ' + (x.name || x.storeName || '')).join('\n') : JSON.stringify(r.stores).slice(0, 600), { okText: 'Tamam' }); } }, 'Şubeleri listele'))),
       row('Trendyol siparişlerini al', 'Açıkken yeni siparişler POS\'a otomatik düşer.', c.enabled, async (v) => { const r = await tgoSet({ ...f, enabled: v }); draw(r); }),
       h('div', { class: 'card' }, h('b', null, 'Nasıl çalışır?'), h('div', { class: 'hint', style: { textAlign: 'left' } }, 'Yeni sipariş → Paket Servis\'te "Trendyol #kod" hesabı açılır, mutfağa gider. Hesaptaki Teslimat/Kurye penceresinden "Hazırlandı", kurye "Yola çıktım / Teslim ettim" ve "İptal et" Trendyol\'a bildirilir. Online ödenen siparişler "Trendyol Online" olarak raporlanır; kapıda ödemeyi kurye tahsil eder. Trendyol kendi kuryesiyle taşıyorsa (Model 2) yola çıktı/teslim bildirilmez.')));
   };

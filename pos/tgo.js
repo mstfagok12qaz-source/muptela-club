@@ -18,12 +18,12 @@ module.exports = function initTgo({ app, ipcMain, safeStorage, hostOverride }) {
   function save() { try { fs.writeFileSync(file(), JSON.stringify({ ...cfg, apiKey: enc(cfg.apiKey), apiSecret: enc(cfg.apiSecret), seen: cfg.seen.slice(-3000), cancelSeen: cfg.cancelSeen.slice(-3000) })); } catch { /* yazılamadı */ } }
 
   const ready = () => cfg.supplierId && cfg.apiKey && cfg.apiSecret && cfg.executor;
-  function call(method, pathname, query, body) {
+  function call(method, pathname, query, body, area) {
     return new Promise((resolve) => {
       const host = hostOverride || HOSTS[cfg.env === 'stage' ? 'stage' : 'prod'];
       const qs = query ? '?' + Object.entries(query).filter(([, v]) => v !== '' && v != null).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&') : '';
       const data = body ? JSON.stringify(body) : null;
-      const opt = { host: hostOverride ? '127.0.0.1' : host, port: hostOverride ? Number(String(hostOverride).split(':')[1] || 443) : 443, method, path: '/integrator/order/meal/suppliers/' + encodeURIComponent(cfg.supplierId) + pathname + qs, rejectUnauthorized: !hostOverride, timeout: 12000,
+      const opt = { host: hostOverride ? '127.0.0.1' : host, port: hostOverride ? Number(String(hostOverride).split(':')[1] || 443) : 443, method, path: '/integrator/' + (area || 'order') + '/meal/suppliers/' + encodeURIComponent(cfg.supplierId) + pathname + qs, rejectUnauthorized: !hostOverride, timeout: 12000,
         headers: { Authorization: 'Basic ' + Buffer.from(cfg.apiKey + ':' + cfg.apiSecret).toString('base64'), 'User-Agent': cfg.supplierId + ' - SelfIntegration', 'x-agentname': 'SelfIntegration', 'x-executor-user': cfg.executor, Accept: 'application/json', ...(data ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) } : {}) } };
       const r = https.request(opt, (res) => { let b = ''; res.on('data', (c) => { b += c; if (b.length > 8e6) r.destroy(); }); res.on('end', () => { let j = null; try { j = b ? JSON.parse(b) : null; } catch { /* json değil */ } resolve({ ok: res.statusCode >= 200 && res.statusCode < 300, status: res.statusCode, json: j, text: j ? '' : b.slice(0, 200) }); }); });
       r.on('timeout', () => r.destroy(new Error('zaman aşımı'))); r.on('error', (e) => resolve({ ok: false, status: 0, error: e.message }));
@@ -66,6 +66,15 @@ module.exports = function initTgo({ app, ipcMain, safeStorage, hostOverride }) {
     save(); restart(); return pub();
   });
   ipcMain.handle('tgo:test', async () => { if (!ready()) return { ok: false, error: 'Satıcı ID, API Key, API Secret ve e-posta alanlarını doldurun.' }; const r = await call('GET', '/packages', { storeId: cfg.storeId, page: 0, size: 1 }); st = { ok: r.ok, lastAt: Date.now(), error: r.ok ? '' : errText(r) }; return r.ok ? { ok: true, total: r.json && r.json.totalCount } : { ok: false, error: errText(r) }; });
+  ipcMain.handle('tgo:store', async (_e, a) => {
+    if (!ready()) return { ok: false, error: 'Önce Satıcı ID, API Key, API Secret ve e-posta kaydedin.' };
+    a = a || {};
+    if (a.action === 'list') { const r = await call('GET', '/stores', null, null, 'store'); return r.ok ? { ok: true, stores: r.json } : { ok: false, error: errText(r) }; }
+    if (!cfg.storeId) return { ok: false, error: 'Restoran / Şube ID alanını doldurun (boş bırakılırsa mağaza açılıp kapatılamaz).' };
+    const status = a.open ? 'OPEN' : 'CLOSED';
+    const r = await call('PUT', '/stores/' + encodeURIComponent(cfg.storeId) + '/status', null, { status }, 'store');
+    return r.ok ? { ok: true, status } : { ok: false, error: errText(r) };
+  });
   ipcMain.handle('tgo:in', () => { const o = queue; queue = []; return o; });
   ipcMain.handle('tgo:action', async (_e, a) => {
     if (!ready() || !a || !a.packageId) return { ok: false, error: 'Bağlantı kurulu değil' };

@@ -33,6 +33,7 @@ contextBridge.exposeInMainWorld('posNative', {
   tgoGet: () => ipcRenderer.invoke('tgo:get'),
   tgoSet: (c) => ipcRenderer.invoke('tgo:set', c),
   tgoTest: () => ipcRenderer.invoke('tgo:test'),
+  tgoStore: (a) => ipcRenderer.invoke('tgo:store', a),
   tgoIn: () => ipcRenderer.invoke('tgo:in'),
   tgoAction: (a) => ipcRenderer.invoke('tgo:action', a),
   aiAsk: (o) => ipcRenderer.invoke('ai:ask', o),
