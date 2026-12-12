@@ -30,6 +30,8 @@ workflows:
           grep -c "VITE_FIREBASE_API_KEY=" .env
       - name: Web uygulamasını derle
         script: npm run build
+      - name: POS'u uygulamanın içine koy (dist/pos)
+        script: node club-asama2/scripts/pos-kopyala.mjs prod
       - name: iOS için sunucu adresini kaldır (uygulama dosyaları pakete gömülür)
         script: |
           node -e "const f='capacitor.config.json';const c=JSON.parse(require('fs').readFileSync(f));delete c.server;require('fs').writeFileSync(f,JSON.stringify(c,null,2));"

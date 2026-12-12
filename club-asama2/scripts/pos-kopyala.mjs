@@ -3,7 +3,7 @@
 const mode = process.argv[2];
 import fs from 'node:fs'; import path from 'node:path';
 if (!mode) { console.error('Kullanım: node pos-kopyala.mjs <mod>   (ör. test)'); process.exit(1); }
-const file = `.env.${mode}`;
+const file = mode === 'prod' ? '.env' : `.env.${mode}`; // prod: telefon uygulaması derlemesi (Codemagic'te .env oluşturulur)
 if (!fs.existsSync(file)) { console.error(`${file} yok. docs/TEST-PROJESI.md 5. adımı yapın (test projesinin anahtarları).`); process.exit(1); }
 const strip = (v) => v.trim().replace(/^["']|["']$/g, '');
 const env = Object.fromEntries(fs.readFileSync(file, 'utf8').split(/\r?\n/).filter((l) => l.includes('=') && !l.trim().startsWith('#')).map((l) => { const i = l.indexOf('='); return [l.slice(0, i).trim(), strip(l.slice(i + 1))]; }));

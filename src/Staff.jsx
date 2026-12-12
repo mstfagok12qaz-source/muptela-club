@@ -61,7 +61,7 @@ function StaffMain({ user, staff: s, settings, exit, embed }) {
   // Yönetim ve kasiyer ekranları kategoriye ayrılır; mutfak ve garson sade menüde kalır.
   const grouped = false;
   const [lastIn] = useState(() => ({}));
-  const go = (t) => { if (t === 'pos') { window.location.href = '/pos/'; return; } setSel(null); setTab(t); const g = TAB_GROUPS.find((x) => x[3].includes(t)); if (g) lastIn[g[0]] = t; };
+  const go = (t) => { if (t === 'pos') { window.location.href = '/pos/index.html'; return; } setSel(null); setTab(t); const g = TAB_GROUPS.find((x) => x[3].includes(t)); if (g) lastIn[g[0]] = t; };
   const avail = grouped ? TAB_GROUPS.map(([gid, gl, gi, ids]) => [gid, gl, gi, tabs.filter((it) => ids.includes(it[0]))]).filter((g) => g[3].length) : [];
   const curGroup = avail.find((g) => g[3].some((it) => it[0] === tab));
   const barTabs = grouped ? avail.map(([gid, gl, gi]) => [gid, gid === 'op' && waiting ? `${gl} (${waiting})` : gl, gi]) : tabs;

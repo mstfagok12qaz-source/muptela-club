@@ -52,7 +52,7 @@ function Main() {
   // POS'tan eklenen personelin üye kaydı olmaz: üyelik formu açmadan doğrudan çalıştığı ekrana gider.
   if (!staffDone) return <Spinner />;
   const PANEL = ['admin', 'manager', 'cashier', 'owner'];
-  if (staff && staff.role !== 'courier' && !PANEL.includes(staff.role)) { window.location.replace('/pos/'); return <Spinner />; }
+  if (staff && staff.role !== 'courier' && !PANEL.includes(staff.role)) { window.location.replace('/pos/index.html'); return <Spinner />; }
   if (customer === null) {
     if (staff && (PANEL.includes(staff.role) || staff.role === 'courier')) return <Staff user={user} staff={staff} settings={settings} exit={() => signOut(auth)} />;
     return <ProfileSetup user={user} />;
@@ -61,6 +61,6 @@ function Main() {
   const me = { ...customer, id: user.uid };
   if (panel && staff) return <Staff user={user} staff={staff} settings={settings} exit={() => setPanel(false)} />;
   return (
-    <Customer user={user} customer={me} staff={staff} settings={settings} openPanel={() => { if (staff && !['admin', 'manager', 'cashier', 'owner', 'courier'].includes(staff.role)) window.location.href = '/pos/'; else setPanel(true); }} />
+    <Customer user={user} customer={me} staff={staff} settings={settings} openPanel={() => { if (staff && !['admin', 'manager', 'cashier', 'owner', 'courier'].includes(staff.role)) window.location.href = '/pos/index.html'; else setPanel(true); }} />
   );
 }
