@@ -155,7 +155,7 @@ function wipeCloudLocal(pid, keepDirty) {
   lastSync = '1970-01-01T00:00:00.000Z'; lastMenuPull = 0;
   mutate((d) => {
     const meta = d.cloudMeta || {}; d.tickets = d.tickets.filter((t) => !meta[t.id] || (keepDirty && meta[t.id].hash && strip(t) !== meta[t.id].hash));
-    d.cloudMeta = {}; d.cloudMenu = {}; d.cloudMenuKinds = { c: [] }; d.cloudCour = {}; d.cloudLastSync = lastSync;
+    d.cloudMeta = {}; d.cloudMenu = {}; d.cloudMenuKinds = { c: [] }; d.cloudCour = {}; d.cloudLastSync = lastSync; d.cloudMenuStamp = '';
     d.categories = []; d.items = []; d.tables = []; d.settings.areas = [];
     if (pid) d.settings.cloud.projectId = pid; d.settings.cloud.refreshToken = '';
   }, { silent: true });
@@ -273,10 +273,18 @@ async function pushMenu() {
   }
   return failed;
 }
-let lastMenuPull = 0;
+let lastMenuPull = 0; let lastStampChk = 0;
+// Menü: POS'ta yapılan değişiklik hemen gönderilir. Club'ta (veya başka cihazda) menü değişince sunucu "settings/posMenuStamp" belgesini günceller;
+// POS bu tek belgeye ~5 sn'de bir bakar, değişmişse menüyü hemen çeker. İşaret yoksa (tetikleyici kurulu değilse) eski yöntem: 60 sn'de bir tam çekim.
 async function menuRound() {
-  if (Date.now() - lastMenuPull < 60000) return; lastMenuPull = Date.now();
-  if ((await pushMenu()) > 0) return; /* silme gönderilemediyse eski menüyü geri çekme */ await syncMenu(); seedMenuMeta(); try { await mirrorCouriers(); } catch { /* yetki yoksa yok say */ }
+  if ((await pushMenu()) > 0) return; /* silme gönderilemediyse eski menüyü geri çekme */
+  const now = Date.now(); if (now - lastStampChk < 5000) return; lastStampChk = now;
+  let st = null; try { const doc = await fsGet('settings/posMenuStamp'); st = doc ? String(doc.at || doc.rev || '1') : null; } catch (e) { if (e.auth) throw e; st = null; }
+  const known = getData().cloudMenuStamp || '';
+  const due = st === null ? now - lastMenuPull >= 60000 : (st !== known || now - lastMenuPull >= 600000);
+  if (!due) return;
+  lastMenuPull = now; await syncMenu(); seedMenuMeta(); if (st !== null) mutate((x) => { x.cloudMenuStamp = st; }, { silent: true });
+  try { await mirrorCouriers(); } catch { /* yetki yoksa yok say */ }
 }
 
 // ---------- Hesap eşitleme ----------

@@ -792,5 +792,10 @@ const { getAuth } = require('firebase-admin/auth');
 Object.assign(exports, require('./pos')({ db, onCall, HttpsError, FieldValue, staffOf, bad }));
 Object.assign(exports, require('./personel')({ db, auth: getAuth(), onCall, HttpsError, FieldValue, staffOf, bad }));
 Object.assign(exports, require('./menu')({ db, onCall, HttpsError, FieldValue, staffOf, bad }));
+// POS eşitleme işareti: menü/masa herhangi bir yerden (Club, POS, başka cihaz) değişince POS cihazları bunu ~5 sn içinde görür ve menüyü anında çeker.
+const posMenuIsaret = async () => { await db.doc('settings/posMenuStamp').set({ at: FieldValue.serverTimestamp() }, { merge: true }); };
+exports.menuIsaretUrun = onDocumentWritten('menuItems/{id}', posMenuIsaret);
+exports.menuIsaretKategori = onDocumentWritten('menuCategories/{id}', posMenuIsaret);
+exports.menuIsaretMasa = onDocumentWritten('tables/{id}', posMenuIsaret);
 Object.assign(exports, require('./kurye')({ db, onCall, HttpsError, FieldValue, staffOf, bad, onDocumentWritten, getMessaging }));
 Object.assign(exports, require('./gunsonu')({ db, onCall, HttpsError, FieldValue, staffOf, bad }));
