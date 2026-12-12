@@ -138,3 +138,10 @@ Ayarlar › Kurye › "Club kurye hesabı eşleştirme": kuryeyi Club'taki "Kury
 
 ## 0.9.18
 - Çalışan düzenlemede (Club hesapları) E-posta alanı: admin değiştirebilir. Sunucu fonksiyonu güncellendi (test-yayinla gerekir).
+
+## 0.9.19
+- Bulut modunda ilk kurulumdaki deneme masaları (Çim Bahçe 1, Salon 2 vb.) buluta gönderilmez, silinir.
+- Ağ hatalarında adres ve köken hata mesajında gösterilir (teşhis için).
+
+## 0.9.20
+- Telefon: ust cubuk ve sol menu dugmesi hep gorunur (kaydirma/centik sorunu), paket servis, Diger menusu ve urun ekrani telefona uyarlandi.

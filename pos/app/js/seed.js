@@ -82,7 +82,7 @@ export function seedData() {
   const I = (name) => items.find((i) => i.name === name);
   const ln = (name, qty) => { const it = I(name); return { lid: uid(), itemId: it.id, name: it.name, qty, priceKurus: it.priceKurus, extraKurus: 0, note: '', options: [], sentQty: qty }; };
   let no = 0;
-  const tk = (tbl, minAgo, lines, staff, paket) => ({ id: uid(), no: ++no, tableId: tbl ? T(tbl).id : null, name: tbl || paket, kind: tbl ? 'masa' : 'paket', staff, openedAt: now - minAgo * 60000, lines, payments: [], discountKurus: 0, note: '', status: 'open' });
+  const tk = (tbl, minAgo, lines, staff, paket) => ({ demo: true, id: uid(), no: ++no, tableId: tbl ? T(tbl).id : null, name: tbl || paket, kind: tbl ? 'masa' : 'paket', staff, openedAt: now - minAgo * 60000, lines, payments: [], discountKurus: 0, note: '', status: 'open' });
   const tickets = [
     tk('Çim Bahçe 1', 62, [ln('Türk Kahvesi Fincan', 1), ln('Çay', 2), ln('Su', 1)], 'Zeynep'),
     tk('Çim Bahçe 6', 41, [ln('Big Cup Waffle', 2), ln('Çay', 1)], 'Zeynep'),

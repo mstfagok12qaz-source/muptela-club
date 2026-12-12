@@ -30,7 +30,9 @@ function ep() {
   return { id: 'https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword', sec: 'https://securetoken.googleapis.com/v1/token', fs: `https://firestore.googleapis.com/v1/projects/${p}/databases/(default)/documents`, fn: (n) => `https://${c.region || 'us-central1'}-${c.projectId}.cloudfunctions.net/${n}` };
 }
 const post = async (url, body, headers = {}) => {
-  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
+  let r;
+  try { r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) }); }
+  catch (e) { let hst = ''; try { hst = new URL(url).host; } catch { /* yok say */ } throw new Error(`${e.message} (${hst} · ${location.origin})`); }
   let j = null; try { j = await r.json(); } catch { /* boş */ }
   return { ok: r.ok, status: r.status, j };
 };
@@ -387,7 +389,15 @@ export async function syncOnce() {
   finally { busy = false; if (again) { again = false; setTimeout(syncOnce, 50); } }
 }
 let unsub = null;
+// Deneme (demo) hesapları buluta gönderilmesin: ilk kurulumdaki örnek masalar temizlenir.
+const DEMO_NAMES = ['Çim Bahçe 1', 'Çim Bahçe 6', 'Çim Bahçe 8', 'Salon 2', 'PAKET'];
+function dropDemoTickets() {
+  const d = getData(); const meta = d.cloudMeta || {};
+  const isDemo = (t) => !meta[t.id] && (t.demo || (DEMO_NAMES.includes(t.name) && ['Zeynep', 'Mehmet', 'Kasa'].includes(t.staff) && t.no <= 5 && !t.payments.length && t.lines.every((l) => l.sentQty === l.qty)));
+  if (d.tickets.some(isDemo)) mutate((x) => { x.tickets = x.tickets.filter((t) => !isDemo(t)); }, { silent: true });
+}
 function startSync() {
+  dropDemoTickets();
   cloudState.on = true; stopSync(); cloudState.on = true;
   timer = setInterval(syncOnce, 3000); let deb = null; unsub = subscribe(() => { clearTimeout(deb); deb = setTimeout(syncOnce, 250); });
   syncOnce(); const d = getData(); if (!d.items.some((i) => i.clubOnly)) syncMenu().catch((e) => toast('Menü alınamadı: ' + e.message, 'err'));
