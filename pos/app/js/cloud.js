@@ -482,5 +482,16 @@ export function renderCloudLogin(onOk) {
   const rem = h('input', { type: 'checkbox', checked: C().remember !== false, style: { width: '18px', height: '18px' } }); const remRow = h('label', { style: { display: 'flex', alignItems: 'center', gap: '8px', margin: '4px 0 10px', fontWeight: 600, cursor: 'pointer' } }, rem, 'Beni hatırla');
   const fg = h('button', { class: 'btn ghost', type: 'button', style: { width: '100%', marginTop: '8px' }, onclick: async () => { const r = await cloudForgot(em.value); err.style.color = r.ok ? 'var(--green, #2e7d32)' : ''; err.textContent = r.ok ? r.info : r.error; if (!em.value.trim()) { err.style.color = ''; err.textContent = 'Önce e-posta veya kullanıcı adınızı yazın.'; } } }, 'Şifremi unuttum');
   btn.onclick = go; pw.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
-  return h('div', { class: 'login' }, h('div', { class: 'login-card' }, h('img', { src: 'assets/logo.png', alt: '', style: { width: '72px', borderRadius: '14px' } }), h('h2', null, 'Müptela POS'), h('p', { class: 'lead' }, 'Club personel hesabınızla giriş yapın.'), em, pw, remRow, err, btn, fg));
+  // Bağlantı ayarı: giriş yapmadan proje kimliği / API anahtarı düzeltilebilsin (ör. test → canlı).
+  const k0 = C().apiKey || ''; const pj = h('input', { class: 'inp', type: 'text', autocapitalize: 'none', placeholder: 'Proje kimliği', value: C().projectId || '' });
+  const ak = h('input', { class: 'inp', type: 'text', autocapitalize: 'none', autocomplete: 'off', placeholder: 'Firebase Web API anahtarı (AIza…)', value: '' }); const cinfo = h('div', { class: 'hint', style: { margin: '2px 0 6px' } }, `Şu an: ${C().projectId || '—'} · anahtar ${k0 ? k0.slice(0, 8) + '…' + k0.slice(-4) : 'yok'}`);
+  const sv = h('button', { class: 'btn', type: 'button', style: { width: '100%' }, onclick: () => {
+    const np = pj.value.trim(); const nk = ak.value.trim();
+    if (nk && !/^AIza[0-9A-Za-z_-]{30,}$/.test(nk)) { err.style.color = ''; err.textContent = 'API anahtarı "AIza" ile başlamalı ve eksiksiz yapıştırılmalı.'; return; }
+    if (nk) mutate((d) => { d.settings.cloud.apiKey = nk; }, { silent: true });
+    if (np && np !== C().projectId) switchCloudProject(np); else mutate(() => {});
+    err.style.color = 'var(--green, #2e7d32)'; err.textContent = 'Bağlantı ayarı kaydedildi. Şimdi giriş yapın.';
+  } }, 'Bağlantı ayarını kaydet');
+  const adv = h('details', { style: { marginTop: '10px', textAlign: 'left' } }, h('summary', { style: { cursor: 'pointer', fontSize: '.85em', opacity: .7 } }, 'Bağlantı ayarı'), cinfo, pj, ak, sv);
+  return h('div', { class: 'login' }, h('div', { class: 'login-card' }, h('img', { src: 'assets/logo.png', alt: '', style: { width: '72px', borderRadius: '14px' } }), h('h2', null, 'Müptela POS'), h('p', { class: 'lead' }, 'Club personel hesabınızla giriş yapın.'), em, pw, remRow, err, btn, fg, adv));
 }
