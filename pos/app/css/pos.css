@@ -384,3 +384,19 @@ body.noanim *{transition:none!important;animation:none!important}
   .cat.catg2{min-height:44px;flex:none}
   .modal,.modal-box{max-width:100vw}
 }
+/* Telefon: kutular ve düğmeler küçük/sıkı (Resto tarzı) */
+@media (max-width:800px){
+  .content h1,.content h2,.main h1,.main h2{font-size:1.25rem;margin:4px 0}
+  .lead,.hint{font-size:.85rem}
+  .tools{gap:6px;margin-bottom:8px}.tools .btn,.tools button{padding:6px 10px;font-size:.85rem;min-height:0;border-radius:10px}
+  .card{padding:10px;border-radius:12px;margin-bottom:10px}
+  .stats{gap:8px;margin:8px 0}.stat{padding:10px 12px;border-radius:12px;gap:2px}.stat b{font-size:17px}.stat small{font-size:.75rem}
+  .rd-grid{grid-template-columns:1fr;gap:10px}
+  .rd{border-radius:14px;padding:12px;gap:4px;min-height:0;box-shadow:0 3px 8px #0002}
+  .rd-h{font-size:12px;gap:8px}.rd-ic{width:28px;height:28px;border-radius:9px;font-size:14px}
+  .rd-v{font-size:22px}.rd-v small{font-size:10px}
+  .rd-row{font-size:12px;padding-top:4px}.rd-brut{padding:5px 10px;font-size:12px}.rd-chg{font-size:11px}.rd-pill{padding:2px 8px}
+  .rd-chip{padding:4px 9px;font-size:11.5px}.rd-top{margin-bottom:8px}
+  .rd-wrap h3,.card h3{font-size:1rem;margin:0 0 6px}
+  .tbl td,.tbl th{padding:6px 8px;font-size:.85rem}
+}
