@@ -171,8 +171,9 @@ function wipeCloudLocal(pid, keepDirty) {
 }
 export function resetCloudCache() { cloudLogout(); wipeCloudLocal(); mutate(() => {}); }
 // Başka Firebase projesine geçiş (ör. test → canlı): önceki projenin hesap/menü kalıntıları silinir, böylece yanlış projeye karışmaz.
-export function switchCloudProject(pid) {
-  pid = String(pid || '').trim(); const cur = getData().settings.cloud.projectId;
+export const LIVE_CLOUD = { projectId: 'muptela-clup', apiKey: 'AIzaSyC2uBlv76PA6AX4NvaYSElfD1p7OpfU7lw' };
+export function switchCloudProject(pid, force = false) {
+  pid = String(pid || '').trim(); if (!force && pid !== LIVE_CLOUD.projectId) { toast('Bağlantı canlı Club projesine kilitli (muptela-clup).', 'err'); return false; } const cur = getData().settings.cloud.projectId;
   if (!pid || pid === cur) return false;
   cloudLogout();
   wipeCloudLocal(pid);
@@ -473,15 +474,11 @@ export async function initCloud() {
     const r = await fetch('cloud-config.json', { cache: 'no-store' });
     if (r.ok) { const j = await r.json(); if (j.apiKey && j.projectId) mutate((d) => { Object.assign(d.settings.cloud, { apiKey: j.apiKey, projectId: j.projectId, region: j.region || 'us-central1' }); if (j.forceCloud) d.settings.cloudSync = true; }, { silent: true }); }
   } catch { /* yok say */ }
-  // Canlı Club bağlantısı varsayılan: anahtar yoksa canlıya kurulur; eski test bağlantısı bir kez canlıya çevrilir.
+  // Bağlantı CANLIYA KİLİTLİ: her açılışta canlı Club projesi ve anahtarı zorlanır (test/yanlış kimlik kalıcı olmaz).
   try {
-    const LIVE = { projectId: 'muptela-clup', apiKey: 'AIzaSyC2uBlv76PA6AX4NvaYSElfD1p7OpfU7lw' };
     const c0 = C();
-    if (!c0.apiKey || !c0.projectId) mutate((d) => { Object.assign(d.settings.cloud, LIVE); }, { silent: true });
-    else if (!getData().cloudLiveMig2) {
-      if (c0.projectId !== LIVE.projectId) switchCloudProject(LIVE.projectId); // test ya da yanlış yazılmış (ör. muptela-club) kimlik canlıya çevrilir
-      mutate((d) => { d.settings.cloud.projectId = LIVE.projectId; d.settings.cloud.apiKey = LIVE.apiKey; d.cloudLiveMig2 = 1; }, { silent: true });
-    }
+    if (c0.projectId !== LIVE_CLOUD.projectId) switchCloudProject(LIVE_CLOUD.projectId, true);
+    if (C().apiKey !== LIVE_CLOUD.apiKey || C().projectId !== LIVE_CLOUD.projectId || C().testBase) mutate((d) => { d.settings.cloud.projectId = LIVE_CLOUD.projectId; d.settings.cloud.apiKey = LIVE_CLOUD.apiKey; d.settings.cloud.testBase = ''; }, { silent: true });
   } catch { /* yok say */ }
   if (S().cloudSync) {
     // Club'a giriş yapılmışsa o oturum kullanılır (hesap değişmişse POS da değişir).
@@ -505,11 +502,11 @@ export function renderCloudLogin(onOk) {
   const k0 = C().apiKey || ''; const pj = h('input', { class: 'inp', type: 'text', autocapitalize: 'none', placeholder: 'Proje kimliği', value: C().projectId || '' });
   const ak = h('input', { class: 'inp', type: 'text', autocapitalize: 'none', autocomplete: 'off', placeholder: 'Firebase Web API anahtarı (AIza…)', value: '' }); const cinfo = h('div', { class: 'hint', style: { margin: '2px 0 6px' } }, `Şu an: ${C().projectId || '—'} · anahtar ${k0 ? k0.slice(0, 8) + '…' + k0.slice(-4) : 'yok'}`);
   const sv = h('button', { class: 'btn', type: 'button', style: { width: '100%' }, onclick: () => {
-    const np = pj.value.trim(); const nk = ak.value.trim();
-    if (nk && !/^AIza[0-9A-Za-z_-]{30,}$/.test(nk)) { err.style.color = ''; err.textContent = 'API anahtarı "AIza" ile başlamalı ve eksiksiz yapıştırılmalı.'; return; }
-    if (nk) mutate((d) => { d.settings.cloud.apiKey = nk; }, { silent: true });
-    if (np && np !== C().projectId) switchCloudProject(np); else mutate(() => {});
-    err.style.color = 'var(--green, #2e7d32)'; err.textContent = 'Bağlantı ayarı kaydedildi. Şimdi giriş yapın.';
+    // Bağlantı canlıya kilitli: yazılan değer ne olursa olsun canlı Club kimliği uygulanır.
+    if (C().projectId !== LIVE_CLOUD.projectId) switchCloudProject(LIVE_CLOUD.projectId, true);
+    mutate((d) => { d.settings.cloud.projectId = LIVE_CLOUD.projectId; d.settings.cloud.apiKey = LIVE_CLOUD.apiKey; d.settings.cloud.testBase = ''; }, { silent: true });
+    pj.value = LIVE_CLOUD.projectId; ak.value = '';
+    err.style.color = 'var(--green, #2e7d32)'; err.textContent = 'Bağlantı canlı Club projesine ayarlandı (kilitli). Şimdi giriş yapın.';
   } }, 'Bağlantı ayarını kaydet');
   const rs = h('button', { class: 'btn ghost', type: 'button', style: { width: '100%', marginTop: '6px' }, onclick: () => { resetCloudCache(); err.style.color = 'var(--green, #2e7d32)'; err.textContent = 'Yerel bulut verisi temizlendi. Giriş yapınca menü ve masalar yeniden çekilir.'; } }, 'Yerel bulut verisini temizle');
   const adv = h('details', { style: { marginTop: '10px', textAlign: 'left' } }, h('summary', { style: { cursor: 'pointer', fontSize: '.85em', opacity: .7 } }, 'Bağlantı ayarı'), cinfo, pj, ak, sv, rs);
