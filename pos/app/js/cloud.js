@@ -59,7 +59,8 @@ async function idToken() {
 }
 async function fsGet(path) {
   const r = await fetch(`${ep().fs}/${path}`, { headers: { Authorization: 'Bearer ' + (await idToken()) } });
-  if (r.status === 404) return null; if (!r.ok) throw new Error(`Okunamadı (${r.status}).`);
+  if (r.status === 404) return null;
+  if (!r.ok) { let m = ''; try { const j = await r.json(); m = (j.error && (j.error.message || j.error.status)) || ''; } catch { /* yok say */ } throw new Error(`Okunamadı (${r.status}) ${path.split('/')[0]} · ${C().projectId}${m ? ' · ' + String(m).slice(0, 140) : ''}`); }
   return fsDoc(await r.json());
 }
 async function fsList(col) {
