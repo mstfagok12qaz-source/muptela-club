@@ -150,17 +150,22 @@ export function cloudLogout() {
   mutate((d) => { d.settings.cloud.refreshToken = ''; }, { silent: true });
 }
 
+// Buluttan gelen yerel kalıntıları siler (hesaplar, menü, masalar); her şey yeniden çekilir.
+function wipeCloudLocal(pid, keepDirty) {
+  lastSync = '1970-01-01T00:00:00.000Z'; lastMenuPull = 0;
+  mutate((d) => {
+    const meta = d.cloudMeta || {}; d.tickets = d.tickets.filter((t) => !meta[t.id] || (keepDirty && meta[t.id].hash && strip(t) !== meta[t.id].hash));
+    d.cloudMeta = {}; d.cloudMenu = {}; d.cloudMenuKinds = { c: [] }; d.cloudCour = {}; d.cloudLastSync = lastSync;
+    d.categories = []; d.items = []; d.tables = []; d.settings.areas = [];
+    if (pid) d.settings.cloud.projectId = pid; d.settings.cloud.refreshToken = '';
+  }, { silent: true });
+}
 // Başka Firebase projesine geçiş (ör. test → canlı): önceki projenin hesap/menü kalıntıları silinir, böylece yanlış projeye karışmaz.
 export function switchCloudProject(pid) {
   pid = String(pid || '').trim(); const cur = getData().settings.cloud.projectId;
   if (!pid || pid === cur) return false;
-  cloudLogout(); lastSync = ''; lastMenuPull = 0;
-  mutate((d) => {
-    const meta = d.cloudMeta || {}; d.tickets = d.tickets.filter((t) => !meta[t.id]);
-    d.cloudMeta = {}; d.cloudMenu = {}; d.cloudMenuKinds = { c: [] }; d.cloudCour = {}; d.cloudLastSync = '';
-    d.categories = []; d.items = []; d.tables = []; d.settings.areas = [];
-    d.settings.cloud.projectId = pid; d.settings.cloud.refreshToken = '';
-  }, { silent: true });
+  cloudLogout();
+  wipeCloudLocal(pid);
   mutate(() => {});
   return true;
 }
@@ -412,6 +417,8 @@ function dropDemoTickets() {
   if (d.tickets.some(isDemo)) mutate((x) => { x.tickets = x.tickets.filter((t) => !isDemo(t)); }, { silent: true });
 }
 function startSync() {
+  // 0.9.22: bir kerelik — proje (test→canlı) elle değiştirilmişse yerelde kalan eski proje verisi temizlenir.
+  { const g = getData(); if (!g.cloudMig22) { const had = Object.keys(g.cloudMeta || {}).length > 0; if (had) { const rt = g.settings.cloud.refreshToken; wipeCloudLocal('', true); mutate((x) => { x.settings.cloud.refreshToken = rt; }, { silent: true }); } mutate((x) => { x.cloudMig22 = true; }, { silent: true }); } }
   dropDemoTickets();
   cloudState.on = true; stopSync(); cloudState.on = true;
   timer = setInterval(syncOnce, 3000); let deb = null; unsub = subscribe(() => { clearTimeout(deb); deb = setTimeout(syncOnce, 250); });
