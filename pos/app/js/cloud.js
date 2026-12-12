@@ -122,6 +122,15 @@ export async function cloudUpdateAccount({ name, password }) {
   await callFn('hesapGuncelle', { name: name || '', password: password || '' });
   if (name && me) { me = { ...me, name }; setCloudStaff(me); }
 }
+// E-posta değiştir: mevcut şifreyle doğrula, yeni adrese onay bağlantısı gönder (onaylanınca değişir)
+export async function cloudChangeEmail(newEmail, curPassword) {
+  if (!me || !me.email || /@personel\.muptela\.local$/i.test(me.email)) throw new Error('Bu hesap kullanıcı adıyla giriş yapıyor; e-postayı yöneticiniz değiştirir.');
+  const key = encodeURIComponent(C().apiKey);
+  const r1 = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${key}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: me.email, password: curPassword, returnSecureToken: true }) });
+  const j1 = await r1.json().catch(() => ({})); if (!r1.ok) throw new Error('Mevcut şifre yanlış.');
+  const r2 = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${key}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ requestType: 'VERIFY_AND_CHANGE_EMAIL', idToken: j1.idToken, newEmail }) });
+  if (!r2.ok) { const j = await r2.json().catch(() => ({})); throw new Error((j.error && j.error.message) || 'Gönderilemedi.'); }
+}
 // Şifremi unuttum: gerçek e-postalı hesaplara sıfırlama bağlantısı gönderir (kullanıcı adlı personel için yöneticiye yönlendirir)
 export async function cloudForgot(idOrMail) {
   const v = String(idOrMail || '').trim();

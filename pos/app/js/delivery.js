@@ -65,7 +65,7 @@ export function paketModal(onCreate) {
   const inp = (key, ph, type = 'text') => h('input', { class: 'inp', type, placeholder: ph, value: f[key], oninput: (e) => { f[key] = e.target.value; if (key === 'phone') lookup(); if (key === 'name') suggest(); } });
   const phone = inp('phone', '05xx xxx xx xx', 'tel'); const name = inp('name', 'Müşteri adı'); const addr = h('textarea', { class: 'inp', rows: 2, placeholder: 'Adres', oninput: (e) => { f.address = e.target.value; } }, f.address);
   const info = h('div', { class: 'hint' });
-  function fill(c) { f.name = c.name; f.address = c.address; name.value = c.name; addr.value = c.address; if (!f.phone) { f.phone = c.phone; phone.value = c.phone; } info.textContent = `Kayıtlı müşteri · ${c.orders} sipariş${c.lastAt ? ' · son: ' + dateText(c.lastAt) : ''}${c.note ? ' · Not: ' + c.note : ''}`; sug.replaceChildren(); }
+  function fill(c) { f.name = c.name; f.address = c.address; name.value = c.name; addr.value = c.address; if (c.phone) { f.phone = c.phone; phone.value = c.phone; } info.textContent = `Kayıtlı müşteri · ${c.orders} sipariş${c.lastAt ? ' · son: ' + dateText(c.lastAt) : ''}${c.note ? ' · Not: ' + c.note : ''}`; sug.replaceChildren(); }
   const callBtn = h('a', { class: 'btn', style: { display: 'none', whiteSpace: 'nowrap' }, href: '#', title: 'Numarayı ara' }, '📞 Ara');
   function lookup() {
     const n = normPhone(f.phone); callBtn.style.display = n.length >= 7 ? '' : 'none'; callBtn.href = 'tel:+90' + n;
@@ -127,6 +127,16 @@ export async function pkCancel(tid, after) {
   toast('Paket iptal edildi.'); if (after) after();
 }
 export function pkTake(tid) { const me = currentStaff(); if (!me) return; mutate((d) => { const k = d.tickets.find((q) => q.id === tid); k.courierId = me.id; }); logAct('Kurye atandı', `${(ticketById(tid) || {}).name} → ${me.name}`); }
+export function editCustomer(tid, after) {
+  const t = ticketById(tid); if (!t) return; const c = t.customer || {}; const f = { name: c.name || '', phone: c.phone || '', address: c.address || '', note: t.note || '' };
+  const inp = (k, ph) => h('input', { class: 'inp', value: f[k], placeholder: ph, oninput: (e) => { f[k] = e.target.value; } });
+  const L = (a, el) => h('label', { class: 'field' }, h('span', null, a), el); let m;
+  m = openModal({ title: 'Müşteri / adres düzenle', body: h('div', null, L('Müşteri adı', inp('name', 'Ad')), L('Telefon', inp('phone', '05xx')), L('Adres', h('textarea', { class: 'inp', rows: 3, oninput: (e) => { f.address = e.target.value; } }, f.address)), L('Sipariş notu', inp('note', 'İsteğe bağlı'))),
+    footer: [h('button', { class: 'btn ghost', onclick: () => m.close() }, 'Vazgeç'), h('button', { class: 'btn primary', onclick: () => {
+      mutate((d) => { const k = d.tickets.find((q) => q.id === tid); k.customer = { ...(k.customer || {}), name: f.name.trim(), phone: f.phone.trim(), address: f.address.trim() }; if (f.name.trim()) k.name = f.name.trim(); k.note = f.note.trim(); });
+      if (normPhone(f.phone).length >= 7) saveCustomer({ phone: f.phone, name: f.name.trim(), address: f.address.trim(), note: undefined });
+      logAct('Paket adresi düzenlendi', `${f.name} · ${f.address}`); m.close(); toast('Kaydedildi.'); if (after) after(); } }, 'Kaydet')] });
+}
 export const pkSource = (t) => (isTgo(t) ? 'Trendyol' : t.club || t.source === 'club' ? 'Müptela Club' : 'Telefon');
 
 // ---------- Sipariş Detayı (Resto tarzı) ----------
@@ -145,7 +155,7 @@ export function deliveryModal(tid) {
     body.style.fontSize = zoom + '%';
     body.replaceChildren(...[
       h('div', { class: 'pkd-top' }, h('span', { class: 'pkst st-' + st }, '● ' + PK[st]), h('span', { class: 'sp' }), h('span', { class: 'pkno' }, '#' + (x.tgo ? x.tgo.orderCode : x.no)), h('button', { class: 'btn sm', onclick: () => import('./printask.js').then((n) => n.askPrint(ticketById(tid))) }, '🖨 Yazdır')),
-      sec('👤', 'Sipariş Bilgileri', h('span', { class: 'zm' }, h('small', null, 'YAZI BOYUTU'), h('button', { class: 'btn sm', onclick: () => fz(-10) }, '−'), h('b', null, zoom + '%'), h('button', { class: 'btn sm primary', onclick: () => fz(10) }, '+'))
+      sec('👤', 'Sipariş Bilgileri', h('span', { class: 'zm' }, h('button', { class: 'btn sm', onclick: () => editCustomer(tid, draw) }, '✏️ Düzenle'), h('small', null, 'YAZI BOYUTU'), h('button', { class: 'btn sm', onclick: () => fz(-10) }, '−'), h('b', null, zoom + '%'), h('button', { class: 'btn sm primary', onclick: () => fz(10) }, '+'))
         , h('div', { class: 'pkd-grid' },
           cell('SİPARİŞ KODU', (x.tgo ? x.tgo.orderCode : String(x.no)) + ' · ' + pkSource(x)), cell('MÜŞTERİ ADI', cu.name || x.name), cell('TELEFON', cu.phone || ''),
           cell('ADRES TARİFİ', cu.address || x.note || '', 'wide'), cell('TESLİMAT TİPİ', x.tgo && x.tgo.pickup ? 'Gel-Al' : 'Teslimat', 'dark'),

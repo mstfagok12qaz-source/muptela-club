@@ -23,7 +23,7 @@ const NAV_GROUPS = [
   ['Ürünler & Satış', 'plus', ['kategoriler', 'urunler', 'opsiyon', 'odeme', 'kampanya']],
   ['Çalışanlar', 'user', ['personel']],
   ['Raporlar', 'star', ['kapanan', 'ozet', 'cari']],
-  ['Müptela Club', 'pack', ['bulut', 'menu', 'clubsipay', 'kurye']],
+  ['Müptela Club', 'pack', ['menu', 'clubsipay', 'kurye']],
   ['Entegrasyonlar', 'dots', ['menuqr', 'trendyol', 'ekekran', 'entegrasyon', 'ai']],
   ['Sistem', 'eye', ['veri']],
 ];

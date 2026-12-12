@@ -125,3 +125,13 @@ Ayarlar › Kurye › "Club kurye hesabı eşleştirme": kuryeyi Club'taki "Kury
 - Yetkiler tek tek bağlandı: ödeme alma, hesap kapatma, iptal, fiyat/indirim, cariye taşıma, ürün taşıma, boş masaya taşıma, masa birleştirme, sipariş hazırlama/teslim, paket onay/iptal, teslimatta ödeme, yeni sipariş, ayar bölümleri (işletme, entegrasyon, ürün, kategori, oturma düzeni, ödeme yöntemi, çalışan, cari), finans (gelir/gider), gün sonu (kısıtlı = yalnız bugün). Yetkisi olmayan buton gizlenir.
 - Masa taşıma: dolu masa seçilirse hesaplar birleştirilir (Masa Birleştirme yetkisi gerekir). Garson boş masaya taşıyabilir.
 - Henüz özelliği olmayan yetkiler: Kuver fiyatı, Depo, Tedarikçi, Aramalar, Paket geçmişi, Mesai QR.
+
+## 0.9.16
+- Ürün ekleme ekranı: solda ana gruplar (Yemekler/İçecekler…) hep görünür, alt kategoriler ürünlerin üstünde seçilir.
+- "Diğer" menüsü Resto gibi: Masa Taşıma, Hesabı Böl, Cariye Taşı, Yazdır, Hesabı Göster, Servis Ücreti, Kişi Sayısı, Grup, Stoğu biten / Satışa kapalı ürünler (hepsi çalışır; Rezervasyon yok).
+- Taşı: önce ürün seçimi, sonra "Hesabı kapatmak için" (açık hesaba ekle) veya "Başka masaya geçti" (alanlardan masa).
+- Paket: adres/müşteri düzenleme; öneriye dokununca telefon artık tam doluyor. Ayarlar'dan Club bağlantı bölümü kaldırıldı.
+
+## 0.9.17
+- Sol alttaki kullanıcı kartına tıklayınca menü açılır (Hesap Ayarları, Club'a dön, Çıkış Yap).
+- Hesap Ayarları'nda E-posta Değiştir eklendi (mevcut şifre + yeni adrese doğrulama bağlantısı). Şifre ve ad değiştirme zaten vardı.

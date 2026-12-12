@@ -32,6 +32,7 @@ const DOCKED = ['club', 'settings', 'dayend', 'tables', 'kitchen', 'reports', 'c
 const mq = window.matchMedia('(max-width: 800px)');
 export const isMobile = () => mq.matches;
 let navOpen = lsGet('pos_nav') !== '0';
+let userMenu = false;
 let navMini = lsGet('pos_nav_mini') === '1';
 let drawer = false;
 
@@ -80,10 +81,12 @@ function sideNav(hash, close) {
   const who = st ? st.name : S().staffName;
   const docked = DOCKED.includes((location.hash.replace(/^#\//, '') || 'tables').split('/')[0]) && !isMobile();
   return h('div', { class: 'sidenav' + (docked && navMini ? ' mini' : '') }, docked ? h('button', { class: 'sn-collapse', title: navMini ? 'Menüyü genişlet' : 'Menüyü daralt', onclick: () => { navMini = !navMini; lsSet('pos_nav_mini', navMini ? '1' : '0'); render(); } }, navMini ? '»' : '«') : null, grp('GENEL'), ...gen, ...(yonOk && yon.length ? [grp('YÖNETİM'), ...yon] : []),
-    h('div', { class: 'usercard' }, h('div', { class: 'who' }, h('span', { class: 'av' }, (who || '?').slice(0, 1).toLocaleUpperCase('tr')), h('div', null, h('b', null, who), h('small', null, st ? (ROLES[st.role] || {}).label || '' : 'Giriş zorunlu değil'))),
-      st ? link('Hesap Ayarları', 'user', () => accountModal(), false, 0, 'acc') : null,
-      S().cloudSync && location.pathname.indexOf('/pos') === 0 ? link('Club paneline dön', 'back', () => { location.href = '/'; }, false, 0, 'club') : null,
-      link('Çıkış Yap', 'back', () => doLogout(), false, 0, 'out')));
+    h('div', { class: 'usercard' },
+      userMenu ? h('div', { class: 'umenu' }, h('div', { class: 'umh' }, 'HESAP'),
+        st ? link('Hesap Ayarları', 'user', () => { userMenu = false; accountModal(); }, false, 0, 'acc') : null,
+        S().cloudSync && location.pathname.indexOf('/pos') === 0 ? link('Club paneline dön', 'back', () => { location.href = '/'; }, false, 0, 'club') : null,
+        link('Çıkış Yap', 'back', () => { userMenu = false; doLogout(); }, false, 0, 'out')) : null,
+      h('div', { class: 'who', style: { cursor: 'pointer' }, onclick: () => { userMenu = !userMenu; render(); } }, h('span', { class: 'av' }, (who || '?').slice(0, 1).toLocaleUpperCase('tr')), h('div', { style: { flex: 1 } }, h('b', null, who), h('small', null, st ? (ROLES[st.role] || {}).label || '' : 'Giriş zorunlu değil')), h('span', { class: 'uchev' }, userMenu ? '⌃' : '⌄'))));
 }
 
 function topBar(route) {
