@@ -161,6 +161,7 @@ function wipeCloudLocal(pid, keepDirty) {
     if (pid) d.settings.cloud.projectId = pid; d.settings.cloud.refreshToken = '';
   }, { silent: true });
 }
+export function resetCloudCache() { cloudLogout(); wipeCloudLocal(); mutate(() => {}); }
 // Başka Firebase projesine geçiş (ör. test → canlı): önceki projenin hesap/menü kalıntıları silinir, böylece yanlış projeye karışmaz.
 export function switchCloudProject(pid) {
   pid = String(pid || '').trim(); const cur = getData().settings.cloud.projectId;
@@ -274,7 +275,7 @@ async function pushMenu() {
   }
   return failed;
 }
-let lastMenuPull = 0; let lastStampChk = 0;
+let lastMenuPull = 0; let lastStampChk = 0; let lastMenuErr = 0;
 // Menü: POS'ta yapılan değişiklik hemen gönderilir. Club'ta (veya başka cihazda) menü değişince sunucu "settings/posMenuStamp" belgesini günceller;
 // POS bu tek belgeye ~5 sn'de bir bakar, değişmişse menüyü hemen çeker. İşaret yoksa (tetikleyici kurulu değilse) eski yöntem: 60 sn'de bir tam çekim.
 async function menuRound() {
@@ -413,7 +414,7 @@ async function clubOrders() {
 let lastMirror = Date.now(); let again = false;
 export async function syncOnce() {
   if (!me) return; if (busy) { again = true; return; } busy = true; // tur sürerken gelen değişiklik bitince hemen gönderilir
-  try { await pushDirty(); await pullChanges(); try { if (Date.now() - lastMirror > 120000) { lastMirror = Date.now(); try { await mirrorCouriers(); } catch { /* yok say */ } } await pushCouriers(); await pullCouriers(); } catch (e) { if (e.auth) throw e; } try { await clubOrders(); } catch (e) { if (e.auth) throw e; } try { await menuRound(); } catch (e) { if (e.auth) throw e; } cloudState.ok = true; cloudState.error = ''; cloudState.lastAt = Date.now(); }
+  try { await pushDirty(); await pullChanges(); try { if (Date.now() - lastMirror > 120000) { lastMirror = Date.now(); try { await mirrorCouriers(); } catch { /* yok say */ } } await pushCouriers(); await pullCouriers(); } catch (e) { if (e.auth) throw e; } try { await clubOrders(); } catch (e) { if (e.auth) throw e; } try { await menuRound(); } catch (e) { if (e.auth) throw e; if (Date.now() - lastMenuErr > 60000) { lastMenuErr = Date.now(); toast('Menü eşitlenemedi: ' + (e.message || e), 'err'); } } cloudState.ok = true; cloudState.error = ''; cloudState.lastAt = Date.now(); }
   catch (e) { cloudState.ok = false; cloudState.error = e.message || String(e); if (e.auth) { stopSync(); } }
   finally { busy = false; if (again) { again = false; setTimeout(syncOnce, 50); } }
 }
@@ -431,7 +432,7 @@ function startSync() {
   dropDemoTickets();
   cloudState.on = true; stopSync(); cloudState.on = true;
   timer = setInterval(syncOnce, 3000); let deb = null; unsub = subscribe(() => { clearTimeout(deb); deb = setTimeout(syncOnce, 250); });
-  syncOnce(); const d = getData(); if (!d.items.some((i) => i.clubOnly)) syncMenu().catch((e) => toast('Menü alınamadı: ' + e.message, 'err'));
+  syncOnce(); syncMenu().then(() => { if (!Object.keys(getData().cloudMenu || {}).length) seedMenuMeta(); }).catch((e) => toast('Menü alınamadı: ' + e.message, 'err'));
 }
 function stopSync() { clearInterval(timer); timer = null; if (unsub) unsub(); unsub = null; cloudState.on = false; }
 
@@ -492,6 +493,7 @@ export function renderCloudLogin(onOk) {
     if (np && np !== C().projectId) switchCloudProject(np); else mutate(() => {});
     err.style.color = 'var(--green, #2e7d32)'; err.textContent = 'Bağlantı ayarı kaydedildi. Şimdi giriş yapın.';
   } }, 'Bağlantı ayarını kaydet');
-  const adv = h('details', { style: { marginTop: '10px', textAlign: 'left' } }, h('summary', { style: { cursor: 'pointer', fontSize: '.85em', opacity: .7 } }, 'Bağlantı ayarı'), cinfo, pj, ak, sv);
+  const rs = h('button', { class: 'btn ghost', type: 'button', style: { width: '100%', marginTop: '6px' }, onclick: () => { resetCloudCache(); err.style.color = 'var(--green, #2e7d32)'; err.textContent = 'Yerel bulut verisi temizlendi. Giriş yapınca menü ve masalar yeniden çekilir.'; } }, 'Yerel bulut verisini temizle');
+  const adv = h('details', { style: { marginTop: '10px', textAlign: 'left' } }, h('summary', { style: { cursor: 'pointer', fontSize: '.85em', opacity: .7 } }, 'Bağlantı ayarı'), cinfo, pj, ak, sv, rs);
   return h('div', { class: 'login' }, h('div', { class: 'login-card' }, h('img', { src: 'assets/logo.png', alt: '', style: { width: '72px', borderRadius: '14px' } }), h('h2', null, 'Müptela POS'), h('p', { class: 'lead' }, 'Club personel hesabınızla giriş yapın.'), em, pw, remRow, err, btn, fg, adv));
 }
