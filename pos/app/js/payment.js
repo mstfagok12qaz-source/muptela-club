@@ -44,7 +44,7 @@ export function openPayment(ticketId, opts = {}) {
   const methods = sortedMethods().filter((m) => !(Array.isArray(m.staffIds) && m.staffIds.length) || m.staffIds.includes(meKey)); // "Hangi çalışan yapabilir" kuralı
   let sel = methods[0] || null;
   let pre = opts.amountKurus > 0 ? opts.amountKurus : 0; let payLids = Array.isArray(opts.lids) && opts.lids.length ? opts.lids.slice(0, 40) : null; // seçili ürünlerin ödemesi
-  let m;
+  let m; let splitLeft = 0; // Böl: kaç kişi daha ödeyecek
   const body = h('div');
   const amt = h('input', { class: 'inp', inputmode: 'decimal', style: { textAlign: 'center', fontSize: '24px', fontWeight: '800' } });
 
@@ -57,6 +57,7 @@ export function openPayment(ticketId, opts = {}) {
     if (rm !== 'yok') { const r = await askReason(rm, { title: sel.name + ' açıklaması', label: `${sel.name} için açıklama` }); if (r === null) return; reason = r; }
     mutate((d) => { const x = d.tickets.find((k) => k.id === t.id); x.payments.push({ id: uid(), methodId: sel.id, methodName: sel.name + (cariName ? ' – ' + cariName : ''), kind: sel.kind, amountKurus, at: Date.now(), reason, noRevenue: payNoRev({ kind: sel.kind, noRevenue: sel.noRevenue }), ...(payLids && pre && amountKurus >= pre ? { lids: payLids } : {}) }); });
     const wasSel = !!(payLids && pre && amountKurus >= pre); pre = 0; payLids = null;
+    if (splitLeft > 0) splitLeft--;
     if (reason) logAct(sel.name + ' açıklaması', `${t.name} ${tl(amountKurus)}: ${reason}`);
     t = ticketById(ticketId);
     if (ticketRemaining(t) <= 0 && S().autoClose === false) { m.close(); toast('Ödeme alındı. Hesabı kapatmak için siparişte "Hesabı Kapat"a basın.'); go(location.hash); }
@@ -76,13 +77,18 @@ export function openPayment(ticketId, opts = {}) {
 
   function draw() {
     const rem = ticketRemaining(t);
-    amt.value = ((pre ? Math.min(pre, rem) : rem) / 100).toFixed(2).replace('.', ',');
+    const share = splitLeft > 1 ? Math.ceil(rem / splitLeft) : rem; // son kişi kalanı öder
+    amt.value = ((splitLeft > 0 ? Math.min(share, rem) : pre ? Math.min(pre, rem) : rem) / 100).toFixed(2).replace('.', ',');
     body.replaceChildren(
       h('div', { class: 'kv' }, h('span', null, 'Toplam'), h('b', null, tl(ticketTotal(t)))),
       ...t.payments.map((p) => h('div', { class: 'kv', style: { color: 'var(--green)' } }, h('span', null, p.methodName + (p.reason ? ' — ' + p.reason : '')), h('span', null, tl(p.amountKurus), ' ', h('button', { class: 'btn sm', title: 'Bu ödemeyi geri al', onclick: async () => { const rs = await cancelReason('Ödeme'); if (rs === null) return; recordCancel({ what: 'Ödeme geri alındı: ' + p.methodName, ticket: t, amountKurus: p.amountKurus, reason: rs }); mutate((d) => { const x = d.tickets.find((k) => k.id === t.id); x.payments = x.payments.filter((q) => q.id !== p.id); }); t = ticketById(ticketId); draw(); } }, '↩')))),
       h('div', { class: 'kv big' }, h('span', null, 'Kalan'), h('span', { 'data-rem': rem }, tl(rem))),
       h('div', { class: 'paygrid' }, methods.map((x) => h('button', { class: 'pm' + (sel && sel.id === x.id ? ' on' : ''), onclick: () => { sel = x; draw(); } }, x.name))),
       h('label', { class: 'fld' }, h('span', { class: 'fld-l' }, 'Alınan tutar'), amt),
+      rem > 0 ? h('div', { class: 'quick' }, h('b', { style: { alignSelf: 'center', marginRight: '6px' } }, 'Böl:'),
+        [1, 2, 3, 4, 5].map((n) => h('button', { style: splitLeft && splitLeft === n ? { background: 'var(--green, #2e7d32)', color: '#fff' } : {}, onclick: () => { splitLeft = n === 1 ? 0 : n; draw(); } }, n === 1 ? '1 (tamamı)' : n + ' kişi')),
+        h('button', { onclick: async () => { const v = await promptBox({ title: 'Kaç kişiye bölünsün?', label: 'Kişi sayısı', inputmode: 'numeric', placeholder: '6' }); const n = parseInt(v, 10); if (n >= 1 && n <= 50) { splitLeft = n === 1 ? 0 : n; draw(); } } }, 'Diğer')) : null,
+      splitLeft > 1 ? h('div', { class: 'hint', style: { margin: '2px 0 6px' } }, `Kişi başı ${tl(Math.ceil(rem / splitLeft))} · kalan ${splitLeft} kişi ödeyecek (son kişi kalanı öder).`) : null,
       h('div', { class: 'quick' },
         h('button', { onclick: () => { amt.value = (rem / 100).toFixed(2).replace('.', ','); } }, 'Tamamı'),
         h('button', { onclick: () => { amt.value = (Math.floor(rem / 2) / 100).toFixed(2).replace('.', ','); } }, 'Yarısı'),
