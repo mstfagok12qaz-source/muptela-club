@@ -217,15 +217,28 @@ function secUrunler() {
 // ---------------- Ödeme yöntemleri ----------------
 function secOdeme() {
   const ms = sortedMethods(true);
-  return [h('p', { class: 'lead' }, 'Ödeme ekranında görünen yöntemler. "Tür" fişte ve muhasebede nasıl sayılacağını belirler. "Açıklama": bu yöntemle ödeme alınırken sebep sorulsun mu (örn. İkram için zorunlu yapabilirsiniz).'),
+  return [h('p', { class: 'lead' }, 'Ödeme ekranında görünen yöntemler. "Tür" fişte ve muhasebede nasıl sayılacağını belirler. "Açıklama": ödeme alırken sebep sorulsun mu. "Gelir değil": açıkken bu yöntemle alınan tutar raporlarda ciroya yazılmaz (örn. İkram). "Çalışanlar": bu yöntemi kimler kullanabilir.'),
     h('div', { class: 'tools' }, h('button', { class: 'btn primary', onclick: () => mutate((d) => { d.payMethods.push({ id: uid(), name: 'Yeni yöntem', kind: 'diger', active: true, order: Math.max(0, ...d.payMethods.map((x) => x.order)) + 1 }); }) }, '+ Yöntem ekle')),
-    h('div', { class: 'card' }, h('table', { class: 'tbl' }, h('thead', null, h('tr', null, ['Ad', 'Tür', 'Açıklama', 'Açık', 'Sıra', ''].map((x) => h('th', null, x)))),
+    h('div', { class: 'card' }, h('table', { class: 'tbl' }, h('thead', null, h('tr', null, ['Ad', 'Tür', 'Açıklama', 'Gelir değil', 'Çalışanlar', 'Açık', 'Sıra', ''].map((x) => h('th', null, x)))),
       h('tbody', null, ms.map((m) => h('tr', { class: m.active === false ? 'off' : '' }, h('td', null, inp(m.name, (v) => mutate((d) => { d.payMethods.find((k) => k.id === m.id).name = v.trim() || m.name; }, { silent: true }))),
         h('td', null, sel(PAY_KINDS.map((k) => [k.id, k.label]), m.kind, (v) => mutate((d) => { d.payMethods.find((k) => k.id === m.id).kind = v; }, { silent: true }))),
         h('td', null, sel([['yok', 'Sorma'], ['istege', 'İsteğe bağlı'], ['zorunlu', 'Zorunlu']], m.reasonMode || (m.kind === 'ikram' ? 'istege' : 'yok'), (v) => mutate((d) => { d.payMethods.find((k) => k.id === m.id).reasonMode = v; }, { silent: true }))),
+        h('td', null, toggle(m.noRevenue != null ? !!m.noRevenue : m.kind === 'ikram', (v) => mutate((d) => { d.payMethods.find((k) => k.id === m.id).noRevenue = v; }))),
+        h('td', null, h('button', { class: 'btn sm', onclick: () => staffPick(m) }, Array.isArray(m.staffIds) && m.staffIds.length ? m.staffIds.length + ' çalışan' : 'Tüm çalışanlar')),
         h('td', null, toggle(m.active !== false, (v) => mutate((d) => { d.payMethods.find((k) => k.id === m.id).active = v; }))),
         h('td', null, h('button', { class: 'btn sm', onclick: () => reorder(ms, m.id, -1) }, '↑'), ' ', h('button', { class: 'btn sm', onclick: () => reorder(ms, m.id, 1) }, '↓')),
         h('td', null, h('button', { class: 'btn sm danger', onclick: async () => { if (await confirmBox(`"${m.name}" silinsin mi?`, { danger: true, okText: 'Sil' })) mutate((d) => { d.payMethods = d.payMethods.filter((k) => k.id !== m.id); }); } }, 'Sil')))))))];
+}
+
+async function staffPick(m) {
+  let list = [];
+  try { list = S().cloudSync && cloudOn() ? (await cloudStaffList()).map((x) => ({ id: x.uid || x.id, name: x.name })) : getData().staff.filter((x) => x.active !== false).map((x) => ({ id: x.id, name: x.name })); } catch { list = getData().staff.map((x) => ({ id: x.id, name: x.name })); }
+  const cur = new Set(m.staffIds || []); const body = h('div');
+  const all = h('label', { style: { display: 'flex', gap: '8px', padding: '8px 0', fontWeight: 700 } }, h('input', { type: 'radio', name: 'sp', checked: !cur.size }), 'Tüm çalışanlar');
+  body.append(all);
+  const boxes = list.map((x) => { const cb = h('input', { type: 'checkbox', checked: cur.has(x.id) }); body.append(h('label', { style: { display: 'flex', gap: '8px', padding: '6px 0' } }, cb, x.name)); return [x.id, cb]; });
+  body.append(h('div', { class: 'tools' }, h('button', { class: 'btn primary', onclick: () => { const ids = boxes.filter(([, cb]) => cb.checked).map(([id]) => id); mutate((d) => { d.payMethods.find((k) => k.id === m.id).staffIds = ids; }); mo.close(); } }, 'Kaydet')));
+  const mo = openModal({ title: m.name + ' — kimler kullanabilir?', body });
 }
 
 // ---------------- Yazıcılar ----------------

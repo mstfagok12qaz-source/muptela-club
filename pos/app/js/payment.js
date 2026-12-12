@@ -1,13 +1,13 @@
 // Ödeme al penceresi
 import { h, uid, tl, parseTL } from './util.js';
-import { S, getData, mutate, logAct, ticketById, ticketTotal, ticketPaid, ticketRemaining, sortedMethods } from './store.js';
+import { S, getData, mutate, logAct, ticketById, ticketTotal, ticketPaid, ticketRemaining, sortedMethods, payNoRev } from './store.js';
 import { openModal, toast, promptBox } from './ui.js';
 import { printReceipt, sendKitchen } from './print.js';
 import { go } from './main.js';
 import { playSound } from './sound.js';
 import { emit, ticketPayload } from './lan.js';
 import { askReason, recordCancel, cancelReason } from './reasons.js';
-import { staffName, can } from './auth.js';
+import { staffName, can, currentStaff } from './auth.js';
 import { notify } from './notif.js';
 
 export function closeTicket(id, { change = 0 } = {}) {
@@ -40,7 +40,8 @@ export function openPayment(ticketId, opts = {}) {
   let t = ticketById(ticketId);
   if (!t) return;
   if (!t.lines.length) { toast('Hesapta ürün yok.', 'err'); return; }
-  const methods = sortedMethods();
+  const meSt = currentStaff(); const meKey = meSt ? (meSt.uid || meSt.id) : '';
+  const methods = sortedMethods().filter((m) => !(Array.isArray(m.staffIds) && m.staffIds.length) || m.staffIds.includes(meKey)); // "Hangi çalışan yapabilir" kuralı
   let sel = methods[0] || null;
   let pre = opts.amountKurus > 0 ? opts.amountKurus : 0; let payLids = Array.isArray(opts.lids) && opts.lids.length ? opts.lids.slice(0, 40) : null; // seçili ürünlerin ödemesi
   let m;
@@ -54,7 +55,7 @@ export function openPayment(ticketId, opts = {}) {
     let reason = '';
     const rm = sel.reasonMode || (sel.kind === 'ikram' ? 'istege' : 'yok');
     if (rm !== 'yok') { const r = await askReason(rm, { title: sel.name + ' açıklaması', label: `${sel.name} için açıklama` }); if (r === null) return; reason = r; }
-    mutate((d) => { const x = d.tickets.find((k) => k.id === t.id); x.payments.push({ id: uid(), methodId: sel.id, methodName: sel.name + (cariName ? ' – ' + cariName : ''), kind: sel.kind, amountKurus, at: Date.now(), reason, ...(payLids && pre && amountKurus >= pre ? { lids: payLids } : {}) }); });
+    mutate((d) => { const x = d.tickets.find((k) => k.id === t.id); x.payments.push({ id: uid(), methodId: sel.id, methodName: sel.name + (cariName ? ' – ' + cariName : ''), kind: sel.kind, amountKurus, at: Date.now(), reason, noRevenue: payNoRev({ kind: sel.kind, noRevenue: sel.noRevenue }), ...(payLids && pre && amountKurus >= pre ? { lids: payLids } : {}) }); });
     const wasSel = !!(payLids && pre && amountKurus >= pre); pre = 0; payLids = null;
     if (reason) logAct(sel.name + ' açıklaması', `${t.name} ${tl(amountKurus)}: ${reason}`);
     t = ticketById(ticketId);

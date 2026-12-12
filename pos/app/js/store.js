@@ -79,6 +79,7 @@ export function newTicket({ tableId = null, name = '', kind = 'masa' }) {
 }
 
 export const sortedCats = () => data.categories.filter((c) => c.active !== false).sort((a, b) => (a.order || 0) - (b.order || 0));
+export const payNoRev = (p) => (p && p.noRevenue != null ? !!p.noRevenue : !!(p && p.kind === 'ikram')); // gelir değil (ikram, indirim benzeri)
 export const sortedMethods = (all = false) => data.payMethods.filter((m) => all || m.active !== false).sort((a, b) => (a.order || 0) - (b.order || 0));
 
 // İşlem günlüğü (Loglar ekranı)

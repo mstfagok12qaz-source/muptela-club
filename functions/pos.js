@@ -45,7 +45,7 @@ function cleanTicket(t) {
     tableId: t.tableId ? str(t.tableId, 60).replace(/\//g, '') : null, note: str(t.note, 300), staff: str(t.staff, 60),
     openedAt: int(t.openedAt, 0, 4102444800000, Date.now()), closedAt: t.closedAt ? int(t.closedAt, 0, 4102444800000) : null,
     discountKurus: int(t.discountKurus, 0, 100000000), status: ['open', 'closed', 'deleted'].includes(t.status) ? t.status : 'open',
-    lines, payments, cancelReason: str(t.cancelReason, 200),
+    lines, payments, cancelReason: str(t.cancelReason, 200), discountName: str(t.discountName, 80), reopen: t.reopenedAt ? true : false,
   };
 }
 
@@ -57,10 +57,14 @@ function mergeTicket(server, incoming, { removed = [], removedPayments = [], rol
   if (!ORDER.includes(role)) throw fail('permission-denied', 'Bu işlem için yetkiniz yok.');
   const full = FULL.includes(role);
   const inc = incoming;
-  if (server && server.status === 'closed') throw fail('failed-precondition', 'Bu hesap kapatılmış; değiştirilemez.');
+  let reopening = false;
+  if (server && server.status === 'closed') {
+    if (inc.reopen && inc.status === 'open' && full) reopening = true; // yetkili, kapanan hesabı geri açıyor
+    else throw fail('failed-precondition', 'Bu hesap kapatılmış; değiştirilemez.');
+  }
   if (server && server.status === 'deleted') throw fail('failed-precondition', 'Bu hesap silinmiş.');
 
-  const base = server ? { ...server } : { id: inc.id, no: 0, name: inc.name, kind: inc.kind, tableId: inc.tableId, note: '', staff: inc.staff, openedAt: inc.openedAt, closedAt: null, discountKurus: 0, status: 'open', lines: [], payments: [], rev: 0 };
+  const base = server ? { ...server, ...(reopening ? { status: 'open', closedAt: null } : {}) } : { id: inc.id, no: 0, name: inc.name, kind: inc.kind, tableId: inc.tableId, note: '', staff: inc.staff, openedAt: inc.openedAt, closedAt: null, discountKurus: 0, status: 'open', lines: [], payments: [], rev: 0 };
   const rm = new Set(removed.map(String));
   const map = new Map(base.lines.filter((l) => !rm.has(l.lid)).map((l) => [l.lid, l]));
   const kit = KIT.includes(role);
@@ -89,6 +93,7 @@ function mergeTicket(server, incoming, { removed = [], removedPayments = [], rol
     for (const p of inc.payments) if (!pm.has(p.id)) pm.set(p.id, p);
     out.payments = [...pm.values()];
     out.discountKurus = Math.min(inc.discountKurus, sub(out));
+    out.discountName = inc.discountKurus ? inc.discountName || '' : '';
   } else {
     out.payments = base.payments; out.discountKurus = base.discountKurus;
   }
@@ -102,6 +107,8 @@ function mergeTicket(server, incoming, { removed = [], removedPayments = [], rol
     if (!full && out.lines.some((l) => (l.sentQty || 0) > 0)) throw fail('permission-denied', 'Mutfağa gönderilmiş hesabı silmek için yetki gerekir.');
     out.status = 'deleted';
   }
+  if (reopening) { out.reopenedAt = Date.now(); delete out.reopen; }
+  delete out.reopen;
   out.rev = (base.rev || 0) + 1;
   return out;
 }

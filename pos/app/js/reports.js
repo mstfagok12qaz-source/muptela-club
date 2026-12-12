@@ -1,6 +1,6 @@
 // Raporlar: tarih aralığına göre satış özeti, grafikler, CSV dışa aktarma
 import { h, tl, tlShort, dayKey, dateText, timeText } from './util.js';
-import { getData, itemById, catById, ticketTotal, ticketSub } from './store.js';
+import { getData, itemById, catById, ticketTotal, ticketSub, payNoRev } from './store.js';
 import { toast } from './ui.js';
 import { go } from './main.js';
 import { bizDay, bizDayOfLabel, shiftLabel } from './bizday.js';
@@ -26,10 +26,10 @@ const range = () => rangeFor(preset, from, to);
 
 export function computeReport(tickets, [a, b]) {
   const closed = tickets.filter((t) => t.status === 'closed' && (t.closedAt || t.openedAt) >= a && (t.closedAt || t.openedAt) < b);
-  const R = { closed, count: closed.length, total: 0, discount: 0, items: 0, byMethod: {}, byProduct: {}, byCat: {}, byHour: Array(24).fill(0), byStaff: {}, byArea: {} };
+  const R = { closed, count: closed.length, total: 0, discount: 0, items: 0, byMethod: {}, byProduct: {}, byCat: {}, byHour: Array(24).fill(0), byStaff: {}, byArea: {}, ikram: 0 };
   const d = getData();
   for (const t of closed) {
-    const tot = ticketTotal(t); R.total += tot; R.discount += t.discountKurus || 0;
+    const gross = ticketTotal(t); const nr = Math.min(gross, t.payments.filter(payNoRev).reduce((a, p) => a + p.amountKurus, 0)); R.ikram += nr; const tot = gross - nr; R.total += tot; R.discount += t.discountKurus || 0; // ikram/"gelir değil" ödemeler ciroya yazılmaz
     const hr = new Date(t.closedAt || t.openedAt).getHours(); R.byHour[hr] += tot;
     R.byStaff[t.staff] = (R.byStaff[t.staff] || 0) + tot;
     const tb = d.tables.find((x) => x.id === t.tableId); const area = t.tgo && t.tgo.packageId ? 'Trendyol' : t.kind === 'paket' ? 'Paket Servis' : t.kind === 'hizli' ? 'Hızlı satış' : tb ? tb.area : 'Diğer';
@@ -68,8 +68,8 @@ const tip = (t) => h('span', { class: 'rtip', 'data-tip': t, tabindex: 0 }, 'i')
 function dashboard(r, R) {
   const d = getData(); const len = r[1] - r[0]; const prev = computeReport(d.tickets, [r[0] - len, r[0]]);
   const inR = (at) => at >= r[0] && at < r[1];
-  const nonCari = (R.closed || []).reduce((a, t) => a + t.payments.filter((p) => p.kind !== 'cari').reduce((b, p) => b + p.amountKurus, 0), 0);
-  const prevNonCari = (prev.closed || []).reduce((a, t) => a + t.payments.filter((p) => p.kind !== 'cari').reduce((b, p) => b + p.amountKurus, 0), 0);
+  const nonCari = (R.closed || []).reduce((a, t) => a + t.payments.filter((p) => p.kind !== 'cari' && !payNoRev(p)).reduce((b, p) => b + p.amountKurus, 0), 0);
+  const prevNonCari = (prev.closed || []).reduce((a, t) => a + t.payments.filter((p) => p.kind !== 'cari' && !payNoRev(p)).reduce((b, p) => b + p.amountKurus, 0), 0);
   const cariSale = (R.closed || []).reduce((a, t) => a + t.payments.filter((p) => p.kind === 'cari').reduce((b, p) => b + p.amountKurus, 0), 0);
   const cariPaid = d.cari.reduce((a, c) => a + c.entries.filter((e) => e.amountKurus < 0 && inR(e.at)).reduce((b, e) => b - e.amountKurus, 0), 0);
   const open = d.tickets.filter((t) => t.status === 'open'); const openDine = open.filter((t) => t.kind !== 'paket'); const openPk = open.filter((t) => t.kind === 'paket');

@@ -1,6 +1,6 @@
 // Gün sonu formu (Club'taki sarı kâğıt formun POS karşılığı; Kapp alanları yok). Kasiyer doldurur, günün kârı hesaplanır.
 import { h, tl, parseTL, dayKey, dateText } from './util.js';
-import { S, getData, mutate, logAct } from './store.js';
+import { S, getData, mutate, logAct, payNoRev } from './store.js';
 import { toast } from './ui.js';
 import { can, staffName } from './auth.js';
 import { bizDay, shiftLabel } from './bizday.js';
@@ -18,7 +18,7 @@ export function systemOf(labelMs) {
   const pays = cl.flatMap((t) => t.payments); const sum = (f) => pays.filter(f).reduce((a, p) => a + p.amountKurus, 0);
   return {
     sistemNakit: sum((p) => p.kind === 'nakit'), sistemKredi: sum((p) => p.kind === 'kart' && !isOdeal(p) && !isTgoP(p)), odeal: sum(isOdeal), trendyol: sum(isTgoP),
-    havale: sum((p) => p.kind !== 'nakit' && p.kind !== 'kart'), tickets: cl.length,
+    havale: sum((p) => p.kind !== 'nakit' && p.kind !== 'kart' && !payNoRev(p)), tickets: cl.length,
   };
 }
 // Hesap (Club cashDay kurallarının Kapp'sız hali)
