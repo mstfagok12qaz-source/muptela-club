@@ -83,6 +83,13 @@ async function loadStaff(uid) {
   const s = await fsGet(`staff/${uid}`);
   if (!s || s.active !== true) throw new Error('Bu hesap personel olarak tanımlı değil veya pasif.');
   if (s.role === 'courier' && typeof location !== 'undefined' && /^https?:$/.test(location.protocol) && location.hostname !== 'localhost') { location.replace('/'); throw new Error('Kurye ekranına yönlendiriliyor…'); }
+  if (s.role === 'courier') { // Windows kasa/PC: kurye yalnızca kendine atanan paket siparişlerini görür
+    const cid = 'c_' + uid;
+    mutate((d) => { if (!d.staff.some((x) => x.id === cid)) d.staff.push({ id: cid, name: s.name || s.username || 'Kurye', username: s.username || '', role: 'kurye', pinHash: '', passHash: '', active: true, perms: [...PRESETS.kurye.perms], days: [1, 2, 3, 4, 5, 6, 0], shiftStart: '', shiftEnd: '', shared: false, cloudUid: uid }); }, { silent: true });
+    me = { id: cid, uid, name: s.name || s.email || 'Kurye', role: 'kurye', perms: [...PRESETS.kurye.perms], active: true, cloud: true };
+    setCloudStaff(me);
+    return me;
+  }
   if (!ORDER_ROLES.includes(s.role)) throw new Error('Kurye hesabı POS\'a değil, Müptela Club uygulamasına (kurye ekranı) giriş yapar.');
   me = { id: 'cloud:' + uid, uid, name: s.name || s.email || 'Personel', role: s.role, perms: Array.isArray(s.perms) && s.perms.length ? normalizePerms(s.perms) : ROLE_PERMS[s.role], active: true, cloud: true };
   if (s.role === 'admin' && !me.perms.includes('ust_yonetici')) me.perms = [...me.perms, 'ust_yonetici']; // Club yöneticisi (admin) POS'ta her zaman Üst Düzey Yönetici
@@ -105,7 +112,7 @@ export async function cloudLogin(email, password, remember = true) {
   mutate((d) => { d.settings.cloud.refreshToken = r.j.refreshToken; d.settings.cloud.email = email; d.settings.cloud.remember = remember !== false; }, { silent: true });
   try { if (remember === false) sessionStorage.setItem('posSess', '1'); else sessionStorage.removeItem('posSess'); } catch (e) { /* yok say */ }
   try { await loadStaff(r.j.localId); } catch (e) { cloudLogout(); return { ok: false, error: e.message }; }
-  startSync(); logAct('Club hesabıyla giriş', me.name);
+  try { startSync(); logAct('Club hesabıyla giriş', me.name); } catch (e) { toast('Eşitleme başlatılamadı: ' + e.message, 'err'); }
   return { ok: true, staff: me };
 }
 export async function cloudResume() {
@@ -491,7 +498,7 @@ export async function initCloud() {
 export function renderCloudLogin(onOk) {
   const err = h('div', { class: 'login-err' }); const em = h('input', { class: 'inp', type: 'text', autocapitalize: 'none', autocomplete: 'username', placeholder: 'Kullanıcı adı', value: C().email || '' });
   const pw = h('input', { class: 'inp', type: 'password', autocomplete: 'current-password', placeholder: 'Şifre' }); const btn = h('button', { class: 'btn primary', style: { width: '100%' } }, 'Giriş yap');
-  const go = async () => { btn.disabled = true; err.textContent = ''; const r = await cloudLogin(em.value.trim(), pw.value, rem.checked); btn.disabled = false; pw.value = ''; if (r.ok) onOk(); else err.textContent = r.error; };
+  const go = async () => { btn.disabled = true; err.textContent = ''; let r; try { r = await cloudLogin(em.value.trim(), pw.value, rem.checked); } catch (e) { r = { ok: false, error: 'Giriş hatası: ' + (e && e.message || e) }; } btn.disabled = false; pw.value = ''; if (r.ok) { try { onOk(); } catch (e) { err.textContent = 'Ekran açılamadı: ' + (e && e.message || e); } } else err.textContent = r.error || 'Giriş yapılamadı.'; };
   const rem = h('input', { type: 'checkbox', checked: C().remember !== false, style: { width: '18px', height: '18px' } }); const remRow = h('label', { style: { display: 'flex', alignItems: 'center', gap: '8px', margin: '4px 0 10px', fontWeight: 600, cursor: 'pointer' } }, rem, 'Beni hatırla');
   const fg = h('button', { class: 'btn ghost', type: 'button', style: { width: '100%', marginTop: '8px' }, onclick: async () => { const r = await cloudForgot(em.value); err.style.color = r.ok ? 'var(--green, #2e7d32)' : ''; err.textContent = r.ok ? r.info : r.error; if (!em.value.trim()) { err.style.color = ''; err.textContent = 'Önce e-posta veya kullanıcı adınızı yazın.'; } } }, 'Şifremi unuttum');
   btn.onclick = go; pw.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
