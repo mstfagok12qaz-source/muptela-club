@@ -1,7 +1,7 @@
 // Başlangıç, yönlendirme (hash) ve üst çubuk.
 import { h, timeText } from './util.js';
 import { initStore, subscribe, S, lastSaveError } from './store.js';
-import { isNative, toggleFullscreen } from './native.js';
+import { isNative, toggleFullscreen, appInfo } from './native.js';
 import { icon, toast } from './ui.js';
 import { renderTables } from './tables.js';
 import { renderTicket } from './ticket.js';
@@ -32,6 +32,10 @@ const DOCKED = ['club', 'settings', 'dayend', 'tables', 'kitchen', 'reports', 'c
 const mq = window.matchMedia('(max-width: 800px)');
 export const isMobile = () => mq.matches;
 let navOpen = lsGet('pos_nav') !== '0';
+// Web/iPhone sürümünde elle güncellenir (Windows'ta kurulu programın gerçek sürümü gelir).
+const WEB_VER = '0.9.21';
+let appVer = isNative ? '' : WEB_VER;
+if (isNative) appInfo().then((i) => { appVer = (i && i.version) || ''; render(); }).catch(() => {});
 let userMenu = false;
 let navMini = lsGet('pos_nav_mini') === '1';
 let drawer = false;
@@ -86,7 +90,7 @@ function sideNav(hash, close) {
         st ? link('Hesap Ayarları', 'user', () => { userMenu = false; accountModal(); }, false, 0, 'acc') : null,
         S().cloudSync && location.pathname.indexOf('/pos') === 0 ? link('Club paneline dön', 'back', () => { location.href = '/'; }, false, 0, 'club') : null,
         link('Çıkış Yap', 'back', () => { userMenu = false; doLogout(); }, false, 0, 'out')) : null,
-      h('div', { class: 'who', style: { cursor: 'pointer' }, onclick: () => { userMenu = !userMenu; render(); } }, h('span', { class: 'av' }, (who || '?').slice(0, 1).toLocaleUpperCase('tr')), h('div', { style: { flex: 1 } }, h('b', null, who), h('small', null, st ? (ROLES[st.role] || {}).label || '' : 'Giriş zorunlu değil')), h('span', { class: 'uchev' }, userMenu ? '⌃' : '⌄'))));
+      h('div', { class: 'who', style: { cursor: 'pointer' }, onclick: () => { userMenu = !userMenu; render(); } }, h('span', { class: 'av' }, (who || '?').slice(0, 1).toLocaleUpperCase('tr')), h('div', { style: { flex: 1 } }, h('b', null, who), h('small', null, st ? (ROLES[st.role] || {}).label || '' : 'Giriş zorunlu değil'), appVer ? h('small', { class: 'ver', style: { display: 'block', opacity: .65 } }, 'Sürüm ' + appVer) : null), h('span', { class: 'uchev' }, userMenu ? '⌃' : '⌄'))));
 }
 
 function topBar(route) {
