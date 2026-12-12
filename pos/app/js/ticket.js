@@ -209,12 +209,12 @@ async function otherMenu(t) {
       const sub = ticketSub(ticketById(t.id));
       let k = 0; const s = v.trim();
       if (s.endsWith('%')) { const p = parseFloat(s.slice(0, -1).replace(',', '.')); k = Number.isFinite(p) ? Math.round(sub * p / 100) : 0; } else { k = parseTL(s); if (!Number.isFinite(k)) k = 0; }
-      mutate((d) => { d.tickets.find((x) => x.id === t.id).discountKurus = Math.min(Math.max(0, k), sub); });
+      mutate((d) => { const q = d.tickets.find((x) => x.id === t.id); q.discountKurus = Math.min(Math.max(0, k), sub); q.discountName = q.discountKurus ? (s.endsWith('%') ? 'İndirim ' + s : 'İndirim') : ''; });
     }) : null,
     can2('fiyat_degistir') ? btn('Kampanya uygula', async () => {
       const cs = getData().campaigns.filter((c) => c.active !== false); if (!cs.length) { toast('Tanımlı kampanya yok (Ayarlar › Kampanyalar).', 'err'); return; }
       const sub = ticketSub(ticketById(t.id)); const body2 = h('div'); let m2;
-      cs.forEach((c) => body2.append(h('button', { class: 'btn', style: { display: 'block', width: '100%', marginBottom: '8px', textAlign: 'left' }, onclick: () => { if (c.minKurus && sub < c.minKurus) { toast('Asgari tutar: ' + tl(c.minKurus), 'err'); return; } const k = c.type === 'yuzde' ? Math.round(sub * c.value / 100) : c.value; mutate((d) => { d.tickets.find((x) => x.id === t.id).discountKurus = Math.min(k, sub); }); logAct('Kampanya', c.name); m2.close(); } }, c.name + ' — ' + (c.type === 'yuzde' ? '%' + c.value : tl(c.value)))));
+      cs.forEach((c) => body2.append(h('button', { class: 'btn', style: { display: 'block', width: '100%', marginBottom: '8px', textAlign: 'left' }, onclick: () => { if (c.minKurus && sub < c.minKurus) { toast('Asgari tutar: ' + tl(c.minKurus), 'err'); return; } const k = c.type === 'yuzde' ? Math.round(sub * c.value / 100) : c.value; mutate((d) => { const q = d.tickets.find((x) => x.id === t.id); q.discountKurus = Math.min(k, sub); q.discountName = 'Kampanya: ' + c.name; }); logAct('Kampanya', c.name); m2.close(); } }, c.name + ' — ' + (c.type === 'yuzde' ? '%' + c.value : tl(c.value)))));
       m2 = openModal({ title: 'Kampanya seç', body: body2 });
     }) : null,
     btn('Hesap notu', async () => { const v = await promptBox({ title: 'Hesap notu', label: 'Mutfak fişinde görünür', value: t.note || '', multiline: true }); if (v !== null) mutate((d) => { d.tickets.find((x) => x.id === t.id).note = v.trim(); }); }),
@@ -362,7 +362,8 @@ export function renderTicket(id) {
         h('input', { class: 'inp', id: 'qname', placeholder: 'Hesap adı (örn. PERSONEL, Ahmet)', value: t.name, maxlength: 40, style: { width: '100%', marginBottom: '6px' },
           onchange: (e) => { const v = e.target.value.trim() || 'Hızlı Satış'; mutate((d) => { d.tickets.find((x) => x.id === t.id).name = v; }); } }),
         h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap' } }, ['PERSONEL', 'İKRAM', 'Hızlı Satış'].map((n) => h('button', { class: 'btn', style: { padding: '4px 10px', fontSize: '12px' }, onclick: () => { mutate((d) => { d.tickets.find((x) => x.id === t.id).name = n; }); go(location.hash); } }, n)).concat([h('button', { class: 'btn', style: { padding: '4px 10px', fontSize: '12px', fontWeight: '700' }, onclick: () => moveTable(t) }, 'Masa seç')]))) : null,
-      t.discountKurus ? h('div', { class: 'sumrow' }, h('span', null, 'İndirim'), h('span', null, '-' + tl(t.discountKurus))) : null,
+      t.discountKurus ? h('div', { class: 'sumrow', style: { alignItems: 'center', gap: '8px' } }, h('span', { style: { flex: 1 } }, t.discountName || 'İndirim'), h('span', null, '-' + tl(t.discountKurus)),
+        can2('fiyat_degistir') ? h('button', { class: 'icon-btn', title: 'İndirimi iptal et', style: { color: 'var(--red, #b3382c)' }, onclick: async () => { if (await confirmBox('İndirim iptal edilsin mi?', { okText: 'İptal et' })) { const old = t.discountKurus; mutate((d) => { const q = d.tickets.find((x) => x.id === t.id); q.discountKurus = 0; q.discountName = ''; }); logAct('İndirim iptal edildi', `${t.name} · ${tl(old)}`); toast('İndirim kaldırıldı.'); } } }, icon('trash')) : null) : null,
       (S().autoClose === false && t.lines.length && rem <= 0 && can2('hesap_kapat')) ? h('button', { class: 'btn-take', id: 'closebtn', style: { background: 'var(--green)', marginBottom: '8px', width: '100%' }, onclick: () => { closeTicket(id); go('#/tables'); } }, 'Hesabı Kapat') : null,
       h('div', { style: { display: 'flex', gap: '8px' } },
         (() => { const un = t.lines.filter((l) => l.qty > (l.sentQty || 0)); if (!un.length) return null;
