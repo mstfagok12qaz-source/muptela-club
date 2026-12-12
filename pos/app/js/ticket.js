@@ -226,6 +226,27 @@ async function otherMenu(t) {
   m = openModal({ title: 'Diğer işlemler', body, wide: true });
 }
 
+
+// Hızlı siparişte aynı adla açık hesap varsa önce sorulur: var olana ekle ya da "Ad (1)" olarak yeni aç.
+const QUICK_FREE = ['hızlı satış', 'personel', 'ikram'];
+async function setQuickName(t, name) {
+  const norm = (x) => String(x || '').trim().toLocaleLowerCase('tr');
+  const others = getData().tickets.filter((x) => x.status === 'open' && x.id !== t.id);
+  const dup = QUICK_FREE.includes(norm(name)) ? null : others.find((x) => norm(x.name) === norm(name));
+  if (!dup) { mutate((d) => { d.tickets.find((x) => x.id === t.id).name = name; }); return; }
+  const add = await confirmBox(`"${dup.name}" adında açık hesap zaten var (${tl(ticketTotal(dup))}). Var olan hesaba mı eklemek istiyorsunuz?`, { title: 'Aynı isimde hesap var', okText: 'Evet, var olana ekle', cancelText: 'Hayır, yeni aç' });
+  if (add) {
+    const cur = ticketById(t.id);
+    go('#/ticket/' + dup.id);
+    mutate((d) => { const src = d.tickets.find((z) => z.id === t.id); const to = d.tickets.find((z) => z.id === dup.id); if (!src || !to) return; if (src.lines.length) { to.lines.push(...JSON.parse(JSON.stringify(src.lines))); } d.tickets = d.tickets.filter((z) => z.id !== t.id); });
+    logAct('Aynı isimli hesaba eklendi', `${name}${cur && cur.lines.length ? ' · ' + cur.lines.length + ' satır' : ''}`);
+    setTimeout(() => go('#/ticket/' + dup.id), 0); return;
+  }
+  let n = 1; while (others.some((x) => norm(x.name) === norm(`${name} (${n})`))) n++;
+  mutate((d) => { d.tickets.find((x) => x.id === t.id).name = `${name} (${n})`; });
+  toast(`"${name} (${n})" olarak açıldı.`); go(location.hash);
+}
+
 async function toCari(t) {
   const rem = ticketRemaining(t);
   if (rem <= 0) { toast('Kalan tutar yok.', 'err'); return; }
@@ -348,7 +369,7 @@ export function renderTicket(id) {
       can2('urun_tasima') ? h('button', { class: 'btn', id: 'movesel', onclick: moveSel }, 'Başka masaya taşı') : null,
       can2('siparis_iptal') ? h('button', { class: 'btn danger', id: 'delsel', onclick: async () => { await delSel(); redraw(); } }, 'Seçilenleri sil') : null,
       h('button', { class: 'btn', onclick: () => { sel = new Set(); redraw(); } }, 'Seçimi kaldır')) : null,
-    h('div', { class: 'lines' }, t.lines.length ? t.lines.map((l) => h('div', { class: 'line' + (l.qty > (l.sentQty || 0) ? ' new' : '') + (sel.has(l.lid) ? ' sel' : '') },
+    h('div', { class: 'lines' }, t.lines.length ? t.lines.filter((l) => !paidSet.has(l.lid)).map((l) => h('div', { class: 'line' + (l.qty > (l.sentQty || 0) ? ' new' : '') + (sel.has(l.lid) ? ' sel' : '') },
       h('input', { type: 'checkbox', class: 'lsel', checked: sel.has(l.lid), style: { width: '20px', height: '20px', marginTop: '4px' }, onchange: (e) => { if (e.target.checked) sel.add(l.lid); else sel.delete(l.lid); redraw(); } }),
       h('span', { class: 'q' }, l.qty), h('div', { class: 'nm' }, h('b', null, l.name, paidSet.has(l.lid) ? h('span', { style: { marginLeft: '6px', fontSize: '11px', background: 'var(--green)', color: '#fff', borderRadius: '6px', padding: '1px 6px' } }, '✓ Ödendi') : null), optSub(l) ? h('span', { class: 'sub' }, optSub(l)) : null),
       h('span', { class: 'pr' }, tlShort(lineTotal(l))),
@@ -356,11 +377,21 @@ export function renderTicket(id) {
         h('button', { class: 'icon-btn qminus', title: 'Azalt', style: { fontWeight: 800, fontSize: '18px', width: '30px' }, onclick: () => { if (l.qty <= 1 || l.qty <= (l.sentQty || 0)) { toast(l.qty <= 1 ? 'Ürünü silmek için kutusunu işaretleyip "Seçilenleri sil"i kullanın.' : 'Gönderilmiş ürün azaltılamaz; seçip sil (sebep sorulur).', 'err'); return; } mutate((x) => { x.tickets.find((k) => k.id === id).lines.find((k) => k.lid === l.lid).qty -= 1; }); } }, '−'),
         h('button', { class: 'icon-btn qplus', title: 'Artır', style: { fontWeight: 800, fontSize: '18px', width: '30px' }, onclick: () => { mutate((x) => { x.tickets.find((k) => k.id === id).lines.find((k) => k.lid === l.lid).qty += 1; }); } }, '+')),
       h('button', { class: 'icon-btn', title: 'Düzenle', onclick: () => { const it = itemById(l.itemId) || { id: l.itemId, name: l.name, priceKurus: l.priceKurus, options: [] }; openItemModal(id, it, l); } }, icon('edit')))) : h('div', { class: 'hint' }, 'Soldan ürün seçin.')),
-    t.payments.length ? h('div', { class: 'pays' }, h('b', null, 'Ödemeler'), t.payments.map((p) => h('div', { class: 'pr' }, h('span', null, p.methodName), h('span', null, tl(p.amountKurus))))) : null,
+    t.payments.length ? h('div', { class: 'pays' }, h('b', null, 'Ödemeler'), t.payments.map((p) => {
+      const pl = (p.lids || []).map((lid) => t.lines.find((x) => x.lid === lid)).filter(Boolean);
+      return h('div', { style: { borderBottom: '1px solid var(--line, #eee)', padding: '4px 0' } },
+        h('div', { class: 'pr', style: { alignItems: 'center' } }, h('span', null, p.methodName + (p.reason ? ' — ' + p.reason : '')), h('span', { style: { display: 'flex', alignItems: 'center', gap: '6px' } }, tl(p.amountKurus),
+          can2('odeme_al') ? h('button', { class: 'icon-btn', title: 'Ödemeyi iptal et', style: { color: 'var(--red, #b3382c)', fontWeight: 800 }, onclick: async () => {
+            if (!(await confirmBox(`${p.methodName} ${tl(p.amountKurus)} ödemesi iptal edilsin mi?` + (pl.length ? ' (' + pl.map((l) => l.qty + '× ' + l.name).join(', ') + ' tekrar ödenmemiş olur)' : ''), { title: 'Ödemeyi iptal et', okText: 'Evet, iptal et', danger: true }))) return;
+            mutate((d) => { const q = d.tickets.find((x) => x.id === id); q.payments = q.payments.filter((x) => x.id !== p.id); });
+            logAct('Ödeme iptal edildi', `${t.name} · ${p.methodName} ${tl(p.amountKurus)}` + (pl.length ? ' · ' + pl.map((l) => l.qty + '× ' + l.name).join(', ') : '')); toast('Ödeme iptal edildi.');
+          } }, '✕') : null)),
+        pl.map((l) => h('div', { class: 'pr', style: { fontSize: '13px', color: 'var(--mut)', paddingLeft: '8px' } }, h('span', null, l.qty + '× ' + l.name), h('span', null, tl(lineTotal(l))))));
+    })) : null,
     h('div', { class: 'ts-foot' },
       t.kind === 'hizli' ? h('div', { class: 'qname', style: { marginBottom: '8px' } },
         h('input', { class: 'inp', id: 'qname', placeholder: 'Hesap adı (örn. PERSONEL, Ahmet)', value: t.name, maxlength: 40, style: { width: '100%', marginBottom: '6px' },
-          onchange: (e) => { const v = e.target.value.trim() || 'Hızlı Satış'; mutate((d) => { d.tickets.find((x) => x.id === t.id).name = v; }); } }),
+          onchange: (e) => { setQuickName(t, e.target.value.trim() || 'Hızlı Satış'); } }),
         h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap' } }, ['PERSONEL', 'İKRAM', 'Hızlı Satış'].map((n) => h('button', { class: 'btn', style: { padding: '4px 10px', fontSize: '12px' }, onclick: () => { mutate((d) => { d.tickets.find((x) => x.id === t.id).name = n; }); go(location.hash); } }, n)).concat([h('button', { class: 'btn', style: { padding: '4px 10px', fontSize: '12px', fontWeight: '700' }, onclick: () => moveTable(t) }, 'Masa seç')]))) : null,
       t.discountKurus ? h('div', { class: 'sumrow', style: { alignItems: 'center', gap: '8px' } }, h('span', { style: { flex: 1 } }, t.discountName || 'İndirim'), h('span', null, '-' + tl(t.discountKurus)),
         can2('fiyat_degistir') ? h('button', { class: 'icon-btn', title: 'İndirimi iptal et', style: { color: 'var(--red, #b3382c)' }, onclick: async () => { if (await confirmBox('İndirim iptal edilsin mi?', { okText: 'İptal et' })) { const old = t.discountKurus; mutate((d) => { const q = d.tickets.find((x) => x.id === t.id); q.discountKurus = 0; q.discountName = ''; }); logAct('İndirim iptal edildi', `${t.name} · ${tl(old)}`); toast('İndirim kaldırıldı.'); } } }, icon('trash')) : null) : null,

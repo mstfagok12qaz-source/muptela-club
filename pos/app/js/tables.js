@@ -21,6 +21,7 @@ function card(t) {
     h('div', { class: 't1' }, h('div', null, h('div', { class: 'name' }, t.name), h('div', { class: 'no' }, '#' + t.no)),
       h('span', { class: 'pill' }, icon('user'), t.staff)),
     h('div', { class: 'pills' }, h('span', { class: 'pill' }, agoText(t.openedAt)), t.kind === 'paket' ? h('span', { class: 'pill' }, icon('pack'), 'Paket') : null, t.kind === 'paket' && courierOf(t) ? h('span', { class: 'pill' }, '🛵 ' + courierOf(t).name + ' · ' + (DELIV[t.deliv] || 'Hazırlanıyor')) : null),
+    (t.moves && t.moves.length) ? h('div', { class: 'pill', title: t.moves.map((v) => v.from + ' → ' + v.to).join('\n'), style: { background: '#111', color: '#fff', display: 'block', margin: '4px 0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, '↪ ' + t.moves.map((v) => v.from + ' → ' + v.to).join('  ·  ')) : null,
     t.kind === 'paket' && t.customer && t.customer.address ? h('div', { class: 'addr' }, '📍 ' + t.customer.address) : null,
     h('div', { class: 'tot' }, tl(ticketTotal(t))),
     ticketPaid(t) > 0 ? h('div', { class: 'partial', style: { fontSize: '13px', fontWeight: 700, background: 'rgba(255,255,255,.22)', borderRadius: '8px', padding: '3px 8px', margin: '2px 0 6px' } }, `Ödenen ${tl(ticketPaid(t))} · Kalan ${tl(ticketRemaining(t))}`) : null,
