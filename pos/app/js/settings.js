@@ -13,7 +13,7 @@ import { secKurye, secTrendyol, secMenuQr, secEkEkran, secEntegrasyon, secAi, se
 import { PRESETS, GROUPS } from './perms.js';
 import { timeSteps, PALETTE } from './timecolors.js';
 import { renderClubEmbed } from './clubview.js';
-import { cloudOn, cloudStaffList, cloudSaveStaff, cloudCheckLogin, cloudDeleteStaff } from './cloud.js';
+import { switchCloudProject, cloudOn, cloudStaffList, cloudSaveStaff, cloudCheckLogin, cloudDeleteStaff } from './cloud.js';
 import { can, can2, hashPin, pinTaken, newRecoveryCode, currentStaff, startSession, usernameTaken, hasCredential } from './auth.js';
 
 const SECTIONS = [['genel', 'Genel Ayarlar'], ['alanlar', 'Masalar & Alanlar'], ['zamanrenk', 'Masa Zaman Renkleri'], ['fis', 'Fiş Şablonu'], ['yazicilar', 'Yazıcılar'], ['kategoriler', 'Kategoriler'], ['urunler', 'Ürünler'], ['opsiyon', 'Ürün Ek Seçenekleri'], ['odeme', 'Ödeme Yöntemleri'], ['kampanya', 'Kampanyalar'], ['personel', 'Çalışanlar & Yetkiler'], ['kapanan', 'Kapanan Hesaplar'], ['ozet', 'Gün Sonu Özeti'], ['cari', 'Cari Hesaplar'], ['menuqr', 'QR Menü'], ['trendyol', 'Trendyol'], ['ekekran', 'Ek Ekran'], ['entegrasyon', 'Entegrasyon'], ['ai', 'Yapay Zeka'], ['bulut', 'Club Bağlantısı'], ['menu', 'Menüyü Club\'tan Al'], ['clubsipay', 'Gel-Al / Paket Ayarı'], ['kurye', 'Kurye'], ['veri', 'Yedek / Veri']];
@@ -346,7 +346,7 @@ function secMenu() {
   return [h('p', { class: 'lead' }, 'Müptela Club\'taki kategori ve ürünleri bu programa kopyalar. Yalnızca OKUR; canlı sisteme hiçbir şey yazmaz.'),
     h('div', { class: 'card' },
       !isNative ? h('div', { class: 'hint' }, 'Bu özellik yalnızca kurulu programda çalışır.') : null,
-      h('div', { class: 'two' }, field('Firebase Web API anahtarı', inp(c.apiKey, (v) => mutate((d) => { d.settings.cloud.apiKey = v.trim(); }, { silent: true }), { placeholder: 'AIza…' }), 'Firebase konsolu › Proje ayarları › Web API Key'), field('Proje kimliği', inp(c.projectId, (v) => mutate((d) => { d.settings.cloud.projectId = v.trim(); }, { silent: true })))),
+      h('div', { class: 'two' }, field('Firebase Web API anahtarı', inp(c.apiKey, (v) => mutate((d) => { d.settings.cloud.apiKey = v.trim(); }, { silent: true }), { placeholder: 'AIza…' }), 'Firebase konsolu › Proje ayarları › Web API Key'), field('Proje kimliği', inp(c.projectId, async (v) => { const np = v.trim(); if (np && np !== S().cloud.projectId && S().cloudSync) { if (!(await confirmBox('Proje değiştirilirse bu programdaki önceki projeye ait hesaplar ve menü silinip yeni projeden alınır, yeniden giriş istenir. Devam edilsin mi?', { okText: 'Projeyi değiştir' }))) { go('#/settings/' + location.hash.split('/')[2]); return; } switchCloudProject(np); } else mutate((d) => { d.settings.cloud.projectId = np; }, { silent: true }); }))),
       h('div', { class: 'two' }, field('Yönetici e-postası', inp(c.email, (v) => mutate((d) => { d.settings.cloud.email = v.trim(); }, { silent: true }))), field('Şifre', pass)),
       h('div', { class: 'tools' }, h('button', { class: 'btn primary', disabled: !isNative, onclick: async () => {
         res.textContent = 'Bağlanılıyor…';

@@ -150,6 +150,21 @@ export function cloudLogout() {
   mutate((d) => { d.settings.cloud.refreshToken = ''; }, { silent: true });
 }
 
+// Başka Firebase projesine geçiş (ör. test → canlı): önceki projenin hesap/menü kalıntıları silinir, böylece yanlış projeye karışmaz.
+export function switchCloudProject(pid) {
+  pid = String(pid || '').trim(); const cur = getData().settings.cloud.projectId;
+  if (!pid || pid === cur) return false;
+  cloudLogout(); lastSync = ''; lastMenuPull = 0;
+  mutate((d) => {
+    const meta = d.cloudMeta || {}; d.tickets = d.tickets.filter((t) => !meta[t.id]);
+    d.cloudMeta = {}; d.cloudMenu = {}; d.cloudMenuKinds = { c: [] }; d.cloudCour = {}; d.cloudLastSync = '';
+    d.categories = []; d.items = []; d.tables = []; d.settings.areas = [];
+    d.settings.cloud.projectId = pid; d.settings.cloud.refreshToken = '';
+  }, { silent: true });
+  mutate(() => {});
+  return true;
+}
+
 // ---------- Menü / masa eşitleme (Club tek kaynak; POS'a özel alanlar korunur) ----------
 export async function syncMenu() {
   const [cats, items, tabs] = await Promise.all([fsList('menuCategories'), fsList('menuItems'), fsList('tables')]);
