@@ -42,7 +42,12 @@ module.exports = (deps) => {
       uid = u.uid; email = u.email; kind = 'linked';
       if (dup.docs.some((x) => x.id !== uid)) throw new HttpsError('already-exists', 'Bu kullanıcı adı kullanılıyor.');
       const patch = { disabled: !c.active }; if (pass) { if (pass.length < 6) throw bad('Şifre en az 6 karakter olmalı.'); patch.password = pass; }
-      await auth.updateUser(uid, patch);
+      const ne = str(d.newEmail, 120).trim().toLowerCase();
+      if (ne && ne !== String(email).toLowerCase()) {
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ne)) throw bad('Geçerli bir e-posta yazın.');
+        patch.email = ne; email = ne; if (kind === 'username') kind = 'linked';
+      }
+      try { await auth.updateUser(uid, patch); } catch (e) { if (e && /email-already/.test(e.code || '')) throw new HttpsError('already-exists', 'Bu e-posta başka bir hesapta kayıtlı.'); throw e; }
     } else if (!uid) {
       if (pass.length < 6) throw bad('Şifre en az 6 karakter olmalı.');
       email = emailOf(c.username);

@@ -135,3 +135,6 @@ Ayarlar › Kurye › "Club kurye hesabı eşleştirme": kuryeyi Club'taki "Kury
 ## 0.9.17
 - Sol alttaki kullanıcı kartına tıklayınca menü açılır (Hesap Ayarları, Club'a dön, Çıkış Yap).
 - Hesap Ayarları'nda E-posta Değiştir eklendi (mevcut şifre + yeni adrese doğrulama bağlantısı). Şifre ve ad değiştirme zaten vardı.
+
+## 0.9.18
+- Çalışan düzenlemede (Club hesapları) E-posta alanı: admin değiştirebilir. Sunucu fonksiyonu güncellendi (test-yayinla gerekir).

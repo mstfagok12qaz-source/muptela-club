@@ -207,8 +207,8 @@ export async function cloudCheckLogin(username, password) {
   } catch (e) { return { ok: false, error: String(e.message || e) }; }
 }
 export async function cloudDeleteStaff(uid) { const r = await callFn('personelSil', { uid }); mirrorCouriers().catch(() => {}); return r; }
-export async function cloudSaveStaff(x, password, linkEmail) {
-  const r = await callFn('personelKaydet', { uid: x.cloud ? x.id : '', username: x.username, name: x.name, role: ROLE_TO_CLUB(x), perms: x.perms, days: x.days, shiftStart: x.shiftStart, shiftEnd: x.shiftEnd, active: x.active !== false, password: password || '', linkEmail: linkEmail || '' });
+export async function cloudSaveStaff(x, password, linkEmail, newEmail) {
+  const r = await callFn('personelKaydet', { uid: x.cloud ? x.id : '', username: x.username, name: x.name, role: ROLE_TO_CLUB(x), perms: x.perms, days: x.days, shiftStart: x.shiftStart, shiftEnd: x.shiftEnd, active: x.active !== false, password: password || '', linkEmail: linkEmail || '', newEmail: newEmail || '' });
   mirrorCouriers().catch(() => {}); return r; // yeni/değişen kurye hemen POS'ta kurye listesine girsin
 }
 // Club'ta "Kurye" rollü personel POS'ta otomatik kurye olur (elle eşleştirme gerekmez).
