@@ -478,10 +478,9 @@ export async function initCloud() {
     const LIVE = { projectId: 'muptela-clup', apiKey: 'AIzaSyC2uBlv76PA6AX4NvaYSElfD1p7OpfU7lw' };
     const c0 = C();
     if (!c0.apiKey || !c0.projectId) mutate((d) => { Object.assign(d.settings.cloud, LIVE); }, { silent: true });
-    else if (!getData().cloudLiveMig) {
-      if (c0.projectId === 'muptela-test') { switchCloudProject(LIVE.projectId); mutate((d) => { d.settings.cloud.apiKey = LIVE.apiKey; }, { silent: true }); }
-      else if (c0.projectId === LIVE.projectId && c0.apiKey !== LIVE.apiKey && !/^AIza/.test(c0.apiKey)) mutate((d) => { d.settings.cloud.apiKey = LIVE.apiKey; }, { silent: true });
-      mutate((d) => { d.cloudLiveMig = 1; }, { silent: true });
+    else if (!getData().cloudLiveMig2) {
+      if (c0.projectId !== LIVE.projectId) switchCloudProject(LIVE.projectId); // test ya da yanlış yazılmış (ör. muptela-club) kimlik canlıya çevrilir
+      mutate((d) => { d.settings.cloud.projectId = LIVE.projectId; d.settings.cloud.apiKey = LIVE.apiKey; d.cloudLiveMig2 = 1; }, { silent: true });
     }
   } catch { /* yok say */ }
   if (S().cloudSync) {
