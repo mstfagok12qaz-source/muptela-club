@@ -103,9 +103,9 @@ export function renderClosed() {
     const re = new RegExp('^' + base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ' \\((\\d+)\\)$');
     let n = 0; x.tickets.forEach((k) => { const m = re.exec(k.name); if (m) n = Math.max(n, +m[1]); }); n++;
     const newName = `${base} (${n})`; const oldName = t.name;
-    mutate((z) => { const k = z.tickets.find((q) => q.id === t.id); k.reopenBackup = { payments: JSON.parse(JSON.stringify(k.payments || [])), name: oldName, closedAt: k.closedAt, closedBy: k.closedBy }; delete k.reopenTouched; k.status = 'open'; k.payments = []; k.name = newName; k.reopenSnap = ticketTotal(k); k.reopenedFrom = oldName; k.reopenedAt = Date.now(); delete k.closedAt; delete k.closedBy; k.reopenSig = sigOf(k); });
+    mutate((z) => { const k = z.tickets.find((q) => q.id === t.id); k.reopenBackup = { payments: JSON.parse(JSON.stringify(k.payments || [])), name: oldName, closedAt: k.closedAt, closedBy: k.closedBy }; delete k.reopenTouched; k.status = 'open'; k.name = newName; k.reopenSnap = ticketTotal(k); k.reopenedFrom = oldName; k.reopenedAt = Date.now(); delete k.closedAt; delete k.closedBy; k.reopenSig = sigOf(k); });
     logAct('Kapanan hesap geri açıldı', `${oldName} → ${newName}`);
-    selId = null; toast(`"${newName}" geri açıldı. 10 saniye içinde işlem yapmazsanız eski haliyle kapanır.`); go('#/tables');
+    selId = null; toast(`"${newName}" geri açıldı. İşiniz bitince "Hesabı Kapat"a basın.`); go('#/tables');
   }
   async function delTicket(t) {
     if (!(await confirmBox('Bu hesap tamamen silinsin mi? Geri alınamaz.', { danger: true, okText: 'Sil' }))) return;

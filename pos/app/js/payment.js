@@ -13,8 +13,8 @@ import { notify } from './notif.js';
 export function closeTicket(id, { change = 0 } = {}) {
   if (S().autoKitchen) sendKitchen(id).then((r) => { if (r && r.errors && r.errors.length) toast('Mutfak fişi gönderilemedi: ' + r.errors.join('; '), 'err'); });
   { const t0 = ticketById(id); if (t0 && t0.reopenSnap != null) { const nowTot = ticketTotal(t0); const was = t0.reopenSnap; mutate((d) => { delete d.tickets.find((x) => x.id === id).reopenSnap; }, { silent: true }); if (nowTot !== was) { const f = (k) => (k / 100).toFixed(2).replace('.', ',') + ' ₺'; const lid = logAct('Geri açılan hesapta fiyat değişti', `${t0.name}: ${f(was)} → ${f(nowTot)}`); notify({ kind: 'fiyat', title: 'Geri açılan hesapta fiyat değişti', text: `${staffName()} · ${t0.name}: ${f(was)} → ${f(nowTot)}`, logId: lid }); } } }
-  mutate((d) => { const t = d.tickets.find((x) => x.id === id); if (t) { t.status = 'closed'; t.closedAt = Date.now(); t.closedBy = (staffName() || '');
-    for (const l of t.lines) { const it = d.items.find((i) => i.id === l.itemId); if (it && it.stock != null) { it.stock = Math.max(0, it.stock - l.qty); if (it.stock === 0) it.available = false; } } } });
+  mutate((d) => { const t = d.tickets.find((x) => x.id === id); if (t) { const rb = t.reopenBackup; t.status = 'closed'; t.closedAt = (rb && rb.closedAt) || Date.now(); t.closedBy = (staffName() || ''); delete t.reopenBackup; delete t.reopenSig; delete t.reopenTouched; // geri açılan hesap ilk kapanış gününe yazılır, stok tekrar düşülmez
+    if (!t.reopenedAt) for (const l of t.lines) { const it = d.items.find((i) => i.id === l.itemId); if (it && it.stock != null) { it.stock = Math.max(0, it.stock - l.qty); if (it.stock === 0) it.available = false; } } } });
   logAct('Hesap kapatıldı', (ticketById(id) || {}).name || '');
   try { playSound('odeme'); } catch (e) {}
   { const tt = ticketById(id); if (tt) emit('hesap_kapandi', ticketPayload(tt)); }

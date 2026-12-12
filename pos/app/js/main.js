@@ -33,7 +33,7 @@ const mq = window.matchMedia('(max-width: 800px)');
 export const isMobile = () => mq.matches;
 let navOpen = lsGet('pos_nav') !== '0';
 // Web/iPhone sürümünde elle güncellenir (Windows'ta kurulu programın gerçek sürümü gelir).
-const WEB_VER = '0.9.40';
+const WEB_VER = '0.9.41';
 let appVer = isNative ? '' : WEB_VER;
 if (isNative) appInfo().then((i) => { appVer = (i && i.version) || ''; render(); }).catch(() => {});
 let userMenu = false;
@@ -145,16 +145,6 @@ async function boot() {
   mq.addEventListener('change', () => { drawer = false; render(); });
   setInterval(() => { if (clockEl) clockEl.textContent = timeText(); }, 15000);
   setInterval(() => { if (location.hash.startsWith('#/tables') || location.hash.startsWith('#/kitchen') || !location.hash) { if (!document.querySelector('.modal-bg')) render(); } }, 30000);
-  // Geri açılan hesapta 10 sn içinde işlem yapılmazsa eski adıyla ve ödemeleriyle yeniden kapanır.
-  setInterval(() => {
-    const now = Date.now();
-    const t = getData().tickets.find((x) => x.status === 'open' && x.reopenBackup && !x.reopenTouched && now - (x.reopenedAt || 0) > 10000);
-    if (!t) return;
-    if (sigOf(t) !== t.reopenSig) { mutate((d) => { const k = d.tickets.find((x) => x.id === t.id); if (k) k.reopenTouched = true; }, { silent: true }); return; }
-    const nm = t.reopenBackup.name;
-    mutate((d) => { const k = d.tickets.find((x) => x.id === t.id); const b = k.reopenBackup; k.status = 'closed'; k.payments = b.payments; k.name = b.name; k.closedAt = b.closedAt || now; if (b.closedBy) k.closedBy = b.closedBy; delete k.reopenBackup; delete k.reopenSig; delete k.reopenSnap; delete k.reopenedFrom; delete k.reopenedAt; });
-    logAct('Geri açılan hesap işlem görmediği için tekrar kapandı', nm); toast(`"${nm}" işlem yapılmadığı için tekrar kapandı.`);
-  }, 1000);
   setInterval(() => { const e = lastSaveError(); if (e) toast('Kayıt hatası: ' + e, 'err'); }, 20000);
   render();
   initLan(); initTgo(); initQr();

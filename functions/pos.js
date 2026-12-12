@@ -59,7 +59,7 @@ function mergeTicket(server, incoming, { removed = [], removedPayments = [], rol
   const inc = incoming;
   let reopening = false;
   if (server && server.status === 'closed') {
-    if (inc.reopen && inc.status === 'open' && full) reopening = true; // yetkili, kapanan hesabı geri açıyor
+    if (inc.reopen && full) reopening = true; // yetkili, kapanan hesabı geri açıyor
     else throw fail('failed-precondition', 'Bu hesap kapatılmış; değiştirilemez.');
   }
   if (server && server.status === 'deleted') throw fail('failed-precondition', 'Bu hesap silinmiş.');
