@@ -82,7 +82,8 @@ async function callFn(name, data) {
 async function loadStaff(uid) {
   const s = await fsGet(`staff/${uid}`);
   if (!s || s.active !== true) throw new Error('Bu hesap personel olarak tanımlı değil veya pasif.');
-  if (!ORDER_ROLES.includes(s.role)) throw new Error('Bu rol POS kullanamaz (kurye uygulaması Club içindedir).');
+  if (s.role === 'courier' && typeof location !== 'undefined' && /^https?:$/.test(location.protocol) && location.hostname !== 'localhost') { location.replace('/'); throw new Error('Kurye ekranına yönlendiriliyor…'); }
+  if (!ORDER_ROLES.includes(s.role)) throw new Error('Kurye hesabı POS\'a değil, Müptela Club uygulamasına (kurye ekranı) giriş yapar.');
   me = { id: 'cloud:' + uid, uid, name: s.name || s.email || 'Personel', role: s.role, perms: Array.isArray(s.perms) && s.perms.length ? normalizePerms(s.perms) : ROLE_PERMS[s.role], active: true, cloud: true };
   if (s.role === 'admin' && !me.perms.includes('ust_yonetici')) me.perms = [...me.perms, 'ust_yonetici']; // Club yöneticisi (admin) POS'ta her zaman Üst Düzey Yönetici
   setCloudStaff(me);
@@ -464,6 +465,17 @@ export async function initCloud() {
   try {
     const r = await fetch('cloud-config.json', { cache: 'no-store' });
     if (r.ok) { const j = await r.json(); if (j.apiKey && j.projectId) mutate((d) => { Object.assign(d.settings.cloud, { apiKey: j.apiKey, projectId: j.projectId, region: j.region || 'us-central1' }); if (j.forceCloud) d.settings.cloudSync = true; }, { silent: true }); }
+  } catch { /* yok say */ }
+  // Canlı Club bağlantısı varsayılan: anahtar yoksa canlıya kurulur; eski test bağlantısı bir kez canlıya çevrilir.
+  try {
+    const LIVE = { projectId: 'muptela-clup', apiKey: 'AIzaSyC2uBlv76PA6AX4NvaYSElfD1p7OpfU7lw' };
+    const c0 = C();
+    if (!c0.apiKey || !c0.projectId) mutate((d) => { Object.assign(d.settings.cloud, LIVE); }, { silent: true });
+    else if (!getData().cloudLiveMig) {
+      if (c0.projectId === 'muptela-test') { switchCloudProject(LIVE.projectId); mutate((d) => { d.settings.cloud.apiKey = LIVE.apiKey; }, { silent: true }); }
+      else if (c0.projectId === LIVE.projectId && c0.apiKey !== LIVE.apiKey && !/^AIza/.test(c0.apiKey)) mutate((d) => { d.settings.cloud.apiKey = LIVE.apiKey; }, { silent: true });
+      mutate((d) => { d.cloudLiveMig = 1; }, { silent: true });
+    }
   } catch { /* yok say */ }
   if (S().cloudSync) {
     // Club'a giriş yapılmışsa o oturum kullanılır (hesap değişmişse POS da değişir).
