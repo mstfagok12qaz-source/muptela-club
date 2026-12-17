@@ -234,6 +234,13 @@ service cloud.firestore {
     match /settings/printerStatus { allow read: if isActiveStaff() || isOwner(); allow write: if false; }
     // Yazdırma kuyruğu: personel okur; yazmayı yalnızca sunucu ve köprü yapar.
     match /printJobs/{id} { allow read: if isViewer(); allow write: if false; }
+    // Trendyol siparişleri: bulut yazar (Admin SDK); kasa okur ve yalnızca "işlendi" alanlarını günceller.
+    match /tgoOrders/{id} {
+      allow read: if isActiveStaff() && get(staffPath()).data.role in ['owner', 'admin', 'manager', 'cashier'];
+      allow update: if isActiveStaff() && get(staffPath()).data.role in ['owner', 'admin', 'manager', 'cashier']
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['handled', 'handledAt', 'handledBy', 'cancelHandled']);
+      allow create, delete: if false;
+    }
 
     // ---------- Menü: giriş yapan okur, yalnızca yönetici yazar ----------
     match /menuCategories/{id} { allow read: if signedIn(); allow write: if isAdmin(); }

@@ -9,7 +9,7 @@ const POLL_MS = 15000; // doküman limiti: aynı uca 10 sn'de en fazla 50 istek
 
 module.exports = function initTgo({ app, ipcMain, safeStorage, hostOverride }) {
   const file = () => path.join(app.getPath('userData'), 'tgo.json');
-  let cfg = { enabled: false, env: 'prod', supplierId: '', storeId: '', executor: '', autoAccept: true, prepMin: 20, apiKey: '', apiSecret: '', seen: [], cancelSeen: [] };
+  let cfg = { enabled: false, env: 'prod', supplierId: '', storeId: '', executor: '', autoAccept: true, prepMin: 20, apiKey: '', apiSecret: '', bulut: false, seen: [], cancelSeen: [] };
   let queue = []; let timer = null; let st = { ok: null, lastAt: 0, error: '' }; let busy = false;
 
   const enc = (s) => { if (!s) return ''; try { if (safeStorage && safeStorage.isEncryptionAvailable()) return 'e:' + safeStorage.encryptString(s).toString('base64'); } catch { /* düz */ } return 'p:' + Buffer.from(s).toString('base64'); };
@@ -33,7 +33,7 @@ module.exports = function initTgo({ app, ipcMain, safeStorage, hostOverride }) {
   const errText = (r) => r.error || (r.status === 401 ? '401: Satıcı ID / API Key / API Secret hatalı' : r.status === 403 ? '403: User-Agent ya da paket bu satıcıya ait değil' : r.status === 429 ? '429: çok sık istek' : r.status === 503 ? '503: (test ortamı için IP yetkisi gerekir)' : 'HTTP ' + r.status + ' ' + ((r.json && (r.json.message || r.json.exception)) || r.text || ''));
 
   async function poll() {
-    if (busy || !cfg.enabled || !ready()) return; busy = true;
+    if (busy || !cfg.enabled || cfg.bulut || !ready()) return; busy = true; // bulut çekme açıkken kasa çekmez (çift kabul olmasın)
     try {
       const r = await call('GET', '/packages', { storeId: cfg.storeId, packageStatuses: 'Created,Cancelled', packageModificationStartDate: Date.now() - 6 * 3600 * 1000, page: 0, size: 50 });
       st = { ok: r.ok, lastAt: Date.now(), error: r.ok ? '' : errText(r) };
@@ -52,7 +52,7 @@ module.exports = function initTgo({ app, ipcMain, safeStorage, hostOverride }) {
   function restart() { clearInterval(timer); timer = null; if (cfg.enabled && ready()) { timer = setInterval(poll, POLL_MS); setTimeout(poll, 800); } }
 
   load(); restart();
-  const pub = () => ({ enabled: cfg.enabled, env: cfg.env, supplierId: cfg.supplierId, storeId: cfg.storeId, executor: cfg.executor, autoAccept: cfg.autoAccept, prepMin: cfg.prepMin, hasKey: !!cfg.apiKey, hasSecret: !!cfg.apiSecret, status: st });
+  const pub = () => ({ enabled: cfg.enabled, env: cfg.env, supplierId: cfg.supplierId, storeId: cfg.storeId, executor: cfg.executor, autoAccept: cfg.autoAccept, prepMin: cfg.prepMin, bulut: !!cfg.bulut, hasKey: !!cfg.apiKey, hasSecret: !!cfg.apiSecret, status: st });
   ipcMain.handle('tgo:get', () => pub());
   ipcMain.handle('tgo:set', (_e, c) => {
     c = c || {};
@@ -60,6 +60,7 @@ module.exports = function initTgo({ app, ipcMain, safeStorage, hostOverride }) {
     if (c.env === 'prod' || c.env === 'stage') cfg.env = c.env;
     if (typeof c.enabled === 'boolean') cfg.enabled = c.enabled;
     if (typeof c.autoAccept === 'boolean') cfg.autoAccept = c.autoAccept;
+    if (typeof c.bulut === 'boolean') cfg.bulut = c.bulut;
     if (c.prepMin != null) cfg.prepMin = Math.min(120, Math.max(1, parseInt(c.prepMin, 10) || 20));
     if (typeof c.apiKey === 'string' && c.apiKey.trim()) cfg.apiKey = c.apiKey.trim();
     if (typeof c.apiSecret === 'string' && c.apiSecret.trim()) cfg.apiSecret = c.apiSecret.trim();

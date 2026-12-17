@@ -132,7 +132,7 @@ export async function printKitchenNew(t, opts = {}) {
   }
   const sent = []; const errors = [];
   for (const { p, lines } of groups.values()) {
-    const v = kitchenVars(t, lines, p.name ? p.name.toLocaleUpperCase('tr') : 'MUTFAK');
+    const v = kitchenVars(t, lines, s.business ? String(s.business).toLocaleUpperCase('tr') : 'MUTFAK');
     const r = await send(p, 'kitchen', v, s.kitchenTemplate);
     if (r && r.ok) sent.push(...lines.map((l) => l.lid)); else errors.push(`${p.name}: ${(r && r.error) || 'hata'}`);
   }
@@ -160,7 +160,7 @@ export async function sendKitchen(id) {
   if (!t) return { ok: true, sent: [], errors: [] };
   if (inflight.has(id)) return { ok: true, sent: [], errors: [], busy: true };
   inflight.add(id);
-  { const fresh = t.lines.filter((l) => l.itemId !== '_servis' && l.qty > (l.sentQty || 0)); if (fresh.length) import('./bildirim.js').then((m) => m.emit('siparis_onay', `Yeni sipariş: ${t.name}`, fresh.map((l) => `${l.qty - (l.sentQty || 0)}× ${l.name}`).join(', '), t.id + ':' + fresh.map((l) => l.lid + l.qty).join(','))).catch(() => {}); }
+  { const fresh = t.lines.filter((l) => l.itemId !== '_servis' && l.qty > (l.sentQty || 0)); if (fresh.length && !(t.tgo && t.tgo.fromCloud)) import('./bildirim.js').then((m) => m.emit('siparis_onay', `Yeni sipariş: ${t.name}`, fresh.map((l) => `${l.qty - (l.sentQty || 0)}× ${l.name}`).join(', '), t.id + ':' + fresh.map((l) => l.lid + l.qty).join(','))).catch(() => {}); }
   let r; try { r = await printKitchenNew(t); } finally { inflight.delete(id); }
   if (r.sent && r.sent.length) mutate((d) => { const x = d.tickets.find((k) => k.id === id); d.prn ||= {}; x.lines.forEach((l) => { if (r.sent.includes(l.lid)) { l.sentQty = l.qty; d.prn[l.lid] = l.qty; } }); }, { silent: true });
   return r;

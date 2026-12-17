@@ -14,7 +14,7 @@ export const isTgo = (t) => !!(t && t.tgo && t.tgo.packageId);
 const kurus = (n) => Math.round((+n || 0) * 100);
 export const TGO_REASONS = [[623, 'Mağaza siparişi hazırlayamıyor'], [621, 'Tedarik problemi'], [622, 'Mağaza kapalı'], [627, 'Sipariş karışıklığı'], [624, 'Yüksek yoğunluk / kurye yok'], [626, 'Alan dışı']];
 
-export function ingest(pkg, accepted, acceptError) {
+export function ingest(pkg, accepted, acceptError, opts = {}) {
   if (getData().tickets.some((t) => t.tgo && t.tgo.packageId === pkg.id)) return null;
   const a = pkg.address || {}; const c = pkg.customer || {};
   const custName = [c.firstName || a.firstName, c.lastName || a.lastName].filter(Boolean).join(' ').trim() || 'Trendyol müşterisi';
@@ -41,25 +41,25 @@ export function ingest(pkg, accepted, acceptError) {
       else t.discountKurus = have - want;
     }
     if (!onDel && want) t.payments.push({ id: uid(), methodId: '', methodName: 'Trendyol Online', kind: 'kart', amountKurus: want, at: Date.now(), reason: '' });
-    t.tgo = { packageId: pkg.id, orderNumber: pkg.orderNumber || '', orderCode: orderNo, deliveryType: pkg.deliveryType || '', paymentType: pay.paymentType || '', itemIds, pin: a.pinCode || '', accepted: !!accepted, preparing: false, pickup: !!pkg.storePickupSelected, total: want, at: Date.now() };
+    t.tgo = { packageId: pkg.id, orderNumber: pkg.orderNumber || '', orderCode: orderNo, deliveryType: pkg.deliveryType || '', paymentType: pay.paymentType || '', itemIds, pin: a.pinCode || '', accepted: !!accepted, fromCloud: !!opts.fromCloud, preparing: false, pickup: !!pkg.storePickupSelected, total: want, at: Date.now() };
   });
   { const cid = getData().tickets.find((k) => k.id === id).courierId; if (cid) logAct('Kurye otomatik atandı', `${orderNo} → ${(getData().staff.find((s) => s.id === cid) || {}).name}`); }
   if (phone) saveCustomer({ phone, name: custName, address: addr }, { count: true });
   logAct('Trendyol siparişi alındı', `${orderNo} · ${custName} · ${tl(kurus(pkg.totalPrice))}${accepted ? ' · otomatik kabul edildi' : ''}`);
   if (!accepted && acceptError) { toast('Trendyol siparişi kabul edilemedi: ' + acceptError, 'err'); }
-  import('./bildirim.js').then((m) => { m.emit('paket_yeni', 'Yeni Trendyol siparişi', `${orderNo} · ${custName} · ${tl(kurus(pkg.totalPrice))}`); }).catch(() => {});
+  if (!opts.fromCloud) import('./bildirim.js').then((m) => { m.emit('paket_yeni', 'Yeni Trendyol siparişi', `${orderNo} · ${custName} · ${tl(kurus(pkg.totalPrice))}`); }).catch(() => {});
   notify && notify({ kind: 'trendyol', title: 'Yeni Trendyol siparişi', text: `${orderNo} · ${custName} · ${tl(kurus(pkg.totalPrice))}` });
-  if (S().autoKitchen !== false) sendKitchen(id).catch(() => {});
+  if (!opts.fromCloud && S().autoKitchen !== false) sendKitchen(id).catch(() => {});
   return id;
 }
 
-async function handleCancel(pkg) {
+export async function handleCancel(pkg, fromCloud) {
   const t = getData().tickets.find((x) => x.tgo && x.tgo.packageId === pkg.id); if (!t) return;
   mutate((x) => { const k = x.tickets.find((q) => q.id === t.id); k.tgo.cancelledByCustomer = true; k.note = '⚠ TRENDYOL İPTAL ETTİ | ' + (k.note || ''); });
   logAct('Trendyol siparişi iptal edildi (müşteri/Trendyol)', `${t.name} · ${tl(ticketTotal(t))}`);
   try { playSound('bip'); } catch { /* yok say */ }
   toast(`⚠ ${t.name} Trendyol tarafından iptal edildi!`, 'err');
-  import('./bildirim.js').then((m) => m.emit('paket_iptal', 'Trendyol siparişi iptal edildi', `${t.name} · ${tl(ticketTotal(t))}`)).catch(() => {});
+  if (!fromCloud) import('./bildirim.js').then((m) => m.emit('paket_iptal', 'Trendyol siparişi iptal edildi', `${t.name} · ${tl(ticketTotal(t))}`)).catch(() => {});
 }
 
 export function initTgo() {

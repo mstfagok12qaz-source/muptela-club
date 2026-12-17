@@ -1,6 +1,6 @@
 // Müptela POS — Electron ana süreç
 // Görevleri: pencere, veri dosyası (yerel kayıt), yazıcılar, menü içe aktarma (salt okunur).
-const { app, BrowserWindow, ipcMain, dialog, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, Menu, Tray, powerSaveBlocker } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const netSock = require('net');
@@ -9,6 +9,7 @@ const http = require('http');
 if (!app.requestSingleInstanceLock()) { app.quit(); }
 
 let win = null;
+let tray = null; let quitting = false; // X'e basınca program kapanmaz, tepsiye iner (fişler ve Trendyol çalışmaya devam eder)
 let serverPort = 0;
 const APP_DIR = path.join(__dirname, 'app');
 const dataFile = () => path.join(app.getPath('userData'), 'pos-data.json');
@@ -46,7 +47,7 @@ function initUpdater() {
     updSet('indirildi', `Yeni sürüm ${info.version} indirildi, kuruluyor…`, { version: String(info.version) });
     // Sessiz kurulum: kurulum sihirbazı açılmaz, kurulunca program kendiliğinden yeniden açılır.
     try { if (win && !win.isDestroyed()) win.webContents.executeJavaScript(`(function(){var d=document.createElement('div');d.textContent='Yeni sürüm ${String(info.version).replace(/[^0-9.]/g, '')} kuruluyor — program birkaç saniye içinde kendiliğinden yeniden açılacak…';d.style.cssText='position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:99999;background:#0d2a1f;color:#fff;padding:12px 20px;border-radius:12px;font:700 15px sans-serif;box-shadow:0 4px 18px #0006';document.body.appendChild(d);})()`).catch(() => {}); } catch { /* yok say */ }
-    setTimeout(() => { try { updAu.quitAndInstall(true, true); } catch (e) { updSet('hata', 'Kurulum başlatılamadı: ' + String(e && e.message).slice(0, 120)); } }, 8000);
+    setTimeout(() => { try { quitting = true; updAu.quitAndInstall(true, true); } catch (e) { updSet('hata', 'Kurulum başlatılamadı: ' + String(e && e.message).slice(0, 120)); } }, 8000);
   });
   updLog('başladı, sürüm ' + app.getVersion());
   setTimeout(() => updCheck(false), 15000);
@@ -57,15 +58,25 @@ function initUpdater() {
 ipcMain.handle('update:status', () => ({ ...upd, current: app.getVersion() }));
 ipcMain.handle('update:check', () => updCheck(true).then(() => ({ ...upd, current: app.getVersion() })));
 
+function showWin() { if (!win || win.isDestroyed()) { createWindow(); return; } if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
+function makeTray() {
+  if (tray || process.platform !== 'win32') return;
+  try {
+    tray = new Tray(path.join(__dirname, 'build', 'icon.png')); tray.setToolTip('Müptela POS — arka planda çalışıyor (fişler ve siparişler devam eder)');
+    tray.setContextMenu(Menu.buildFromTemplate([{ label: 'Müptela POS\'u aç', click: showWin }, { type: 'separator' }, { label: 'Tamamen kapat', click: () => { quitting = true; app.quit(); } }]));
+    tray.on('click', showWin); tray.on('double-click', showWin);
+  } catch { tray = null; }
+}
 function createWindow() {
   Menu.setApplicationMenu(null);
   win = new BrowserWindow({
     width: 1366, height: 820, minWidth: 1024, minHeight: 640,
     backgroundColor: '#F4ECD8', title: 'Müptela POS', autoHideMenuBar: true,
     icon: path.join(__dirname, 'build', 'icon.png'),
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false },
   });
   win.maximize();
+  win.on('close', (e) => { if (!quitting && process.platform === 'win32') { e.preventDefault(); win.hide(); makeTray(); } });
   win.loadURL(`http://127.0.0.1:${serverPort}/index.html`);
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   // Sorun giderme: F12 / Ctrl+Shift+I geliştirici konsolunu açar
@@ -267,7 +278,7 @@ ipcMain.handle('ai:ask', async (_e, { key, model, system, messages }) => {
   } catch { return { ok: false, error: 'Yanıt okunamadı.' }; }
 });
 
-app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+app.on('second-instance', () => { showWin(); });
 
 app.whenReady().then(async () => {
   await new Promise((resolve, reject) => {
@@ -275,11 +286,13 @@ app.whenReady().then(async () => {
     srv.on('error', reject);
     srv.listen(0, '127.0.0.1', () => { serverPort = srv.address().port; resolve(); });
   });
-  createWindow(); initUpdater();
+  createWindow(); initUpdater(); makeTray();
+  try { powerSaveBlocker.start('prevent-app-suspension'); } catch { /* yok say */ } // bilgisayar uykuya geçmesin, fişler/siparişler kesilmesin
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
 
-app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
+app.on('before-quit', () => { quitting = true; });
+app.on('window-all-closed', () => { if (process.platform !== 'darwin' && quitting) app.quit(); });
 
 // ---------- Veri dosyası ----------
 ipcMain.handle('app:openExternal', (_e, url) => { try { const u = new URL(String(url)); if (u.protocol !== 'https:') return false; require('electron').shell.openExternal(u.href); return true; } catch { return false; } });

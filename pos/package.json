@@ -1,7 +1,7 @@
 {
   "name": "muptela-pos",
   "productName": "Müptela POS",
-  "version": "0.9.62",
+  "version": "0.9.63",
   "description": "Müptela Consept Cafe kasa (POS) programı",
   "main": "main.js",
   "author": "Müptela Consept Cafe",

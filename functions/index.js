@@ -681,8 +681,8 @@ exports.tgoAyarGetir = onCall(async (req) => {
   await requireStaff(req, ['owner', 'admin', 'manager', 'cashier']);
   const s = await db.doc('secrets/trendyolGo').get();
   if (!s.exists) return { exists: false };
-  const { updatedAt, updatedBy, ...rest } = s.data();
-  return { exists: true, ...rest };
+  const { updatedAt, updatedBy, bulutSon, bulutAcan, ...rest } = s.data();
+  return { exists: true, ...rest, bulutOk: !!(bulutSon && bulutSon.ok), bulutAt: bulutSon && bulutSon.at && bulutSon.at.toMillis ? bulutSon.at.toMillis() : 0 };
 });
 
 // Elle "Fiş yazdır" / "Tekrar bas"
@@ -833,6 +833,7 @@ const { getAuth } = require('firebase-admin/auth');
 Object.assign(exports, require('./pos')({ db, onCall, HttpsError, FieldValue, staffOf, bad }));
 Object.assign(exports, require('./personel')({ db, auth: getAuth(), onCall, HttpsError, FieldValue, staffOf, bad }));
 Object.assign(exports, require('./menu')({ db, onCall, HttpsError, FieldValue, staffOf, bad }));
+Object.assign(exports, require('./tgobulut')({ db, onCall, HttpsError, FieldValue, staffOf, bad }));
 // POS eşitleme işareti: menü/masa herhangi bir yerden (Club, POS, başka cihaz) değişince POS cihazları bunu ~5 sn içinde görür ve menüyü anında çeker.
 const posMenuIsaret = async () => { await db.doc('settings/posMenuStamp').set({ at: FieldValue.serverTimestamp() }, { merge: true }); };
 exports.menuIsaretUrun = onDocumentWritten('menuItems/{id}', posMenuIsaret);
