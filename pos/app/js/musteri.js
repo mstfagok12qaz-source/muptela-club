@@ -4,6 +4,7 @@ import { h, tl, parseTL } from './util.js';
 import { toast, openModal, confirmBox, field } from './ui.js';
 import { cloudOn, cloudFn, cloudGet, cloudList, cloudQuery, cloudCommit, newDocId, cloudStaffInfo } from './cloud.js';
 import { can2 } from './auth.js';
+import { viewMembers, viewReport, viewAyar, viewLogs, custAdminCards, resetAyar } from './sadakat.js';
 
 const QR_PREFIX = 'MUPTELA:';
 const num = (n) => Number(n || 0).toLocaleString('tr-TR');
@@ -27,7 +28,7 @@ export function phoneNorm(s) {
 const S = { view: 'find', term: '', msg: '', list: null, cust: null, ctx: null, busy: false, all: null, allAt: 0 };
 let root = null; let inputEl = null;
 
-async function allCustomers() { if (S.all && Date.now() - S.allAt < 60000) return S.all; S.all = await cloudList('customers'); S.allAt = Date.now(); return S.all; }
+async function allCustomers() { if (S.all && Date.now() - S.allAt < 60000) return S.all; const l = await cloudList('customers'); S.all = l; S.allAt = Date.now(); return l; }
 async function byField(f, v) { const r = await cloudQuery('customers', [[f, 'EQUAL', v]]); return r[0] || null; }
 
 export async function findCustomer(raw) {
@@ -210,6 +211,10 @@ function viewKatalog() {
 }
 
 // ---- ekran ----
+function viewMembersPage() {
+  if (!S.all) { if (!S.loadingAll) { S.loadingAll = true; allCustomers().catch((e) => { S.msg = errMsg(e); S.all = []; }).finally(() => { S.loadingAll = false; paint(); }); } return h('div', { class: 'hint' }, 'Yükleniyor…'); }
+  return viewMembers(S.all, openCust, paint);
+}
 function viewFind() {
   inputEl = h('input', { class: 'inp', placeholder: 'Telefon, üye no, ad veya QR…', autocomplete: 'off', style: { fontSize: '18px' }, value: S.term });
   inputEl.addEventListener('input', () => { S.term = inputEl.value; const p = phoneNorm(inputEl.value); if (/^05\d{9}$/.test(p) && /^[\d\s()+\-.]+$/.test(inputEl.value)) doFind(inputEl.value); });
@@ -239,13 +244,16 @@ function viewCust() {
     isAdmin ? h('div', { class: 'card', style: { marginTop: '10px' } }, h('b', null, 'Puanı düzenle'), h('p', { class: 'hint' }, 'Artırmak için 50, azaltmak için -30 yazın. Her düzeltme nedeniyle birlikte kayda geçer.'),
       h('div', { class: 'tools' }, [-100, -50, -10, 10, 50, 100].map(quick)), h('div', { class: 'two' }, field('Puan farkı', aD), field('Neden', aR)), h('button', { class: 'btn primary', onclick: () => adjust(c, aD.value, aR.value) }, 'Puanı güncelle')) : null,
     h('div', { class: 'card', style: { marginTop: '10px' } }, h('b', null, 'Alışveriş puanı ekle'), h('div', { class: 'two' }, field('Fiş tutarı (₺)', eA), field('Fiş / adisyon numarası', eR, 'Aynı fiş numarası aynı gün ikinci kez işlenemez.')), eP, h('div', null, h('button', { class: 'btn primary', onclick: () => earn(c, eA.value, eR.value, pointsPerTL) }, 'Puanı ekle'))),
+    custAdminCards(c, S.ctx, () => openCust(c.id)),
     h('div', { style: { marginTop: '12px' } }, h('b', null, 'Son işlemler'), txs.length ? txs.map((t) => h('div', { class: 'card', style: { margin: '6px 0', display: 'flex', justifyContent: 'space-between' } }, h('div', null, h('b', null, (TX[t.type] || t.type) + (t.note ? ' · ' + t.note : '')), h('div', { class: 'hint', style: { margin: 0 } }, `${dt(t.createdAt)}${t.amountKurus ? ' · ' + tl(t.amountKurus) : ''} · ${t.staffName || ''}`)), t.points ? h('b', { style: { color: t.points > 0 ? '#2f7d4f' : '#b3402a' } }, (t.points > 0 ? '+' : '') + num(t.points)) : null)) : h('div', { class: 'hint' }, 'Henüz işlem yok.')));
 }
 
 function paint() {
   if (!root) return;
-  const body = !cloudOn() ? h('div', { class: 'hint' }, 'Müşteri işlemleri için Müptela Club bağlantısı gerekir.') : S.view === 'cust' && S.cust ? viewCust() : S.view === 'katalog' ? viewKatalog() : viewFind();
-  root.replaceChildren(h('h2', { style: { margin: '0 0 8px' } }, 'Müşteriler'), body);
+  const body = !cloudOn() ? h('div', { class: 'hint' }, 'Müşteri işlemleri için Müptela Club bağlantısı gerekir.') : S.view === 'cust' && S.cust ? viewCust() : S.view === 'katalog' ? viewKatalog() : S.view === 'uyeler' ? viewMembersPage() : S.view === 'rapor' ? viewReport(paint) : S.view === 'ayar' ? viewAyar(paint) : S.view === 'kayit' ? viewLogs(paint) : viewFind();
+  const NAV = [['find', 'Müşteri bul'], ['uyeler', 'Tüm üyeler'], ['rapor', 'Sadakat raporu'], ['katalog', 'Ödül kataloğu'], ['ayar', 'Puan / paket / kampanya'], ['kayit', 'Kayıtlar']];
+  const nav = S.view === 'cust' ? null : h('div', { class: 'tools' }, NAV.filter(([k]) => canAdmin() || k === 'find' || k === 'uyeler').map(([k, l]) => h('button', { class: 'btn' + (S.view === k ? ' primary' : ''), onclick: () => { if (k === 'katalog') K = { rows: null, rep: null, err: '' }; if (k === 'ayar') resetAyar(); S.view = k; S.msg = ''; paint(); } }, l)));
+  root.replaceChildren(h('h2', { style: { margin: '0 0 8px' } }, 'Müşteriler'), nav, body);
 }
 export function renderMusteri() {
   if (!can2('musteri')) return h('div', { class: 'main' }, h('div', { class: 'hint' }, 'Bu bölüme erişim yetkiniz yok.'));

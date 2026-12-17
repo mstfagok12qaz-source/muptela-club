@@ -47,7 +47,7 @@ function StaffMain({ user, staff: s, settings, exit, embed }) {
   const kitchen = false; const waiter = false; const viewOnly = false; const station = ''; const orderOnly = false; const owner = false;
   const manager = staff.role === 'manager';
   const admin = manager;
-  const [tab, setTab] = useState(embed || 'tara');
+  const [tab, setTab] = useState(embed || 'bildirim');
   const [sel, setSel] = useState(null);
   const posOnly = true; // sipariş ve masa işleri artık yalnızca POS'ta
   const orders = useOpenOrders(false);
@@ -56,9 +56,8 @@ function StaffMain({ user, staff: s, settings, exit, embed }) {
   const waiting = (orders || []).filter((o) => o.status === 'yeni').length;
   const orderTab = ['siparis', waiting ? `Sipariş (${waiting})` : 'Sipariş', 'siparis'];
   const masaTab = ['masa', 'Masalar', 'menu'];
-  const tabs = [['tara', 'Tara', 'tara'], ['musteri', 'Müşteriler', 'musteri'],
-    ...(admin ? [['rapor', 'Sadakat', 'rapor'], ['ayar', 'Ödül & Kampanya', 'odul'], ['bildirim', 'Bildirim', 'bildirim']] : []),
-    ['pos', 'POS', 'siparis']];
+  // Club'ta yalnızca bildirim gönderme kaldı. Müşteri arama / QR, puan, ödül, üyelik, kampanya, rapor ve ayarlar POS'ta (Finans → Müşteriler).
+  const tabs = [...(admin ? [['bildirim', 'Bildirim', 'bildirim']] : []), ['pos', 'POS', 'siparis']];
   // Yönetim ve kasiyer ekranları kategoriye ayrılır; mutfak ve garson sade menüde kalır.
   const grouped = false;
   const [lastIn] = useState(() => ({}));
@@ -77,8 +76,8 @@ function StaffMain({ user, staff: s, settings, exit, embed }) {
           : tab === 'musteri' && !orderOnly && !waiter ? <CustomerList onPick={setSel} />
           : tab === 'rapor' && admin ? <Reports />
           : tab === 'kayit' && admin ? <Logs />
-          : tab === 'bildirim' && admin ? <RO on={owner}><Notify staff={staff} /></RO>
-          : tab === 'ayar' && admin ? <Settings staff={staff} settings={settings} /> : null}</>);
+          : tab === 'bildirim' && admin ? <><p className="hint">Müşteri arama, QR okutma, puan, ödül, üyelik, kampanya ve raporlar artık POS'ta: Finans → Müşteriler. Burada yalnızca bildirim gönderilir.</p><RO on={owner}><Notify staff={staff} /></RO></>
+          : tab === 'ayar' && admin ? <Settings staff={staff} settings={settings} /> : <section className="panel"><h2>Yönetim POS'a taşındı</h2><p>Bu ekran yalnızca bildirim göndermek içindir. Diğer işlemler için POS'u açın.</p><button className="btn" onClick={() => { window.location.href = '/pos/index.html'; }}>POS'a git</button></section>}</>);
   if (embed) return <div className="app app-wide embed"><main className="content">{body}</main></div>;
   return (
     <div className="app app-wide">

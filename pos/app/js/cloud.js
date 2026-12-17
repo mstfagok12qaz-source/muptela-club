@@ -388,6 +388,7 @@ const fsEnc = (v) => {
   if (typeof v === 'number') return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
   if (typeof v === 'string') return { stringValue: v };
   if (Array.isArray(v)) return { arrayValue: { values: v.map(fsEnc) } };
+  if (v instanceof Date) return { timestampValue: v.toISOString() };
   return { mapValue: { fields: Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined).map(([k, x]) => [k, fsEnc(x)])) } };
 };
 export const fsEncode = fsEnc;
