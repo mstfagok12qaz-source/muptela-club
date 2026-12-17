@@ -11,6 +11,7 @@ import { renderDayEnd } from './gunsonu.js';
 import { renderCash, renderStatus, renderFinance, renderLogs, renderTasks } from './extras.js';
 import { renderMuhasebe } from './muhasebe.js';
 import { renderStok } from './stok.js';
+import { renderMusteri } from './musteri.js';
 import { renderReports } from './reports.js';
 import { renderAssistant } from './integr.js';
 import { initLan } from './lan.js';
@@ -41,12 +42,12 @@ export const go = (hash) => { if (location.hash === hash) render(); else locatio
 
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch { /* yok say */ } };
-const DOCKED = ['club', 'muhasebe', 'stok', 'settings', 'dayend', 'tables', 'kitchen', 'reports', 'cash', 'status', 'finance', 'logs', 'tasks', 'ai'];
+const DOCKED = ['club', 'muhasebe', 'stok', 'musteri', 'settings', 'dayend', 'tables', 'kitchen', 'reports', 'cash', 'status', 'finance', 'logs', 'tasks', 'ai'];
 const mq = window.matchMedia('(max-width: 800px)');
 export const isMobile = () => mq.matches;
 let navOpen = lsGet('pos_nav') !== '0';
 // Web/iPhone sürümünde elle güncellenir (Windows'ta kurulu programın gerçek sürümü gelir).
-const WEB_VER = '0.9.52';
+const WEB_VER = '0.9.53';
 let appVer = isNative ? '' : WEB_VER;
 if (isNative) appInfo().then((i) => { appVer = (i && i.version) || ''; render(); }).catch(() => {});
 let userMenu = false;
@@ -81,6 +82,7 @@ function sideNav(hash, close) {
   const finKids = [
     ...(can2('gelir_ekle') || can2('gelir_duzenle') ? [link('Finans', 'card', '#/finance', at('#/finance'))] : []),
     ...(can2('muhasebe') && S().cloudSync ? [link('Muhasebe', 'card', '#/muhasebe', at('#/muhasebe')), link('Stok ve Reçeteler', 'menu', '#/stok', at('#/stok'))] : []),
+    ...(can2('musteri') && S().cloudSync ? [link('Müşteriler', 'user', '#/musteri', at('#/musteri'))] : []),
     ...(can2('odeme_al') ? [link('Kasa', 'card', '#/cash', at('#/cash'))] : []),
     ...(can2('odeme_al') || (can2('gunsonu_kisitli') || can2('gunsonu_tum')) ? [link('Gün Sonu', 'star', '#/dayend', at('#/dayend'))] : []),
     ...((can2('gunsonu_kisitli') || can2('gunsonu_tum')) ? [link('Gün Sonu Özeti', 'star', '#/settings/ozet', at('#/settings/ozet'))] : [])];
@@ -88,7 +90,7 @@ function sideNav(hash, close) {
     ...(can2('calisan_duzenle') ? [link('Çalışanlar', 'user', '#/settings/personel', at('#/settings/personel'))] : []),
     link('Görevler', 'check', '#/tasks', at('#/tasks'))];
   const yon = [
-    parent('finans', 'Finans', 'card', finKids, finKids.length && finKids.some((_, i) => ['#/finance', '#/muhasebe', '#/stok', '#/cash', '#/dayend', '#/settings/ozet'].includes(dec))),
+    parent('finans', 'Finans', 'card', finKids, finKids.length && finKids.some((_, i) => ['#/finance', '#/muhasebe', '#/stok', '#/musteri', '#/cash', '#/dayend', '#/settings/ozet'].includes(dec))),
     parent('personel', 'Personel Yönetimi', 'user', perKids, ['#/settings/personel', '#/tasks'].includes(dec)),
     ...(S().aiEnabled && (can2('gunsonu_kisitli') || can2('gunsonu_tum')) ? [link('Asistan (YZ)', 'star', '#/ai', at('#/ai'))] : []),
     ...(can2('kapanan_duzenle') || can2('kapanan_sil') ? [link('Kapanan Masalar', 'check', '#/settings/kapanan', at('#/settings/kapanan'))] : []),
@@ -128,13 +130,13 @@ export function render() {
   if (!isLoggedIn()) { app.replaceChildren((S().cloudSync ? renderCloudLogin : renderLogin)(() => { location.hash = '#/tables'; render(); })); return; }
   const route = (location.hash.replace(/^#\//, '') || 'tables').split('/');
   /* rapor erişimi NEEDS ile */
-  const NEEDS = { ai: ['gunsonu_kisitli', 'gunsonu_tum'], reports: ['gunsonu_kisitli', 'gunsonu_tum'], finance: ['gelir_ekle', 'gelir_duzenle'], muhasebe: ['muhasebe'], stok: ['muhasebe'], logs: ['gunsonu_kisitli', 'gunsonu_tum', 'ust_yonetici'], cash: ['odeme_al'], dayend: ['odeme_al', 'gunsonu_kisitli', 'gunsonu_tum'], club: ['isletme', 'entegrasyon'] };
+  const NEEDS = { ai: ['gunsonu_kisitli', 'gunsonu_tum'], reports: ['gunsonu_kisitli', 'gunsonu_tum'], finance: ['gelir_ekle', 'gelir_duzenle'], muhasebe: ['muhasebe'], stok: ['muhasebe'], musteri: ['musteri'], logs: ['gunsonu_kisitli', 'gunsonu_tum', 'ust_yonetici'], cash: ['odeme_al'], dayend: ['odeme_al', 'gunsonu_kisitli', 'gunsonu_tum'], club: ['isletme', 'entegrasyon'] };
   if (NEEDS[route[0]] && !NEEDS[route[0]].flat().some((k) => can2(k))) { location.hash = '#/tables'; return; }
   if (route[0] === 'status' && !(can2('odeme_al') || can2('urun_duzenle'))) { location.hash = '#/tables'; return; }
   document.documentElement.dataset.theme = S().darkMode ? 'dark' : 'light';
   document.body.style.zoom = String((S().fontPct || 100) / 100);
   document.body.classList.toggle('noanim', S().animations === false);
-  const EX = { club: () => renderClubEmbed(route[1]), ai: renderAssistant, dayend: renderDayEnd, cash: renderCash, status: renderStatus, finance: renderFinance, muhasebe: renderMuhasebe, stok: renderStok, logs: renderLogs, tasks: renderTasks };
+  const EX = { club: () => renderClubEmbed(route[1]), ai: renderAssistant, dayend: renderDayEnd, cash: renderCash, status: renderStatus, finance: renderFinance, muhasebe: renderMuhasebe, stok: renderStok, musteri: renderMusteri, logs: renderLogs, tasks: renderTasks };
   const view = EX[route[0]] ? EX[route[0]]() : route[0] === 'kitchen' ? renderKitchen() : route[0] === 'reports' ? renderReports() : route[0] === 'ticket' ? renderTicket(route[1]) : route[0] === 'settings' ? renderSettings(route[1] || 'genel') : renderTables(decodeURIComponent(route[1] || ''));
   const kids = Array.isArray(view) ? view : [view];
   const bar = topBar(route);

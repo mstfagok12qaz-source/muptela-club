@@ -30,6 +30,7 @@ export const GROUPS = [
     ['gelir_ekle', 'Gelir Gider Ekleme', 'finans'],
     ['gelir_duzenle', 'Gelir Gider Düzenleme - Ekleme - Silme', 'finans'],
     ['muhasebe', 'Muhasebe (Toptancı, Mal girişi, Gün sonu)', 'finans'],
+    ['musteri', 'Müşteriler (sorgula, puan ekle / düzenle)', 'finans'],
     ['odeme_yontem', 'Ödeme Yöntemlerini Düzenleme - Ekleme - Silme', 'ayarlar']] },
   { id: 'ayar', title: 'Ayarlar & Düzenleme', items: [
     ['urun_duzenle', 'Ürün Düzenleme - Ürün Ekleme - Ürün Silme', 'ayarlar'],
@@ -58,7 +59,7 @@ export const PRESETS = {
   ust: { label: 'Üst Düzey Yönetici', desc: 'Tam yetki + logları temizleme/düzenleme + bildirimler', perms: ALL_KEYS },
   yonetici: { label: 'Yönetici', desc: 'Tam yönetim; log düzenleme ve bildirim hariç', perms: ALL_KEYS.filter((k) => k !== 'ust_yonetici') },
   garson: { label: 'Garson', desc: 'Sipariş alma ve servis', perms: ['yeni_siparis', 'bos_masa_tasima', 'siparis_teslim', 'g_acik', 'g_hizli', 'g_paket', 'g_hazirla', 'g_teslim'] },
-  kasiyer: { label: 'Kasiyer', desc: 'Ödeme ve hesap işlemleri', perms: ['odeme_al', 'hesap_kapat', 'kapanan_duzenle', 'kurye_ata', 'yeni_siparis', 'fiyat_degistir', 'cariye_tasima', 'bos_masa_tasima', 'siparis_teslim', 'teslimatta_odeme', 'gelir_ekle', 'gunsonu_kisitli', ...G_KEYS.filter((k) => k !== 'g_ayar' && k !== 'g_yonetim')] },
+  kasiyer: { label: 'Kasiyer', desc: 'Ödeme ve hesap işlemleri', perms: ['musteri', 'odeme_al', 'hesap_kapat', 'kapanan_duzenle', 'kurye_ata', 'yeni_siparis', 'fiyat_degistir', 'cariye_tasima', 'bos_masa_tasima', 'siparis_teslim', 'teslimatta_odeme', 'gelir_ekle', 'gunsonu_kisitli', ...G_KEYS.filter((k) => k !== 'g_ayar' && k !== 'g_yonetim')] },
   mutfak: { label: 'Mutfak Personeli', desc: 'Sipariş hazırlama', perms: ['siparis_hazirla', 'siparis_teslim', 'g_hazirla', 'g_teslim'] },
   kurye: { label: 'Kurye', desc: 'Teslimat işlemleri', perms: ['siparis_teslim', 'teslimatta_odeme', 'g_paket', 'g_teslim'] },
   ozel: { label: 'Özel', desc: 'Manuel seçim', perms: [] },
