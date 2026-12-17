@@ -1,6 +1,7 @@
 // Muhasebe (Club ile ortak veri): Toptancı, Mal girişi, Gün sonu gelir-gider.
 // Veri Club'taki acct* koleksiyonlarındadır; okuma/yazma Cloud Functions (muhOku / muhYaz) ile yapılır.
 import { h, tl, parseTL } from './util.js';
+import { viewExpense, viewSales, viewStaff, invalidateExtra } from './muh2.js';
 import { toast, openModal, confirmBox, field } from './ui.js';
 import { cloudFn, cloudOn } from './cloud.js';
 import { can2 } from './auth.js';
@@ -278,11 +279,12 @@ function viewDay() {
 // ---------- sayfa ----------
 function paint() {
   if (!root) return;
-  const TABS = [['top', 'Toptancı'], ['giris', 'Mal girişi'], ['gun', 'Gün Sonu Sağlama']];
+  const TABS = [['top', 'Toptancı'], ['giris', 'Mal girişi'], ['gider', 'Alış / Gider'], ['cafe', 'Cafe satışı'], ['calisan', 'Çalışanlar'], ['gun', 'Gün Sonu Sağlama']];
   const head = h('div', { class: 'tools' }, h('h2', { style: { margin: 0, flex: 1 } }, 'Muhasebe'), monthBar(() => { M.form = null; M.day = M.ym === todayStr().slice(0, 7) ? todayStr() : monthRange(M.ym)[1]; }), h('button', { class: 'btn sm', onclick: () => load() }, '↻ Yenile'));
   const tabs = h('div', { class: 'tools' }, TABS.map(([id, l]) => h('button', { class: 'btn' + (M.tab === id ? ' primary' : ''), onclick: () => { M.tab = id; paint(); } }, l)));
   let body;
   if (!cloudOn()) body = h('div', { class: 'hint' }, 'Muhasebe için Müptela Club bağlantısı gerekir. Önce Club hesabınızla giriş yapın.');
+  else if (['gider', 'cafe', 'calisan'].includes(M.tab)) body = M.tab === 'gider' ? viewExpense(M.ym, paint) : M.tab === 'cafe' ? viewSales(M.ym, paint) : viewStaff(M.ym, paint);
   else if (M.err) body = h('div', { class: 'card' }, h('b', { style: { color: '#b3402a' } }, M.err), h('div', null, h('button', { class: 'btn', style: { marginTop: '8px' }, onclick: () => load() }, 'Tekrar dene')));
   else if (!M.data) body = h('div', { class: 'hint' }, M.loading ? 'Yükleniyor…' : '');
   else body = h('div', null, M.loading ? h('div', { class: 'hint' }, 'Güncelleniyor…') : null, M.tab === 'top' ? viewTop() : M.tab === 'giris' ? viewEntries() : viewDay());
