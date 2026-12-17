@@ -255,6 +255,10 @@ function viewDay() {
       h('button', { class: 'btn sm', onclick: () => { M.day = todayStr(); const ym = M.day.slice(0, 7); if (ym !== M.ym) { M.ym = ym; load(); } else paint(); } }, 'Bugün'),
       h('button', { class: 'btn primary', onclick: () => go('#/dayend') }, 'Gün sonu formunu aç (Finans)')),
     h('p', { class: 'hint' }, 'Rakamlar tek yerden, Finans → Gün Sonu formundan girilir. Burası o kaydı gösterir ve POS satışlarıyla karşılaştırır (sağlama). Kapp ve ikram/zayi alanları Club panelinden girilir.'),
+    (() => { const by = (k) => led.filter((x) => x.kind === k).reduce((t, x) => t + x.amountKurus, 0); const tp = by('toptanci'); const vd = by('vadeli'); const cr = by('cari'); const cf = by('cafe'); const st = by('pAvans') + by('pMaas');
+      return h('div', { class: 'card' }, h('b', null, 'O güne işlenen diğer kayıtlar'),
+        row('Toptancıya peşin alım', tl(tp)), row('Toptancıya borç ödemesi', tl(cr)), row('Vadeli alım (borç yazıldı)', tl(vd)), row('Cafe satışı', tl(cf)), row('Personel avans / maaş', tl(st)),
+        h('div', { class: 'hint' }, 'Toptancı ödemeleri günlük kasa gideri sayılmaz; Toptancı sekmesinden izlenir ve aylık kâr hesabına hammadde olarak girer. Vadeli alım para çıkışı olmadığı için gidere girmez.')); })(),
     h('div', { class: 'card' }, h('b', null, 'POS satışlarından şimdi hesaplanan'),
       row('Nakit', tl(sys.sistemNakit)), row('Kart (Ödeal ve Trendyol hariç)', tl(sys.sistemKredi)), row('Havale / diğer', tl(sys.havale)), row('Trendyol', tl(sys.trendyol)), row('Ödeal', tl(sys.odeal)), row('Kapanan hesap', String(sys.tickets))),
     rec ? h('div', { class: 'card' }, h('b', null, 'Gün sonu kaydı'), h('div', { class: 'hint' }, `Kaydeden: ${rec.updatedByName || '—'}${rec.note ? ' · ' + rec.note : ''}`),

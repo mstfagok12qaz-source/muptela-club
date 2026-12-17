@@ -228,7 +228,7 @@ async function otherMenu(t) {
 
 
 // Hızlı siparişte aynı adla açık hesap varsa önce sorulur: var olana ekle ya da "Ad (1)" olarak yeni aç.
-const QUICK_FREE = ['hızlı satış', 'personel', 'ikram'];
+const QUICK_FREE = ['personel', 'ikram'];
 async function setQuickName(t, name) {
   const norm = (x) => String(x || '').trim().toLocaleLowerCase('tr');
   const others = getData().tickets.filter((x) => x.status === 'open' && x.id !== t.id);

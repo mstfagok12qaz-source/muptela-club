@@ -1,8 +1,8 @@
 // Başlangıç, yönlendirme (hash) ve üst çubuk.
-import { h, timeText } from './util.js';
+import { h, timeText, tl } from './util.js';
 import { initStore, subscribe, S, lastSaveError } from './store.js';
 import { isNative, toggleFullscreen, appInfo } from './native.js';
-import { icon, toast } from './ui.js';
+import { icon, toast, confirmBox } from './ui.js';
 import { renderTables } from './tables.js';
 import { renderTicket } from './ticket.js';
 import { renderSettings, anySettings } from './settings.js';
@@ -19,12 +19,23 @@ import { toggleBell, bellPanel, unreadCount, checkNew } from './notif.js';
 import { renderClubEmbed, CLUB_TABS } from './clubview.js';
 import { initCloud, renderCloudLogin, cloudLogout, clubSignOut, cloudState } from './cloud.js';
 import { can, can2, loginRequired, isLoggedIn, currentStaff, logout, renderLogin, staffName, ROLES, accountModal, restoreSession } from './auth.js';
-import { setStaffNameFn, newTicket, logAct, mutate, getData } from './store.js';
+import { setStaffNameFn, newTicket, logAct, mutate, getData, ticketTotal } from './store.js';
 import { sigOf } from './closed.js';
 
 const app = document.getElementById('app');
 let clockEl = null;
 
+// Hızlı Sipariş: açık "Hızlı Satış" hesabı varsa önce sorar (yanlışlıkla ikinci hesap açılmasın).
+async function openQuickSale() {
+  const isQs = (t) => t.status === 'open' && t.kind === 'hizli' && /^hızlı satış( \(\d+\))?$/.test(String(t.name || '').trim().toLocaleLowerCase('tr'));
+  const open = getData().tickets.filter(isQs);
+  const empty = open.find((t) => !t.lines.length && !t.payments.length);
+  if (empty) { go('#/ticket/' + empty.id); return; }
+  const full = open[0];
+  if (full && await confirmBox(`Açık "${full.name}" hesabı zaten var (${tl(ticketTotal(full))}). Var olan hesaba mı eklemek istiyorsunuz?`, { title: 'Açık hızlı satış var', okText: 'Evet, var olana ekle', cancelText: 'Hayır, yeni aç' })) { go('#/ticket/' + full.id); return; }
+  let name = 'Hızlı Satış'; if (full) { let n = 1; const names = open.map((t) => t.name); while (names.includes(`Hızlı Satış (${n})`)) n++; name = `Hızlı Satış (${n})`; }
+  go('#/ticket/' + newTicket({ name, kind: 'hizli' }));
+}
 export const go = (hash) => { if (location.hash === hash) render(); else location.hash = hash; };
 
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -34,7 +45,7 @@ const mq = window.matchMedia('(max-width: 800px)');
 export const isMobile = () => mq.matches;
 let navOpen = lsGet('pos_nav') !== '0';
 // Web/iPhone sürümünde elle güncellenir (Windows'ta kurulu programın gerçek sürümü gelir).
-const WEB_VER = '0.9.48';
+const WEB_VER = '0.9.49';
 let appVer = isNative ? '' : WEB_VER;
 if (isNative) appInfo().then((i) => { appVer = (i && i.version) || ''; render(); }).catch(() => {});
 let userMenu = false;
@@ -57,7 +68,7 @@ function sideNav(hash, close) {
   const gen = [
     ...((can2('gunsonu_kisitli') || can2('gunsonu_tum')) ? [link('Raporlar', 'star', '#/reports', at('#/reports'))] : []),
     ...(can2('g_acik') ? [link('Masalar', 'menu', '#/tables', isTables)] : []),
-    ...(can2('g_hizli') && can2('yeni_siparis') ? [link('Hızlı Sipariş', 'plus', () => go('#/ticket/' + newTicket({ name: 'Hızlı Satış', kind: 'hizli' })), false)] : []),
+    ...(can2('g_hizli') && can2('yeni_siparis') ? [link('Hızlı Sipariş', 'plus', openQuickSale, false)] : []),
     ...(can2('g_hazirla') ? [link('Hazırlanacaklar', 'dots', () => { setKitchenTab('hazirla'); go('#/kitchen'); }, at('#/kitchen') && kitchenTab() === 'hazirla', pendingCount())] : []),
     ...(can2('g_teslim') ? [link('Teslim Edilecekler', 'check', () => { setKitchenTab('teslim'); go('#/kitchen'); }, at('#/kitchen') && kitchenTab() === 'teslim')] : []),
     ...(can2('g_paket') ? [link('Paket Servis', 'pack', '#/tables/' + encodeURIComponent('Paket Servis'), dec.includes('Paket Servis'))] : []),
