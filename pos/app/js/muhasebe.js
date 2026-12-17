@@ -230,12 +230,13 @@ function viewEntries() {
 function cashDay(s, led) {
   const g = (k) => (s && s[k]) || 0; const by = (kind) => led.filter((x) => x.kind === kind).reduce((a, x) => a + x.amountKurus, 0);
   const cafe = by('cafe'); const hasStaff = led.some((x) => x.kind === 'pAvans' || x.kind === 'pMaas'); const personelEff = hasStaff ? by('pAvans') + by('pMaas') : g('personel');
-  const kasaGirilen = g('kasaNakit') > 0 ? g('kasaNakit') : g('sistemNakit'); const giderNakit = g('kasaMasraf') + personelEff;
-  const nakitFark = s ? kasaGirilen + g('kasaMasraf') - g('sistemNakit') : 0; const krediFark = g('pos') - g('sistemKredi');
+  const tp = by('toptanci') + by('cari'); const km = g('kasaMasraf') + tp; // toptancıya ödemeler günlük kasa masrafına otomatik eklenir
+  const kasaGirilen = g('kasaNakit') > 0 ? g('kasaNakit') : g('sistemNakit'); const giderNakit = km + personelEff;
+  const nakitFark = s ? kasaGirilen + km - g('sistemNakit') : 0; const krediFark = g('pos') - g('sistemKredi');
   const gelir = kasaGirilen + giderNakit + g('pos') + g('havale') + g('trendyol') + g('odeal') + g('kappGelir') + cafe; const gider = giderNakit + g('fatura');
-  return { gelir, gider, net: gelir - gider, nakitFark, krediFark, kasaGirilen, kasaToplamNakit: kasaGirilen + g('kappKurye'), cebe: kasaGirilen + g('kappKurye'), cafe, personelEff, hasStaff, giderNakit };
+  return { gelir, gider, net: gelir - gider, nakitFark, krediFark, kasaGirilen, kasaToplamNakit: kasaGirilen + g('kappKurye'), cebe: kasaGirilen + g('kappKurye'), cafe, personelEff, hasStaff, giderNakit, tp };
 }
-const dayLed = (day) => [...(M.data.ledger || []).filter((x) => x.date === day), ...(M.data.cafe || []).filter((x) => x.date === day).map((x) => ({ kind: 'cafe', amountKurus: x.amountKurus })),
+const dayLed = (day) => [...(M.data.ledgerDays || []).filter((x) => x.date === day).flatMap((x) => ['toptanci', 'vadeli', 'cari'].map((k) => ({ kind: k, amountKurus: x[k] || 0 }))), ...(M.data.cafe || []).filter((x) => x.date === day).map((x) => ({ kind: 'cafe', amountKurus: x.amountKurus })),
   ...(M.data.staffDays || []).filter((x) => x.date === day).flatMap((x) => [{ kind: 'pAvans', amountKurus: x.avans }, { kind: 'pMaas', amountKurus: x.maas }])];
 const SAVED_FIELDS = [['kasaNakit', 'Kasa nakit'], ['pos', 'POS cihazı kredi'], ['kasaMasraf', 'Kasa masrafları'], ['havale', 'Havale / EFT'], ['kappKurye', 'Kapp kurye nakit'], ['trendyol', 'Trendyol'], ['odeal', 'Ödeal'], ['kappGelir', 'Kapp geliri'], ['fatura', 'Faturalar'], ['personel', 'Personel avans/ödeme'], ['ikram', 'İkram / zayi / fire'], ['birakilan', 'Ertesi güne bırakılan nakit']];
 // Gün sonu: rakamlar yalnızca Finans > Gün Sonu formundan girilir (tek giriş yeri, çakışma olmaz).
@@ -258,7 +259,7 @@ function viewDay() {
     (() => { const by = (k) => led.filter((x) => x.kind === k).reduce((t, x) => t + x.amountKurus, 0); const tp = by('toptanci'); const vd = by('vadeli'); const cr = by('cari'); const cf = by('cafe'); const st = by('pAvans') + by('pMaas');
       return h('div', { class: 'card' }, h('b', null, 'O güne işlenen diğer kayıtlar'),
         row('Toptancıya peşin alım', tl(tp)), row('Toptancıya borç ödemesi', tl(cr)), row('Vadeli alım (borç yazıldı)', tl(vd)), row('Cafe satışı', tl(cf)), row('Personel avans / maaş', tl(st)),
-        h('div', { class: 'hint' }, 'Toptancı ödemeleri günlük kasa gideri sayılmaz; Toptancı sekmesinden izlenir ve aylık kâr hesabına hammadde olarak girer. Vadeli alım para çıkışı olmadığı için gidere girmez.')); })(),
+        h('div', { class: 'hint' }, 'Toptancıya peşin alım ve borç ödemeleri o günün kasa masrafına otomatik eklenir (aylık kâr hesabında ayrıca hammadde sayılır, çift sayılmaz). Vadeli alım para çıkışı olmadığı için gidere girmez.')); })(),
     h('div', { class: 'card' }, h('b', null, 'POS satışlarından şimdi hesaplanan'),
       row('Nakit', tl(sys.sistemNakit)), row('Kart (Ödeal ve Trendyol hariç)', tl(sys.sistemKredi)), row('Havale / diğer', tl(sys.havale)), row('Trendyol', tl(sys.trendyol)), row('Ödeal', tl(sys.odeal)), row('Kapanan hesap', String(sys.tickets))),
     rec ? h('div', { class: 'card' }, h('b', null, 'Gün sonu kaydı'), h('div', { class: 'hint' }, `Kaydeden: ${rec.updatedByName || '—'}${rec.note ? ' · ' + rec.note : ''}`),
@@ -269,6 +270,7 @@ function viewDay() {
       check('Sistem nakit', rec.sistemNakit || 0, sys.sistemNakit), check('Sistem kart', rec.sistemKredi || 0, sys.sistemKredi), (() => { const ok = (rec.tickets || 0) === sys.tickets; return row('Kapanan hesap sayısı', ok ? `✓ ${sys.tickets}` : `⚠ Kayıt ${rec.tickets || 0} · şimdi ${sys.tickets}`, ok ? '#2f7d4f' : '#b3402a'); })(),
       row('Nakit farkı (kasa nakit + masraflar − sistem nakit)', dif(c.nakitFark), c.nakitFark < 0 ? '#b3402a' : c.nakitFark > 0 ? '#2f7d4f' : null),
       row('Kart farkı (POS cihazı − sistem kart)', dif(c.krediFark), c.krediFark < 0 ? '#b3402a' : c.krediFark > 0 ? '#2f7d4f' : null),
+      c.tp ? row('Toptancı ödemeleri (kasa masrafına otomatik eklendi)', tl(c.tp)) : null,
       row('Toplam gelir', tl(c.gelir) + (c.cafe ? ` (cafe satışı ${tl(c.cafe)} dahil)` : ''), '#2f7d4f'), row('Toplam gider', tl(c.gider), '#b3402a'), row('Günlük net', tl(c.net), c.net < 0 ? '#b3402a' : null),
       warn ? h('p', { class: 'hint', style: { color: '#b3402a' } }, 'Kayıttaki sistem rakamları şimdiki POS satışlarından farklı: kayıttan sonra hesap eklenmiş, değiştirilmiş veya iptal edilmiş olabilir. Gün sonu formunu açıp tekrar kaydedin.') : null) : null);
 }

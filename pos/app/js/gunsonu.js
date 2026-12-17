@@ -23,12 +23,13 @@ export function systemOf(labelMs) {
   };
 }
 // Hesap (Club cashDay kurallarının Kapp'sız hali)
-export function calcDay(sys, v, c = cfg(), key = dayKey()) {
+export function calcDay(sys, v, c = cfg(), key = dayKey(), tp = 0) {
   const g = (k) => v[k] || 0;
   const havale = g('havale') > 0 ? g('havale') : sys.havale; // boşsa sistem havalesi
   const kasaGirilen = g('kasaNakit') > 0 ? g('kasaNakit') : sys.sistemNakit;
-  const giderNakit = g('kasaMasraf') + g('personel');
-  const nakitFark = kasaGirilen + g('kasaMasraf') - sys.sistemNakit; // kasa nakit masraflar düşüldükten sonraki nakittir
+  const km = g('kasaMasraf') + tp; // toptancıya yapılan ödemeler (Club defteri) günlük kasa masrafına otomatik eklenir
+  const giderNakit = km + g('personel');
+  const nakitFark = kasaGirilen + km - sys.sistemNakit; // kasa nakit masraflar düşüldükten sonraki nakittir
   const krediFark = g('pos') - sys.sistemKredi;
   const gelir = kasaGirilen + giderNakit + g('pos') + havale + sys.trendyol + sys.odeal;
   const gider = giderNakit + g('fatura');
@@ -40,19 +41,19 @@ export function calcDay(sys, v, c = cfg(), key = dayKey()) {
 }
 
 const setKids = (el, ...k) => el.replaceChildren(...k.filter(Boolean));
-let dayLabel = null; let form = null; let formFor = ''; let cloudRec = null;
+let dayLabel = null; let form = null; let formFor = ''; let cloudRec = null; let ledTp = 0;
 export function renderDayEnd() {
   const d = getData(); d.dayClose ||= {};
   if (!dayLabel) dayLabel = bizDay(Date.now()).label;
   const key = dayKey(dayLabel); const sys = systemOf(dayLabel); const saved = d.dayClose[key];
-  if (formFor !== key) { form = { ...(saved || {}) }; formFor = key; cloudRec = null; if (cloudOn()) cloudGet('acctDays/' + key).then((r) => { if (formFor !== key) return; cloudRec = r || null; if (r && !d.dayClose[key]) form = { ...r }; rerender(); }).catch(() => {}); }
+  if (formFor !== key) { form = { ...(saved || {}) }; formFor = key; cloudRec = null; ledTp = 0; if (cloudOn()) cloudGet('acctLedgerDays/' + key).then((r) => { if (formFor !== key) return; const v = r ? (r.toptanci || 0) + (r.cari || 0) : 0; if (v !== ledTp) { ledTp = v; rerender(); } }).catch(() => {}); if (cloudOn()) cloudGet('acctDays/' + key).then((r) => { if (formFor !== key) return; cloudRec = r || null; if (r && !d.dayClose[key]) form = { ...r }; rerender(); }).catch(() => {}); }
   const body = h('div');
   const num = (k, label, hint) => h('label', { class: 'field' }, h('span', null, label), h('input', { class: 'inp', inputmode: 'decimal', value: form[k] ? String(form[k] / 100).replace('.', ',') : '', placeholder: hint || '', oninput: (e) => { const x = parseTL(e.target.value); form[k] = Number.isFinite(x) ? x : 0; draw(); } }));
   const row = (l, v, cls) => h('div', { class: 'setrow' }, h('span', null, l), h('b', { style: cls ? { color: cls } : null }, v));
   const diff = (x) => (x === 0 ? 'Tutuyor' : x > 0 ? `Fazla ${tl(x)}` : `Eksik ${tl(-x)}`);
   const sum = h('div', { class: 'card' });
   function draw() {
-    const r = calcDay(sys, form, cfg(), key);
+    const r = calcDay(sys, form, cfg(), key, ledTp);
     const tut = r.nakitFark === 0 && r.krediFark === 0;
     const why = [r.nakitFark !== 0 ? 'nakit ' + diff(r.nakitFark).toLocaleLowerCase('tr') : '', r.krediFark !== 0 ? 'kart ' + diff(r.krediFark).toLocaleLowerCase('tr') : ''].filter(Boolean).join(' · ');
     const stale = cloudRec && (cloudRec.sistemNakit !== sys.sistemNakit || cloudRec.sistemKredi !== sys.sistemKredi || (cloudRec.tickets || 0) !== sys.tickets);
@@ -60,7 +61,8 @@ export function renderDayEnd() {
     setKids(sum, !mgr ? null : h('div', { style: { padding: '10px 12px', borderRadius: '10px', marginBottom: '8px', fontWeight: '700', background: tut ? '#d6ecdc' : '#f5d9d3', color: tut ? '#1f6a3d' : '#9a2f1b' } }, tut ? '✓ Hesap tutuyor' : '⚠ Hesap tutmuyor: ' + why),
       !mgr ? null : stale ? h('div', { style: { padding: '8px 12px', borderRadius: '10px', marginBottom: '8px', background: '#fbeacb', color: '#7a5410' } }, 'Muhasebe kaydındaki sistem rakamları şimdiki POS satışlarından farklı (kayıttan sonra hesap eklenmiş/değişmiş olabilir). Kaydet\'e basarak güncelleyin.') : (cloudRec ? h('div', { style: { padding: '8px 12px', borderRadius: '10px', marginBottom: '8px', background: '#d6ecdc', color: '#1f6a3d' } }, '✓ Muhasebe kaydı POS satışlarıyla uyumlu') : null),
       h('b', null, 'Günün hesabı'),
-      row('Kasada olması gereken nakit (sistem nakit − masraf)', tl(sys.sistemNakit - (form.kasaMasraf || 0))),
+      row('Kasada olması gereken nakit (sistem nakit − masraf)', tl(sys.sistemNakit - (form.kasaMasraf || 0) - ledTp)),
+      ledTp ? row('Toptancı ödemeleri (kasa masrafına otomatik eklendi)', tl(ledTp)) : null,
       row('Nakit farkı', diff(r.nakitFark), r.nakitFark < 0 ? '#d33' : r.nakitFark > 0 ? '#2e9e63' : null),
       row('Kart farkı (POS cihazı − sistem kart)', diff(r.krediFark), r.krediFark < 0 ? '#d33' : r.krediFark > 0 ? '#2e9e63' : null),
       row('Toplam gelir', tl(r.gelir)), row('Toplam gider', tl(r.gider)), row('Günlük net (gelir − gider)', tl(r.netKasa), r.netKasa < 0 ? '#d33' : null),

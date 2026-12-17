@@ -196,7 +196,7 @@ export function cashDay(s, led = [], devir = 0) {
   const personelEk = by('pAvans') + by('pMaas');
   const personelEff = hasStaff ? personelEk : g('personel');
   const odemeOtomatik = toptanci + cari; // toptancıya o gün kasadan çıkan para
-  const kasaMasrafEff = g('kasaMasraf'); // toptancı ödemeleri günlük kasaya YANSIMAZ; Toptancılar sekmesinde izlenir ve aylık kâr hesabına hammadde olarak girer
+  const kasaMasrafEff = g('kasaMasraf') + toptanci + cari; // toptancıya yapılan ödemeler (peşin + borç ödemesi) günlük kasa masrafına otomatik eklenir; vadeli alım para çıkışı olmadığı için eklenmez. Aylık kâr hesabı ayrı hesaplanır (çift sayım olmaz)
   const kasaGirilen = g('kasaNakit') > 0 ? g('kasaNakit') : g('sistemNakit'); // elle girilen; boşsa sistem nakit
   const kasaToplamNakit = kasaGirilen + g('kappKurye'); // genel toplam nakit: kasa nakit + Kapp kurye nakdi (dünün kasası otomatik eklenmez, kasa nakit içine elle girilir)
   const kasaNakitHesap = kasaToplamNakit;

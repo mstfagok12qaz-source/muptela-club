@@ -211,7 +211,7 @@ function DayView({ cfg, editable, staff, ver, bump, minDate, emps }) {
           <h2>Gün sonu formu{editable ? '' : ' (salt okunur)'}</h2>
           {!editable && <p className="hint">Bu günün tüm kalemlerini görebilirsiniz; değişiklik yalnızca müdür tarafından yapılır.</p>}
           <fieldset disabled={!editable} className="ro-box">
-          <p className="hint">Açık sarı kâğıt formdaki gibi doldurun. Boş bırakılan alan 0 sayılır. Kasa nakit elle girilebilir (boşsa sistem nakit alınır); Kapp kurye nakit eklenerek genel toplam nakit bulunur; dünün kasasını kasa nakite kendiniz yazın. Toptancı ödemeleri bu forma yazılmaz; Toptancılar sekmesinden girilir ve günlük kasayı etkilemez (aylık kâr hesabına hammadde olarak girer). İkram / zayi / fire hesaba girmez; Stok sekmesinden girilir.</p>
+          <p className="hint">Açık sarı kâğıt formdaki gibi doldurun. Boş bırakılan alan 0 sayılır. Kasa nakit elle girilebilir (boşsa sistem nakit alınır); Kapp kurye nakit eklenerek genel toplam nakit bulunur; dünün kasasını kasa nakite kendiniz yazın. Toptancı ödemeleri bu forma yazılmaz; Toptancılar sekmesinden girilir ve o günün kasa masrafına otomatik eklenir (aylık kâr hesabında ayrıca hammadde olarak sayılır, çift sayılmaz). İkram / zayi / fire hesaba girmez; Stok sekmesinden girilir.</p>
           <div className="grid2">
             {DAY_FIELDS.filter(([k]) => k !== 'ikram' && k !== 'alisveris').map(([k, l]) => {
               if (k === 'kasaNakit') return (
@@ -318,7 +318,7 @@ function KasaView({ ver, minDate }) {
           <section className="panel">
             <h2>Gider ve ödemeler</h2>
             <HBars rows={[{ l: 'Kasa masrafları (elle)', v: t.kasaMasraf }, { l: 'Faturalar', v: t.fatura }, { l: 'Personel (avans / maaş)', v: t.personel }].filter((x) => x.v > 0)} />
-            <p className="hint">Toptancıya yapılan ödemeler ({tl(t.toptanci + t.cari)}) günlük kasaya yansımaz; Toptancılar sekmesinde izlenir ve aylık kâr hesabına hammadde olarak girer. Vadeli alınan ürün ({tl(t.vadeli)}) para çıkışı olmadığı için, ikram/zayi/fire ise hesaba girmediği için toplam gidere girmez.</p>
+            <p className="hint">Toptancıya yapılan ödemeler ({tl(t.toptanci + t.cari)}) günlük kasa masrafına eklenir; ayrıca aylık kâr hesabına hammadde olarak girer (çift sayılmaz). Vadeli alınan ürün ({tl(t.vadeli)}) para çıkışı olmadığı için, ikram/zayi/fire ise hesaba girmediği için toplam gidere girmez.</p>
           </section>
           <section className="panel">
             <h2>Kasa kontrolü</h2>
@@ -505,7 +505,7 @@ function SupplierView({ staff, editable, ver, bump, minDate }) {
                 );
               });
             })()}
-            <small>Aşağıdaki "Toptancı hareketi ekle" formunda bu toptancı seçili. Toptancı ödemeleri günlük kasayı etkilemez; aylık kâr hesabında hammadde olarak sayılır.</small>
+            <small>Aşağıdaki "Toptancı hareketi ekle" formunda bu toptancı seçili. Toptancı ödemeleri o günün kasa masrafına otomatik eklenir; aylık kâr hesabında hammadde olarak sayılır.</small>
           </section>
         );
       })()}
