@@ -1,7 +1,8 @@
 // Fiş üretimi (HTML şablonu + ESC/POS metin) ve yazıcıya gönderme.
 import { esc, tl, dateText, timeText } from './util.js';
 import { S, getData, mutate, ticketById, ticketTotal, ticketPaid, ticketRemaining, ticketSub, lineTotal, printerById, catById, itemById } from './store.js';
-import { printHtml, printRaw } from './native.js';
+import { printHtml, printRaw, isNative } from './native.js';
+import { toast } from './ui.js';
 
 // {{anahtar}}, {{#if anahtar}}...{{/if}}, {{#each liste}}...{{/each}}
 export function renderTemplate(tpl, ctx) {
@@ -160,6 +161,38 @@ export async function sendKitchen(id) {
   if (inflight.has(id)) return { ok: true, sent: [], errors: [], busy: true };
   inflight.add(id);
   let r; try { r = await printKitchenNew(t); } finally { inflight.delete(id); }
-  if (r.sent && r.sent.length) mutate((d) => { const x = d.tickets.find((k) => k.id === id); x.lines.forEach((l) => { if (r.sent.includes(l.lid)) l.sentQty = l.qty; }); }, { silent: true });
+  if (r.sent && r.sent.length) mutate((d) => { const x = d.tickets.find((k) => k.id === id); d.prn ||= {}; x.lines.forEach((l) => { if (r.sent.includes(l.lid)) { l.sentQty = l.qty; d.prn[l.lid] = l.qty; } }); }, { silent: true });
   return r;
+}
+
+// Başka cihazdan (telefon, web POS, ikinci kasa) verilen siparişleri bu cihazın yazıcısından çıkarır.
+// "prn": bu cihazda yazdırılmış adet kaydı. Uzaktan gelen satırın sentQty'si > prn ise fark yazdırılır.
+let rBusy = false; let rFailAt = 0; let rToastAt = 0;
+export async function printRemote() {
+  if (!isNative || rBusy) return;
+  const s = S(); if (s.printRemote === false) return;
+  const d0 = getData(); if (!d0.printers || !d0.printers.some((p) => p.active !== false)) return;
+  if (!d0.prnInit) { // ilk kurulum: mevcut satırlar yazılmış sayılır (eski siparişler yeniden çıkmasın)
+    mutate((x) => { x.prn = {}; x.tickets.forEach((t) => t.lines.forEach((l) => { x.prn[l.lid] = Math.min(l.sentQty || 0, l.qty); })); x.prnInit = 1; }, { silent: true });
+    return;
+  }
+  if (Date.now() - rFailAt < 20000) return;
+  rBusy = true;
+  try {
+    const recent = Date.now() - 600000;
+    for (const t of getData().tickets) {
+      if (inflight.has(t.id)) continue;
+      if (t.status !== 'open' && !(t.closedAt && t.closedAt > recent)) continue;
+      const prn = getData().prn || {}; const target = {};
+      const lines = t.lines.map((l) => { const want = Math.min(l.sentQty || 0, l.qty); const need = want - (prn[l.lid] || 0); target[l.lid] = want; return { ...l, qty: need }; }).filter((l) => l.qty > 0);
+      if (!lines.length) continue;
+      inflight.add(t.id);
+      let r; try { r = await printKitchenNew({ ...t, lines }, { all: true }); } finally { inflight.delete(t.id); }
+      if (r.sent && r.sent.length) mutate((x) => { x.prn ||= {}; r.sent.forEach((lid) => { x.prn[lid] = target[lid]; }); }, { silent: true });
+      if (r.errors && r.errors.length) { rFailAt = Date.now(); if (Date.now() - rToastAt > 60000) { rToastAt = Date.now(); toast('Gelen sipariş yazdırılamadı: ' + r.errors.join('; '), 'err'); } break; }
+    }
+    // temizlik: artık var olmayan satırların kayıtları silinir
+    const live = new Set(); getData().tickets.forEach((t) => t.lines.forEach((l) => live.add(l.lid)));
+    const pr = getData().prn || {}; if (Object.keys(pr).some((k) => !live.has(k))) mutate((x) => { Object.keys(x.prn).forEach((k) => { if (!live.has(k)) delete x.prn[k]; }); }, { silent: true });
+  } catch (e) { rFailAt = Date.now(); } finally { rBusy = false; }
 }

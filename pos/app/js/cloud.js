@@ -434,7 +434,7 @@ async function clubOrders() {
 let lastMirror = Date.now(); let again = false;
 export async function syncOnce() {
   if (!me) return; if (busy) { again = true; return; } busy = true; // tur sürerken gelen değişiklik bitince hemen gönderilir
-  try { await pushDirty(); await pullChanges(); try { if (Date.now() - lastMirror > 120000) { lastMirror = Date.now(); try { await mirrorCouriers(); } catch { /* yok say */ } } await pushCouriers(); await pullCouriers(); } catch (e) { if (e.auth) throw e; } try { await clubOrders(); } catch (e) { if (e.auth) throw e; } try { await menuRound(); } catch (e) { if (e.auth) throw e; if (Date.now() - lastMenuErr > 60000) { lastMenuErr = Date.now(); toast('Menü eşitlenemedi: ' + (e.message || e), 'err'); } } cloudState.ok = true; cloudState.error = ''; cloudState.lastAt = Date.now(); }
+  try { await pushDirty(); await pullChanges(); import('./print.js').then((m) => m.printRemote()).catch(() => {}); try { if (Date.now() - lastMirror > 120000) { lastMirror = Date.now(); try { await mirrorCouriers(); } catch { /* yok say */ } } await pushCouriers(); await pullCouriers(); } catch (e) { if (e.auth) throw e; } try { await clubOrders(); } catch (e) { if (e.auth) throw e; } try { await menuRound(); } catch (e) { if (e.auth) throw e; if (Date.now() - lastMenuErr > 60000) { lastMenuErr = Date.now(); toast('Menü eşitlenemedi: ' + (e.message || e), 'err'); } } cloudState.ok = true; cloudState.error = ''; cloudState.lastAt = Date.now(); }
   catch (e) { cloudState.ok = false; cloudState.error = e.message || String(e); if (e.auth) { stopSync(); } }
   finally { busy = false; if (again) { again = false; setTimeout(syncOnce, 50); } }
 }
