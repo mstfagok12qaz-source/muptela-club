@@ -29,6 +29,7 @@ export const GROUPS = [
   { id: 'gelir', title: 'Gelir & Gider', items: [
     ['gelir_ekle', 'Gelir Gider Ekleme', 'finans'],
     ['gelir_duzenle', 'Gelir Gider Düzenleme - Ekleme - Silme', 'finans'],
+    ['muhasebe', 'Muhasebe (Toptancı, Mal girişi, Gün sonu)', 'finans'],
     ['odeme_yontem', 'Ödeme Yöntemlerini Düzenleme - Ekleme - Silme', 'ayarlar']] },
   { id: 'ayar', title: 'Ayarlar & Düzenleme', items: [
     ['urun_duzenle', 'Ürün Düzenleme - Ürün Ekleme - Ürün Silme', 'ayarlar'],
