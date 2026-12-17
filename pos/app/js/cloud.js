@@ -380,6 +380,47 @@ async function pullChanges() {
 }
 
 
+
+// ---------- Club veri katmanı (muhasebe/stok): Club'ın istemci yazımıyla aynı kurallarla REST üzerinden ----------
+const fsEnc = (v) => {
+  if (v === null || v === undefined) return { nullValue: null };
+  if (typeof v === 'boolean') return { booleanValue: v };
+  if (typeof v === 'number') return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
+  if (typeof v === 'string') return { stringValue: v };
+  if (Array.isArray(v)) return { arrayValue: { values: v.map(fsEnc) } };
+  return { mapValue: { fields: Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined).map(([k, x]) => [k, fsEnc(x)])) } };
+};
+export const fsEncode = fsEnc;
+export const newDocId = () => Array.from(crypto.getRandomValues(new Uint8Array(15)), (b) => 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'[b % 62]).join('');
+// ops: { type:'set'|'update'|'delete', path:'koleksiyon/belge', data:{}, time:['createdAt'], inc:{alan:sayı}, merge:true }
+export function buildCommit(ops, root) {
+  return { writes: ops.map((o) => {
+    const name = `${root}/${o.path}`;
+    if (o.type === 'delete') return { delete: name };
+    const data = Object.fromEntries(Object.entries(o.data || {}).filter(([, x]) => x !== undefined));
+    const w = { update: { name, fields: Object.fromEntries(Object.entries(data).map(([k, x]) => [k, fsEnc(x)])) } };
+    const tr = [...(o.time || []).map((f) => ({ fieldPath: f, setToServerValue: 'REQUEST_TIME' })), ...Object.entries(o.inc || {}).map(([f, n]) => ({ fieldPath: f, increment: { integerValue: String(n) } }))];
+    if (tr.length) w.updateTransforms = tr;
+    if (o.type === 'update') { w.updateMask = { fieldPaths: Object.keys(data) }; w.currentDocument = { exists: true }; }
+    else if (o.merge) w.updateMask = { fieldPaths: Object.keys(data) };
+    return w;
+  }) };
+}
+export async function cloudCommit(ops) {
+  const base = ep().fs; const root = base.slice(base.indexOf('projects/'), -'/documents'.length) + '/documents';
+  const r = await post(`${base.replace(/\/documents$/, '')}/documents:commit`, buildCommit(ops, root), { Authorization: 'Bearer ' + (await idToken()) });
+  if (!r.ok) { const m = (r.j && r.j.error && (r.j.error.message || r.j.error.status)) || `Hata ${r.status}`; throw new Error(/PERMISSION_DENIED|permission/i.test(m) ? 'Bu işlem için yetkiniz yok (yalnızca müdür/yönetici yazar).' : m); }
+  return r.j;
+}
+export const cloudList = (col) => fsList(col);
+export async function cloudQuery(col, filters = []) { // filters: [[alan, 'GREATER_THAN_OR_EQUAL'|'LESS_THAN_OR_EQUAL'|'EQUAL', değer]]
+  const where = filters.length ? { compositeFilter: { op: 'AND', filters: filters.map(([f, op, v]) => ({ fieldFilter: { field: { fieldPath: f }, op, value: fsEnc(v) } })) } } : undefined;
+  const r = await post(`${ep().fs.replace(/\/documents$/, '')}/documents:runQuery`, { structuredQuery: { from: [{ collectionId: col }], ...(where ? { where } : {}) } }, { Authorization: 'Bearer ' + (await idToken()) });
+  if (!r.ok) throw new Error(`${col} okunamadı (${r.status}).`);
+  return (r.j || []).filter((x) => x.document).map((x) => fsDoc(x.document));
+}
+export const cloudStaffInfo = () => me;
+
 // ---------- Kurye (Club uygulaması) ----------
 // POS'ta kurye personeline "cloudUid" (Club kurye hesabı) eşlenirse atanan paket siparişi Club'a gider;
 // kuryenin "Yola çıktım / Teslim ettim" + ödeme türü ve konumu buradan POS'a geri gelir.
