@@ -20,7 +20,7 @@ module.exports = (deps) => {
   const adminOnly = async (req) => {
     if (!req.auth) throw new HttpsError('unauthenticated', 'Giriş gerekli.');
     const s = await staffOf(req.auth.uid);
-    if (!s || !['admin', 'manager'].includes(s.role)) throw new HttpsError('permission-denied', 'Yalnızca müdür/yönetici personel ekleyebilir.');
+    if (!s || !['owner', 'admin', 'manager'].includes(s.role)) throw new HttpsError('permission-denied', 'Yalnızca müdür/yönetici personel ekleyebilir.');
     return s;
   };
   const personelKaydet = onCall(async (req) => {

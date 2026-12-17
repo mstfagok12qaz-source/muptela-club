@@ -32,6 +32,7 @@ export function decide(oid, ok) {
   if (ok) addToTable(o);
   mutate((x) => { const q = x.qrInbox.find((k) => k.id === oid); q.state = ok ? 'onaylandi' : 'reddedildi'; q.doneAt = Date.now(); });
   logAct(ok ? 'QR sipariş onaylandı' : 'QR sipariş reddedildi', o.table);
+  if (ok) import('./bildirim.js').then((m) => m.emit('siparis_onay', 'QR sipariş onaylandı', o.table)).catch(() => {});
   lanGuestStatus({ [oid]: ok ? 'onaylandi' : 'reddedildi' });
 }
 export function doneCall(cid) { mutate((x) => { const c = (x.qrCalls || []).find((k) => k.id === cid); if (c) c.done = true; }); }

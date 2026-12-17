@@ -9,12 +9,12 @@ service cloud.firestore {
     // Kasiyer ve yönetici. Mutfak rolü müşteri verisine ve puana erişemez.
     function isStaff() {
       return signedIn() && exists(staffPath()) && get(staffPath()).data.active == true
-        && get(staffPath()).data.role in ['admin', 'manager', 'cashier'];
+        && get(staffPath()).data.role in ['owner', 'admin', 'manager', 'cashier'];
     }
     // Mutfak, garson, barista ve aşçı dahil aktif tüm personel (yalnızca sipariş ekranı için).
     function isActiveStaff() {
       return signedIn() && exists(staffPath()) && get(staffPath()).data.active == true
-        && get(staffPath()).data.role in ['admin', 'manager', 'cashier', 'kitchen', 'waiter', 'barista', 'cook', 'courier'];
+        && get(staffPath()).data.role in ['owner', 'admin', 'manager', 'cashier', 'kitchen', 'waiter', 'barista', 'cook', 'courier'];
     }
     // İşletme sahibi: yalnızca muhasebe raporlarını OKUR (başka hiçbir veriye erişemez).
     function isOwner() {
@@ -24,7 +24,7 @@ service cloud.firestore {
     // Roller: müdür (manager; eski 'admin' belgeleri de müdür sayılır) tüm girişleri yapar ve yalnızca bu ay ile önceki ayı okur. İşletme sahibi (owner) tüm muhasebeyi salt okunur görür.
     function isManager() {
       return signedIn() && exists(staffPath()) && get(staffPath()).data.active == true
-        && get(staffPath()).data.role in ['admin', 'manager'];
+        && get(staffPath()).data.role in ['owner', 'admin', 'manager'];
     }
     // İşletme sahibi tüm ekranları SALT OKUNUR görür: okuma kurallarında isViewer, yazma kurallarında yalnızca eski yetkiler kullanılır.
     function isViewer() { return isStaff() || isOwner(); }
@@ -39,13 +39,22 @@ service cloud.firestore {
     function money(v) { return v is int && v >= 0 && v <= 5000000000; }
     function dateStr(v) { return v is string && v.size() == 10 && v.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'); }
     // Yönetici yetkileri: yönetici (admin) ve müdür (manager) kullanır.
-    function isAdmin() { return isStaff() && get(staffPath()).data.role in ['admin', 'manager']; }
+    function isAdmin() { return isStaff() && get(staffPath()).data.role in ['owner', 'admin', 'manager']; }
 
     // ---------- Personel (kasiyer / yönetici) ----------
     // İlk yöneticiyi Firebase konsolundan elle eklersiniz. Sonrasını uygulama içinden yönetirsiniz.
     match /staff/{uid} {
       allow read: if signedIn() && (request.auth.uid == uid || isAdmin() || isOwner());
       allow write: if isAdmin() || isOwner(); // işletme sahibi personel atayabilir
+      // Personelin kendi telefon/tarayıcı bildirim kayıtları (uygulama kapalıyken personel bildirimi için).
+      match /pushTokens/{token} {
+        allow read, delete: if signedIn() && request.auth.uid == uid;
+        allow create, update: if isActiveStaff() && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['uid','token','platform','updatedAt'])
+          && request.resource.data.uid == uid && request.resource.data.token == token
+          && request.resource.data.platform in ['ios','android','diger']
+          && request.resource.data.updatedAt == request.time;
+      }
     }
 
     // ---------- Müşteriler ----------
@@ -528,6 +537,26 @@ service cloud.firestore {
     match /kuryeKonum/{uid} {
       allow read: if isStaff() || isOwner();
       allow write: if false;
+    }
+
+    // ---------- Personel bildirimleri (rol bazlı) ----------
+    // Olayı gören POS yazar (kime gideceği roller listesiyle belirtilir); her aktif personel okur, kendi rolüne uyanı gösterir.
+    match /staffNotifs/{id} {
+      allow read: if isActiveStaff();
+      allow create: if isActiveStaff()
+        && request.resource.data.keys().hasOnly(['kind','title','body','roles','staffId','staffName','createdAt'])
+        && request.resource.data.kind is string && request.resource.data.kind.size() <= 30
+        && request.resource.data.title is string && request.resource.data.title.size() >= 1 && request.resource.data.title.size() <= 80
+        && request.resource.data.body is string && request.resource.data.body.size() <= 240
+        && request.resource.data.roles is list && request.resource.data.roles.size() >= 1 && request.resource.data.roles.size() <= 12
+        && request.resource.data.staffId == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+    // Bildirim yönlendirme ayarı (hangi olay hangi role gider): herkes okur, yalnızca yönetim yazar.
+    match /notifConfig/{id} {
+      allow read: if isActiveStaff();
+      allow write: if isAdmin() && id == 'main';
     }
 
     // ---------- POS hesapları (club-asama2): yalnızca Cloud Functions yazar ----------

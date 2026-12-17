@@ -12,7 +12,7 @@ module.exports = (deps) => {
   const gunSonuKaydet = onCall(async (req) => {
     if (!req.auth) throw new HttpsError('unauthenticated', 'Giriş gerekli.');
     const st = await staffOf(req.auth.uid);
-    if (!st || !['admin', 'manager', 'cashier'].includes(st.role)) throw new HttpsError('permission-denied', 'Yetkiniz yok.');
+    if (!st || !['owner', 'admin', 'manager', 'cashier'].includes(st.role)) throw new HttpsError('permission-denied', 'Yetkiniz yok.');
     let c; try { c = cleanDay(req.data); } catch (e) { throw bad(e.message); }
     const ref = db.doc(`acctDays/${c.date}`); const ex = await ref.get();
     // Club panelinden girilen Kapp / ikram / alışveriş alanları POS kaydıyla sıfırlanmaz (çakışma olmasın).

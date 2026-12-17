@@ -44,7 +44,7 @@ module.exports = (deps) => {
   const who = async (req, write) => {
     if (!req.auth) throw new HttpsError('unauthenticated', 'Giriş gerekli.');
     const s = await staffOf(req.auth.uid);
-    const ok = s && (write ? ['admin', 'manager'] : ['admin', 'manager', 'owner']).includes(s.role);
+    const ok = s && (write ? ['owner', 'admin', 'manager'] : ['owner', 'admin', 'manager']).includes(s.role);
     if (!ok) throw new HttpsError('permission-denied', write ? 'Muhasebe kaydını yalnızca müdür/yönetici girer.' : 'Muhasebeyi yalnızca müdür, yönetici ve işletme sahibi görür.');
     return s;
   };
@@ -66,7 +66,7 @@ module.exports = (deps) => {
       db.collection('acctSales').where('date', '>=', from).where('date', '<=', to).get(),
       db.collection('acctStaffDays').where('date', '>=', from).where('date', '<=', to).get(),
     ]);
-    return plain({ from, to, role: s.role, canWrite: ['admin', 'manager'].includes(s.role), suppliers: rows(sups), products: rows(prods), balances: rows(bals), ledger: rows(led), ledgerDays: rows(ledDays), days: rows(days), cafe: rows(sales).map((x) => ({ date: x.date, amountKurus: x.amountKurus || 0 })), staffDays: rows(staffDays).map((x) => ({ date: x.date, avans: x.avans || 0, maas: x.maas || 0 })) });
+    return plain({ from, to, role: s.role, canWrite: ['owner', 'admin', 'manager'].includes(s.role), suppliers: rows(sups), products: rows(prods), balances: rows(bals), ledger: rows(led), ledgerDays: rows(ledDays), days: rows(days), cafe: rows(sales).map((x) => ({ date: x.date, amountKurus: x.amountKurus || 0 })), staffDays: rows(staffDays).map((x) => ({ date: x.date, avans: x.avans || 0, maas: x.maas || 0 })) });
   });
 
   const muhYaz = onCall(async (req) => {

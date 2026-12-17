@@ -5,6 +5,7 @@ import { auth, db, configured } from './firebase.js';
 import { Auth, ProfileSetup } from './Auth.jsx';
 import Customer from './Customer.jsx';
 import Staff from './Staff.jsx';
+import StaffPush from './StaffPush.jsx';
 import AddToHome from './AddToHome.jsx';
 import { Logo, Spinner, useDocRT, useSettings } from './ui.jsx';
 
@@ -52,6 +53,10 @@ function Main() {
   // POS'tan eklenen personelin üye kaydı olmaz: üyelik formu açmadan doğrudan çalıştığı ekrana gider.
   if (!staffDone) return <Spinner />;
   const PANEL = ['admin', 'manager', 'cashier', 'owner'];
+  // Garson/mutfak/barista/aşçı POS'ta çalışır; yalnızca telefonlarına bildirim kaydı için bu sayfaya "?bildirim" ile gelirler.
+  if (staff && staff.role !== 'courier' && !PANEL.includes(staff.role) && /[?&]bildirim/.test(window.location.search)) {
+    return <div className="app"><main className="content"><Logo small /><StaffPush uid={user.uid} /><button className="btn" onClick={() => { window.location.href = '/pos/index.html'; }}>POS'a dön</button></main></div>;
+  }
   if (staff && staff.role !== 'courier' && !PANEL.includes(staff.role)) { window.location.replace('/pos/index.html'); return <Spinner />; }
   if (customer === null) {
     if (staff && (PANEL.includes(staff.role) || staff.role === 'courier')) return <Staff user={user} staff={staff} settings={settings} exit={() => signOut(auth)} />;

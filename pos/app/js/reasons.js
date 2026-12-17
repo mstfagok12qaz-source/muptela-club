@@ -25,6 +25,7 @@ const snapOf = (t) => { const sub = (t.lines || []).reduce((a, l) => a + l.qty *
 export function recordCancel({ what, ticket, amountKurus = 0, reason = '' }) {
   mutate((d) => { (d.cancels ||= []).push({ id: uid(), at: Date.now(), staff: staffName(), what, ticketNo: ticket ? ticket.no : 0, ticketName: ticket ? ticket.name : '', amountKurus, reason, snap: ticket ? snapOf(ticket) : null }); if (d.cancels.length > 20000) d.cancels.splice(0, d.cancels.length - 20000); }, { silent: true });
   const logId = logAct('İptal: ' + what, [ticket && ticket.name, amountKurus ? (amountKurus / 100).toFixed(2).replace('.', ',') + ' ₺' : '', reason && 'Sebep: ' + reason].filter(Boolean).join(' · '));
+  import('./bildirim.js').then((m) => m.emit('siparis_iptal', `İptal: ${what}`, [ticket && ticket.name, amountKurus ? (amountKurus / 100).toFixed(2).replace('.', ',') + ' ₺' : '', reason && 'Sebep: ' + reason].filter(Boolean).join(' · '))).catch(() => {});
   notify({ kind: 'iptal', title: `İptal: ${what}`, text: [staffName(), ticket && ticket.name, amountKurus ? (amountKurus / 100).toFixed(2).replace('.', ',') + ' ₺' : '', reason && 'Sebep: ' + reason].filter(Boolean).join(' · '), logId });
 }
 

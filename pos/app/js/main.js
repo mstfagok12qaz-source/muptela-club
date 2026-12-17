@@ -18,7 +18,7 @@ import { renderAssistant } from './integr.js';
 import { initLan } from './lan.js';
 import { initTgo } from './tgo.js';
 import { initQr } from './qrguest.js';
-import { toggleBell, bellPanel, unreadCount, checkNew } from './notif.js';
+import { toggleBell, bellPanel, unreadCount, checkNew, bellVisible } from './notif.js';
 import { renderClubEmbed, CLUB_TABS } from './clubview.js';
 import { initCloud, renderCloudLogin, cloudLogout, clubSignOut, cloudState } from './cloud.js';
 import { can, can2, loginRequired, isLoggedIn, currentStaff, logout, renderLogin, staffName, ROLES, accountModal, restoreSession } from './auth.js';
@@ -48,7 +48,7 @@ const mq = window.matchMedia('(max-width: 800px)');
 export const isMobile = () => mq.matches;
 let navOpen = lsGet('pos_nav') !== '0';
 // Web/iPhone sürümünde elle güncellenir (Windows'ta kurulu programın gerçek sürümü gelir).
-const WEB_VER = '0.9.57';
+const WEB_VER = '0.9.59';
 let appVer = isNative ? '' : WEB_VER;
 if (isNative) appInfo().then((i) => { appVer = (i && i.version) || ''; render(); }).catch(() => {});
 let updTxt = '';
@@ -107,6 +107,7 @@ function sideNav(hash, close) {
     h('div', { class: 'usercard' },
       userMenu ? h('div', { class: 'umenu' }, h('div', { class: 'umh' }, 'HESAP'),
         st ? link('Hesap Ayarları', 'user', () => { userMenu = false; accountModal(); }, false, 0, 'acc') : null,
+        S().cloudSync ? link('Bildirimleri bu cihazda aç', 'star', () => { userMenu = false; const u = 'https://' + (((S().cloud || (S().settings && S().settings.cloud) || {}).projectId) || 'muptela-clup') + '.web.app/?bildirim=1'; if (window.posNative && window.posNative.openExternal) window.posNative.openExternal(u); else location.href = '/?bildirim=1'; }, false, 0, 'pushreg') : null,
         S().cloudSync && location.pathname.indexOf('/pos') === 0 ? link('Club paneline dön', 'back', () => { location.href = '/'; }, false, 0, 'club') : null,
         S().cloudSync && window.posNative && window.posNative.openExternal ? link('Müptela Club\'a git', 'back', () => { userMenu = false; const pj = (S().cloud || (S().settings && S().settings.cloud) || {}).projectId || 'muptela-clup'; const url = `https://${pj}.web.app/`; if (window.posNative && window.posNative.openExternal) window.posNative.openExternal(url); else location.href = '/'; }, false, 0) : null,
         link('Çıkış Yap', 'back', () => { userMenu = false; doLogout(); }, false, 0, 'out')) : null,
@@ -121,7 +122,7 @@ function topBar(route) {
     h('div', { class: 'brand' }, h('img', { src: 'assets/logo.png', alt: '' }), h('div', null, 'Müptela POS', h('small', null, S().business))),
     S().cloudSync ? h('span', { class: 'badge-demo', style: { background: cloudState.ok ? '#2e9e63' : '#E08E1B' }, title: cloudState.error || 'Hesaplar Müptela Club ile eşitleniyor.' }, cloudState.ok ? 'Club ile bağlı' : 'Bağlantı bekleniyor') : h('span', { class: 'badge-demo', title: 'Siparişler Müptela Club sistemine gönderilmez; bu bilgisayarda tutulur.' }, 'Yerel / deneme modu'),
     h('span', { class: 'sp' }),
-    can('ust') && loginRequired() ? h('button', { class: 'icon-btn', title: 'Bildirimler', onclick: () => toggleBell() }, '🔔', unreadCount() ? h('span', { class: 'bell-n' }, unreadCount()) : null) : null,
+    bellVisible() ? h('button', { class: 'icon-btn', title: 'Bildirimler', onclick: () => toggleBell() }, '🔔', unreadCount() ? h('span', { class: 'bell-n' }, unreadCount()) : null) : null,
     clockEl,
     loginRequired() && currentStaff() ? h('button', { class: 'pill-btn', title: 'Hesap ayarları', onclick: () => accountModal() }, icon('user'), currentStaff().name) : null,
     loginRequired() && currentStaff() ? h('button', { class: 'pill-btn', title: 'Çıkış yap', onclick: () => doLogout() }, 'Çıkış') : null,

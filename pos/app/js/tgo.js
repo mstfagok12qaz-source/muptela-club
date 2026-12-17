@@ -47,6 +47,7 @@ export function ingest(pkg, accepted, acceptError) {
   if (phone) saveCustomer({ phone, name: custName, address: addr }, { count: true });
   logAct('Trendyol siparişi alındı', `${orderNo} · ${custName} · ${tl(kurus(pkg.totalPrice))}${accepted ? ' · otomatik kabul edildi' : ''}`);
   if (!accepted && acceptError) { toast('Trendyol siparişi kabul edilemedi: ' + acceptError, 'err'); }
+  import('./bildirim.js').then((m) => { m.emit('paket_yeni', 'Yeni Trendyol siparişi', `${orderNo} · ${custName} · ${tl(kurus(pkg.totalPrice))}`); }).catch(() => {});
   notify && notify({ kind: 'trendyol', title: 'Yeni Trendyol siparişi', text: `${orderNo} · ${custName} · ${tl(kurus(pkg.totalPrice))}` });
   if (S().autoKitchen !== false) sendKitchen(id).catch(() => {});
   return id;
@@ -58,6 +59,7 @@ async function handleCancel(pkg) {
   logAct('Trendyol siparişi iptal edildi (müşteri/Trendyol)', `${t.name} · ${tl(ticketTotal(t))}`);
   try { playSound('bip'); } catch { /* yok say */ }
   toast(`⚠ ${t.name} Trendyol tarafından iptal edildi!`, 'err');
+  import('./bildirim.js').then((m) => m.emit('paket_iptal', 'Trendyol siparişi iptal edildi', `${t.name} · ${tl(ticketTotal(t))}`)).catch(() => {});
 }
 
 export function initTgo() {

@@ -29,7 +29,7 @@ module.exports = ({ db, onCall, HttpsError, FieldValue, staffOf, bad }) => {
   const isVipNow = (c) => { const u = c && c.membership && c.membership.until; return !!u && u.toMillis() > Date.now(); };
 
   const odulSatinAl = onCall(async (req) => {
-    const st = await needStaff(req, ['admin', 'manager', 'cashier']);
+    const st = await needStaff(req, ['owner', 'admin', 'manager', 'cashier']);
     const d = req.data || {}; const customerId = str(d.customerId, 128); const rewardId = str(d.rewardId, 128);
     const redemptionId = d.redemptionId ? str(d.redemptionId, 128) : ''; const opId = d.opId ? str(d.opId, 80) : '';
     if (!customerId || customerId.includes('/') || !rewardId || rewardId.includes('/') || redemptionId.includes('/')) throw bad('Geçersiz istek.');
@@ -70,7 +70,7 @@ module.exports = ({ db, onCall, HttpsError, FieldValue, staffOf, bad }) => {
   });
 
   const odulKullan = onCall(async (req) => {
-    const st = await needStaff(req, ['admin', 'manager', 'cashier']);
+    const st = await needStaff(req, ['owner', 'admin', 'manager', 'cashier']);
     const d = req.data || {}; const packId = str(d.packId, 128); const opId = str(d.opId, 80); const qty = Number(d.qty);
     if (!packId || packId.includes('/') || !ID.test(opId)) throw bad('Geçersiz istek.');
     if (!Number.isInteger(qty) || qty < 1 || qty > 1000) throw bad('Kullanım adedi 1 veya daha büyük tam sayı olmalı.');
@@ -113,7 +113,7 @@ module.exports = ({ db, onCall, HttpsError, FieldValue, staffOf, bad }) => {
   });
 
   const odulRapor = onCall(async (req) => {
-    const st = await needStaff(req, ['admin', 'manager', 'owner']);
+    const st = await needStaff(req, ['owner', 'admin', 'manager']);
     const d = req.data || {}; const from = new Date(String(d.from || '2000-01-01') + 'T00:00:00+03:00'); const to = new Date(String(d.to || '2100-01-01') + 'T23:59:59+03:00');
     if (isNaN(from) || isNaN(to)) throw bad('Tarih geçersiz.');
     const ps = await db.collection('rewardPacks').where('createdAt', '>=', from).where('createdAt', '<=', to).get();

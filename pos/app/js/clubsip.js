@@ -61,13 +61,14 @@ export async function clubOrdersRound({ query, call }) {
       }
       if (o.status === 'iptal' || o.open === false) continue;
       if (o.status === 'yeni') { try { await call('siparisDurum', { orderId: o.id, action: 'onayla' }); } catch { continue; } } // önce sahiplen; başka kasa aldıysa hata verir
-      if (ingest({ ...o, status: o.status === 'yeni' ? 'onaylandi' : o.status })) n++;
+      if (ingest({ ...o, status: o.status === 'yeni' ? 'onaylandi' : o.status })) { n++; import('./bildirim.js').then((m) => { m.emit('paket_yeni', 'Yeni Club siparişi', o.name || o.customerName || ''); }).catch(() => {}); }
       mutate((x) => { const k = x.tickets.find((q) => q.id === id); if (k && k.club) k.club.step = o.status === 'yeni' ? 'onaylandi' : o.status; }, { silent: true });
       continue;
     }
     if (!t.club) continue;
     if (o.status === 'iptal' && t.status === 'open' && !t.club.cancelled) {
       mutate((x) => { const k = x.tickets.find((q) => q.id === id); k.club.cancelled = true; k.note = '⚠ MÜŞTERİ İPTAL ETTİ | ' + (k.note || ''); });
+      import('./bildirim.js').then((m) => m.emit('paket_iptal', 'Müşteri siparişi iptal etti', t.name)).catch(() => {});
       try { playSound('bip'); } catch { /* yok say */ } toast(`⚠ ${t.name} müşteri tarafından iptal edildi!`, 'err'); continue;
     }
     await pushOne(t, o, call);

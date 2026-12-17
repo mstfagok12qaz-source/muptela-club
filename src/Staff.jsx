@@ -19,6 +19,7 @@ import StaffMenu from './StaffMenu.jsx';
 import PrinterSettings from './StaffPrint.jsx';
 import Accounting from './StaffAccounting.jsx';
 import StaffCourier from './StaffCourier.jsx';
+import StaffPush from './StaffPush.jsx';
 
 const ROLE_NAME = { admin: 'Müdür', manager: 'Müdür', cashier: 'Kasiyer', kitchen: 'Mutfak', owner: 'İşletme sahibi', courier: 'Kurye', waiter: 'Garson', barista: 'Barista', cook: 'Aşçı' };
 
@@ -87,6 +88,7 @@ function StaffMain({ user, staff: s, settings, exit, embed }) {
           <button className="btn btn-sm btn-ghost-light" onClick={exit}>Müşteri görünümü</button></div>
       </header>
       <main className="content">
+        <StaffPush uid={user.uid} />
         {grouped && curGroup && curGroup[3].length > 1 && (
           <div className="seg seg-sm seg-scroll seg-sub" role="tablist">
             {curGroup[3].map(([id, label]) => (

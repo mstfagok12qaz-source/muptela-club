@@ -13,8 +13,8 @@ import { ticketTotal } from './store.js';
 import { clubOrdersRound } from './clubsip.js';
 
 const ORDER_ROLES = ['admin', 'owner', 'manager', 'cashier', 'waiter', 'kitchen', 'barista', 'cook'];
-export const ROLE_LABEL = { admin: 'Müdür', owner: 'Müdür', manager: 'Müdür', cashier: 'Kasiyer', waiter: 'Garson', kitchen: 'Mutfak', barista: 'Mutfak', cook: 'Mutfak' };
-export const ROLE_PERMS = { admin: PRESETS.ust.perms, owner: PRESETS.yonetici.perms, kitchen: PRESETS.mutfak.perms, barista: PRESETS.mutfak.perms, cook: PRESETS.mutfak.perms, manager: PRESETS.yonetici.perms, cashier: PRESETS.kasiyer.perms, waiter: PRESETS.garson.perms };
+export const ROLE_LABEL = { owner: 'İşletme Sahibi', admin: 'Üst Düzey Yönetici', manager: 'Yönetici (Müdür)', cashier: 'Kasiyer', waiter: 'Garson', courier: 'Kurye', kitchen: 'Mutfak', barista: 'Barista', cook: 'Mutfakçı' };
+export const ROLE_PERMS = { admin: PRESETS.ust.perms, owner: PRESETS.ust.perms, kitchen: PRESETS.mutfak.perms, barista: PRESETS.mutfak.perms, cook: PRESETS.mutfak.perms, manager: PRESETS.yonetici.perms, cashier: PRESETS.kasiyer.perms, waiter: PRESETS.garson.perms };
 
 const C = () => S().cloud;
 let tok = { id: '', exp: 0 }; let me = null; let busy = false; let timer = null; let lastSync = '';
@@ -226,7 +226,7 @@ export async function syncMenu() {
 
 
 // ---------- Personel (Club tek kaynak; POS Personel ekranı buraya yazar) ----------
-const ROLE_FROM_CLUB = { admin: 'ust', owner: 'yonetici', barista: 'mutfak', cook: 'mutfak', manager: 'yonetici', cashier: 'kasiyer', waiter: 'garson', kitchen: 'mutfak', courier: 'kurye' };
+const ROLE_FROM_CLUB = { admin: 'ust', owner: 'ust', barista: 'mutfak', cook: 'mutfak', manager: 'yonetici', cashier: 'kasiyer', waiter: 'garson', kitchen: 'mutfak', courier: 'kurye' };
 const ROLE_TO_CLUB = (x) => (x.role === 'ust' ? 'admin' : x.role === 'yonetici' ? 'manager' : x.role === 'kasiyer' ? 'cashier' : x.role === 'garson' ? 'waiter' : x.role === 'mutfak' ? 'kitchen' : x.role === 'kurye' ? 'courier' : ((x.perms || []).includes('calisan_duzenle') ? 'manager' : 'cashier'));
 export async function cloudStaffList() {
   const l = await fsList('staff');
@@ -476,7 +476,7 @@ async function clubOrders() {
 let lastMirror = Date.now(); let again = false;
 export async function syncOnce() {
   if (!me) return; if (busy) { again = true; return; } busy = true; // tur sürerken gelen değişiklik bitince hemen gönderilir
-  try { await pushDirty(); await pullChanges(); import('./print.js').then((m) => m.printRemote()).catch(() => {}); try { if (Date.now() - lastMirror > 120000) { lastMirror = Date.now(); try { await mirrorCouriers(); } catch { /* yok say */ } } await pushCouriers(); await pullCouriers(); } catch (e) { if (e.auth) throw e; } try { await clubOrders(); } catch (e) { if (e.auth) throw e; } try { await menuRound(); } catch (e) { if (e.auth) throw e; if (Date.now() - lastMenuErr > 60000) { lastMenuErr = Date.now(); toast('Menü eşitlenemedi: ' + (e.message || e), 'err'); } } cloudState.ok = true; cloudState.error = ''; cloudState.lastAt = Date.now(); }
+  try { await pushDirty(); await pullChanges(); import('./print.js').then((m) => m.printRemote()).catch(() => {}); import('./bildirim.js').then((m) => m.pollNotifs()).catch(() => {}); try { if (Date.now() - lastMirror > 120000) { lastMirror = Date.now(); try { await mirrorCouriers(); } catch { /* yok say */ } } await pushCouriers(); await pullCouriers(); } catch (e) { if (e.auth) throw e; } try { await clubOrders(); } catch (e) { if (e.auth) throw e; } try { await menuRound(); } catch (e) { if (e.auth) throw e; if (Date.now() - lastMenuErr > 60000) { lastMenuErr = Date.now(); toast('Menü eşitlenemedi: ' + (e.message || e), 'err'); } } cloudState.ok = true; cloudState.error = ''; cloudState.lastAt = Date.now(); }
   catch (e) { cloudState.ok = false; cloudState.error = e.message || String(e); if (e.auth) { stopSync(); } }
   finally { busy = false; if (again) { again = false; setTimeout(syncOnce, 50); } }
 }

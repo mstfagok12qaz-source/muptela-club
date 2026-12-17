@@ -9,6 +9,7 @@ import { go } from './main.js';
 import { MODES, realCancels, allDeletes } from './reasons.js';
 import { renderClosed, showCancels } from './closed.js';
 import { bizDay, currentHour, hourText, setDayEnd, pendingChange } from './bizday.js';
+import { renderNotifSettings } from './bildirim.js';
 import { secKurye, secTrendyol, secMenuQr, secEkEkran, secEntegrasyon, secAi, secBulut, aiDescribe } from './integr.js';
 import { PRESETS, GROUPS } from './perms.js';
 import { timeSteps, PALETTE } from './timecolors.js';
@@ -16,10 +17,10 @@ import { renderClubEmbed } from './clubview.js';
 import { switchCloudProject, cloudOn, cloudStaffList, cloudSaveStaff, cloudCheckLogin, cloudDeleteStaff } from './cloud.js';
 import { can, can2, hashPin, pinTaken, newRecoveryCode, currentStaff, startSession, usernameTaken, hasCredential } from './auth.js';
 
-const SECTIONS = [['genel', 'Genel Ayarlar'], ['alanlar', 'Masalar & Alanlar'], ['zamanrenk', 'Masa Zaman Renkleri'], ['fis', 'Fiş Şablonu'], ['yazicilar', 'Yazıcılar'], ['kategoriler', 'Kategoriler'], ['urunler', 'Ürünler'], ['opsiyon', 'Ürün Ek Seçenekleri'], ['odeme', 'Ödeme Yöntemleri'], ['kampanya', 'Kampanyalar'], ['personel', 'Çalışanlar & Yetkiler'], ['kapanan', 'Kapanan Hesaplar'], ['ozet', 'Gün Sonu Özeti'], ['cari', 'Cari Hesaplar'], ['menuqr', 'QR Menü'], ['trendyol', 'Trendyol'], ['ekekran', 'Ek Ekran'], ['entegrasyon', 'Entegrasyon'], ['ai', 'Yapay Zeka'], ['bulut', 'Club Bağlantısı'], ['menu', 'Menüyü Club\'tan Al'], ['clubsipay', 'Gel-Al / Paket Ayarı'], ['kurye', 'Kurye'], ['veri', 'Yedek / Veri']];
+const SECTIONS = [['genel', 'Genel Ayarlar'], ['alanlar', 'Masalar & Alanlar'], ['zamanrenk', 'Masa Zaman Renkleri'], ['fis', 'Fiş Şablonu'], ['yazicilar', 'Yazıcılar'], ['kategoriler', 'Kategoriler'], ['urunler', 'Ürünler'], ['opsiyon', 'Ürün Ek Seçenekleri'], ['odeme', 'Ödeme Yöntemleri'], ['kampanya', 'Kampanyalar'], ['personel', 'Çalışanlar & Yetkiler'], ['kapanan', 'Kapanan Hesaplar'], ['ozet', 'Gün Sonu Özeti'], ['cari', 'Cari Hesaplar'], ['menuqr', 'QR Menü'], ['trendyol', 'Trendyol'], ['ekekran', 'Ek Ekran'], ['entegrasyon', 'Entegrasyon'], ['ai', 'Yapay Zeka'], ['bulut', 'Club Bağlantısı'], ['menu', 'Menüyü Club\'tan Al'], ['clubsipay', 'Gel-Al / Paket Ayarı'], ['bildirim', 'Kategoriye göre bildirim'], ['kurye', 'Kurye'], ['veri', 'Yedek / Veri']];
 // Ayarlar yan menüsü grupları (Müptela Club'tan gelen ayarlar ayrı kategori)
 const NAV_GROUPS = [
-  ['İşletme', 'gear', ['genel', 'alanlar', 'zamanrenk', 'fis', 'yazicilar']],
+  ['İşletme', 'gear', ['genel', 'alanlar', 'zamanrenk', 'fis', 'yazicilar', 'bildirim']],
   ['Ürünler & Satış', 'plus', ['kategoriler', 'urunler', 'opsiyon', 'odeme', 'kampanya']],
   ['Çalışanlar', 'user', ['personel']],
   ['Raporlar', 'star', ['kapanan', 'ozet', 'cari']],
@@ -28,7 +29,7 @@ const NAV_GROUPS = [
   ['Sistem', 'eye', ['veri']],
 ];
 // Ayar bölümü -> gereken ince yetki(ler) (herhangi biri yeter)
-const NEED = { genel: ['isletme'], fis: ['isletme'], zamanrenk: ['isletme'], yazicilar: ['isletme'], veri: ['isletme'], bulut: ['isletme'], menu: ['isletme', 'urun_duzenle'], clubsipay: ['isletme'], kurye: ['isletme'],
+const NEED = { bildirim: ['isletme'], genel: ['isletme'], fis: ['isletme'], zamanrenk: ['isletme'], yazicilar: ['isletme'], veri: ['isletme'], bulut: ['isletme'], menu: ['isletme', 'urun_duzenle'], clubsipay: ['isletme'], kurye: ['isletme'],
   alanlar: ['oturma_duzenle'], kategoriler: ['kategori_duzenle'], urunler: ['urun_duzenle'], opsiyon: ['urun_duzenle'], kampanya: ['urun_duzenle', 'fiyat_degistir'], odeme: ['odeme_yontem'],
   personel: ['calisan_duzenle'], cari: ['cari_duzenle'], kapanan: ['kapanan_duzenle', 'kapanan_sil'], ozet: ['gunsonu_kisitli', 'gunsonu_tum'],
   menuqr: ['entegrasyon'], trendyol: ['entegrasyon'], ekekran: ['entegrasyon'], entegrasyon: ['entegrasyon'], ai: ['entegrasyon'] };
@@ -578,7 +579,7 @@ function secVeri() {
       h('div', { class: 'setrow' }, h('div', null, h('b', null, 'Deneme verisini sıfırla'), h('small', null, 'Her şeyi silip örnek menü ve masalarla yeniden başlar.')), h('button', { class: 'btn danger', onclick: async () => { if (await confirmBox('TÜM veriler silinip örnek veriler yüklensin mi? Geri alınamaz.', { danger: true, okText: 'Sıfırla' })) { await replaceAll(seedData()); toast('Sıfırlandı.'); go('#/tables'); } } }, 'Sıfırla')))];
 }
 
-const VIEWS = { zamanrenk: secZamanRenk, clubsipay: () => renderClubEmbed('sipay'), genel: secGenel, alanlar: secAlanlar, kategoriler: secKategoriler, urunler: secUrunler, odeme: secOdeme, yazicilar: secYazicilar, fis: secFis, kapanan: secKapanan, personel: secPersonel, opsiyon: secOpsiyon, bulut: secBulut, menuqr: secMenuQr, kurye: secKurye, trendyol: secTrendyol, ekekran: secEkEkran, entegrasyon: secEntegrasyon, ai: secAi, kampanya: secKampanya, ozet: secOzet, cari: secCari, menu: secMenu, veri: secVeri };
+const VIEWS = { bildirim: renderNotifSettings, zamanrenk: secZamanRenk, clubsipay: () => renderClubEmbed('sipay'), genel: secGenel, alanlar: secAlanlar, kategoriler: secKategoriler, urunler: secUrunler, odeme: secOdeme, yazicilar: secYazicilar, fis: secFis, kapanan: secKapanan, personel: secPersonel, opsiyon: secOpsiyon, bulut: secBulut, menuqr: secMenuQr, kurye: secKurye, trendyol: secTrendyol, ekekran: secEkEkran, entegrasyon: secEntegrasyon, ai: secAi, kampanya: secKampanya, ozet: secOzet, cari: secCari, menu: secMenu, veri: secVeri };
 
 export function renderSettings(section) {
   if (!VIEWS[section]) section = 'genel';

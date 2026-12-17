@@ -147,6 +147,24 @@ exports.uyeSilindi = onDocumentDeleted('customers/{uid}', async (event) => {
   try { await db.recursiveDelete(event.data.ref); } catch (e) { console.error('uyeSilindi', e && e.message); }
 });
 
+// Personel bildirimi: POS (veya sunucu) "staffNotifs" belgesi yazar; bu fonksiyon o rollerdeki AKTİF personelin
+// kayıtlı telefon/tarayıcı cihazlarına (uygulama açık ya da kapalı) anında push gönderir. Olayı yapan kişiye gönderilmez.
+exports.personelBildirimi = onDocumentCreated('staffNotifs/{id}', async (event) => {
+  const snap = event.data; if (!snap) return;
+  const n = snap.data(); const roles = Array.isArray(n.roles) ? n.roles : [];
+  if (!roles.length) return;
+  const st = await db.collection('staff').where('active', '==', true).get();
+  const uids = st.docs.filter((d) => roles.includes(d.data().role) && d.id !== n.staffId).map((d) => d.id);
+  const devs = [];
+  for (const uid of uids) {
+    const ts = await db.collection(`staff/${uid}/pushTokens`).get();
+    ts.docs.forEach((t) => { if (t.data().token) devs.push({ ref: t.ref, token: t.data().token }); });
+  }
+  if (!devs.length) { await snap.ref.update({ pushSent: 0, pushFail: 0 }).catch(() => {}); return; }
+  const r = await sendToDevices(devs, String(n.title || 'Müptela'), String(n.body || ''));
+  await snap.ref.update({ pushSent: r.ok, pushFail: r.fail }).catch(() => {});
+});
+
 exports.islemBildirimi = onDocumentCreated('transactions/{id}', async (event) => {
   const t = event.data && event.data.data();
   if (!t || !t.customerId) return;
@@ -302,7 +320,7 @@ exports.siparisVer = onCall(async (req) => {
 exports.masaSiparis = onCall(async (req) => {
   if (!req.auth) throw new HttpsError('unauthenticated', 'Giriş yapmanız gerekiyor.');
   const st = await staffOf(req.auth.uid);
-  if (!st || !['admin', 'manager', 'cashier', 'waiter'].includes(st.role)) throw new HttpsError('permission-denied', 'Bu işlem için yetkiniz yok.');
+  if (!st || !['owner', 'admin', 'manager', 'cashier', 'waiter'].includes(st.role)) throw new HttpsError('permission-denied', 'Bu işlem için yetkiniz yok.');
   const d = req.data || {};
   const key = String(d.clientKey || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 40);
   if (key.length < 8) throw bad('Geçersiz istek.');
@@ -377,7 +395,7 @@ exports.siparisDurum = onCall(async (req) => {
     const o = sn.data();
     const mine = o.customerId === uid;
     // Yetki: müşteri yalnızca kendi "yeni" siparişini iptal eder; mutfak yalnızca hazırlama adımlarını; kasiyer/yönetici hepsini.
-    if (st && (role === 'admin' || role === 'manager' || role === 'cashier')) { /* tam yetki */ }
+    if (st && (role === 'owner' || role === 'admin' || role === 'manager' || role === 'cashier')) { /* tam yetki */ }
     else if (st && role === 'waiter') { if (!['hazirlaniyor', 'hazir', 'teslim'].includes(target) && !(target === 'iptal' && (o.status === 'yeni' || o.channel === 'masa'))) throw new HttpsError('permission-denied', 'Bu işlem için yetkiniz yok.'); }
     else if (st && role === 'kitchen') { if (!['hazirlaniyor', 'hazir'].includes(target)) throw new HttpsError('permission-denied', 'Bu işlem için yetkiniz yok.'); }
     else if (mine && target === 'iptal' && o.status === 'yeni') { /* müşteri iptali */ }
@@ -397,7 +415,7 @@ exports.siparisDurum = onCall(async (req) => {
 exports.tahsilat = onCall(async (req) => {
   if (!req.auth) throw new HttpsError('unauthenticated', 'Giriş yapmanız gerekiyor.');
   const st = await staffOf(req.auth.uid);
-  if (!st || !['admin', 'manager', 'cashier'].includes(st.role)) throw new HttpsError('permission-denied', 'Bu işlem için yetkiniz yok.');
+  if (!st || !['owner', 'admin', 'manager', 'cashier'].includes(st.role)) throw new HttpsError('permission-denied', 'Bu işlem için yetkiniz yok.');
   const orderId = String((req.data && req.data.orderId) || '');
   const method = req.data && req.data.method;
   if (!orderId || orderId.includes('/') || !['nakit', 'pos'].includes(method)) throw bad('Geçersiz istek.');
@@ -604,7 +622,7 @@ exports.yaziciOdeme = onDocumentUpdated('orders/{id}', async (event) => {
 
 // Garson / kasiyer / müdür: masanın açık siparişlerini başka masaya taşır (birleştirme de olur). Mutfağa bilgi fişi gider.
 exports.masaTasi = onCall(async (req) => {
-  const st = await requireStaff(req, ['admin', 'manager', 'cashier', 'waiter']);
+  const st = await requireStaff(req, ['owner', 'admin', 'manager', 'cashier', 'waiter']);
   const fromId = String((req.data && req.data.fromId) || ''); const toId = String((req.data && req.data.toId) || '');
   if (!fromId || !toId || fromId.includes('/') || toId.includes('/') || fromId === toId) throw bad('Taşınacak ve hedef masayı seçin.');
   const [fs, ts] = await Promise.all([db.doc(`tables/${fromId}`).get(), db.doc(`tables/${toId}`).get()]);
@@ -648,7 +666,7 @@ async function requireStaff(req, roles) {
 // Trendyol Go bağlantı bilgileri (API Key/Secret dahil) yalnızca sunucuda tutulur: secrets/* istemciye kapalıdır.
 const TGO_KEYS = ['supplierId', 'storeId', 'executor', 'env'];
 exports.tgoAyarKaydet = onCall(async (req) => {
-  const st = await requireStaff(req, ['admin', 'manager']);
+  const st = await requireStaff(req, ['owner', 'admin', 'manager']);
   const d = req.data || {}; const o = { updatedBy: st.uid, updatedAt: FieldValue.serverTimestamp() };
   for (const k of TGO_KEYS) if (typeof d[k] === 'string') o[k] = d[k].trim().slice(0, 200);
   if (typeof d.apiKey === 'string' && d.apiKey.trim()) o.apiKey = d.apiKey.trim().slice(0, 300);
@@ -660,7 +678,7 @@ exports.tgoAyarKaydet = onCall(async (req) => {
   return { ok: true };
 });
 exports.tgoAyarGetir = onCall(async (req) => {
-  await requireStaff(req, ['admin', 'manager', 'cashier']);
+  await requireStaff(req, ['owner', 'admin', 'manager', 'cashier']);
   const s = await db.doc('secrets/trendyolGo').get();
   if (!s.exists) return { exists: false };
   const { updatedAt, updatedBy, ...rest } = s.data();
@@ -669,7 +687,7 @@ exports.tgoAyarGetir = onCall(async (req) => {
 
 // Elle "Fiş yazdır" / "Tekrar bas"
 exports.fisYazdir = onCall(async (req) => {
-  const st = await requireStaff(req, ['admin', 'manager', 'cashier']);
+  const st = await requireStaff(req, ['owner', 'admin', 'manager', 'cashier']);
   const orderId = String((req.data && req.data.orderId) || '');
   const which = req.data && req.data.printer;
   if (!orderId || orderId.includes('/')) throw bad('Geçersiz istek.');
@@ -687,7 +705,7 @@ exports.fisYazdir = onCall(async (req) => {
 });
 
 exports.yaziciTest = onCall(async (req) => {
-  await requireStaff(req, ['admin', 'manager']);
+  await requireStaff(req, ['owner', 'admin', 'manager']);
   const which = req.data && req.data.printer;
   const cfg = await printCfg();
   await enqueue(`test${Date.now()}`, null, which === 'kasa' || which === 'mutfak' ? [which] : PRINTERS, 'test', cfg);
@@ -696,7 +714,7 @@ exports.yaziciTest = onCall(async (req) => {
 
 // Hata veren işi yeniden dener.
 exports.yaziciIsTekrar = onCall(async (req) => {
-  await requireStaff(req, ['admin', 'manager', 'cashier']);
+  await requireStaff(req, ['owner', 'admin', 'manager', 'cashier']);
   const id = String((req.data && req.data.jobId) || '');
   if (!id || id.includes('/')) throw bad('Geçersiz istek.');
   const ref = db.doc(`printJobs/${id}`);
