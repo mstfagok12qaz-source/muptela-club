@@ -6,10 +6,10 @@ import { cloudFn, cloudOn } from './cloud.js';
 import { can2 } from './auth.js';
 
 const LEDGER_KINDS = {
-  toptanci: 'Peşin toptancı ödemesi', vadeli: 'Vadeli alınan ürün (borç)', cari: 'Cari hesap ödemesi', acilis: 'Açılış bakiyesi (eski borç)',
-  iptal_vadeli: 'Düzeltme: yanlış girilen vadeli ürünü düş', iptal_cari: 'Düzeltme: yanlış girilen cari ödemeyi düş', iptal_toptanci: 'Düzeltme: yanlış girilen peşin ödemeyi düş',
+  toptanci: 'Peşin alım (yerinde ödendi, borç oluşmaz)', vadeli: 'Vadeli alım (borç yazılır)', cari: 'Borç ödemesi (bakiyeden düşer)', acilis: 'Açılış bakiyesi (eski borç)',
+  iptal_vadeli: 'Düzeltme: yanlış girilen vadeli alımı düş', iptal_cari: 'Düzeltme: yanlış girilen borç ödemesini düş', iptal_toptanci: 'Düzeltme: yanlış girilen peşin alımı düş',
 };
-const KIND_SHORT = { toptanci: 'Peşin ödeme', vadeli: 'Vadeli alım', cari: 'Cari ödeme', acilis: 'Açılış', iptal_vadeli: 'Düzeltme', iptal_cari: 'Düzeltme', iptal_toptanci: 'Düzeltme' };
+const KIND_SHORT = { toptanci: 'Peşin alım', vadeli: 'Vadeli alım', cari: 'Borç ödemesi', acilis: 'Açılış', iptal_vadeli: 'Düzeltme', iptal_cari: 'Düzeltme', iptal_toptanci: 'Düzeltme' };
 const DAY_FIELDS = [
   ['kasaNakit', 'Kasa nakit'], ['sistemNakit', 'Sistem nakit'], ['pos', 'POS cihazı kredi'], ['sistemKredi', 'Sistem kredi'],
   ['kasaMasraf', 'Kasa günlük masrafları (elle girilen)'], ['havale', 'Havale / EFT'], ['kappKurye', 'Kapp Express kuryeden alınan nakit'],
@@ -134,6 +134,7 @@ function entryModal(sup0, kind0) {
     body.replaceChildren(...[
       h('div', { class: 'two' }, field('Toptancı', supSel), field('Tarih', dateI)),
       field('Hareket türü', kindSel),
+      h('p', { class: 'hint' }, f.kind === 'cari' ? 'Toptancıya olan borcunuzdan düşer.' : f.kind === 'vadeli' ? 'Toptancıya borcunuzu artırır.' : f.kind === 'toptanci' ? 'Ürün alırken yerinde ödendi; borç bakiyesi DEĞİŞMEZ. Eski borcu ödüyorsanız "Borç ödemesi" seçin.' : ''),
       f.kind.startsWith('iptal_') ? h('p', { class: 'hint', style: { color: 'var(--red,#c0392b)' } }, 'Düzeltmeyi, düzeltilen kaydın kendi tarihiyle girin. Başka günün tarihiyle girerseniz o günün toplamı eksiye düşebilir.') : null,
       prodBlock,
       field('Tutar (₺)', amtI, null), amountHint(amtI),
@@ -168,7 +169,7 @@ function supplierDetail(s) {
     const d = delta(x.kind, x.amountKurus || 0); const odeme = d.balance < 0 ? -d.balance : Math.max(0, d.toptanci);
     return h('tr', null, h('td', null, trDate(x.date)), h('td', null, KIND_SHORT[x.kind] || x.kind),
       h('td', null, x.productName ? `${x.productName}: ${(x.quantityMilli / 1000).toLocaleString('tr-TR')} ${x.unit} × ${tl(x.unitPriceKurus)}` : (x.note || '—')),
-      h('td', { style: { textAlign: 'right' } }, tl(x.amountKurus)), h('td', null, odeme ? 'Ödeme' : d.balance > 0 ? 'Borç' : ''));
+      h('td', { style: { textAlign: 'right' } }, tl(x.amountKurus)), h('td', null, x.kind === 'cari' ? 'Borçtan düştü' : x.kind === 'toptanci' ? 'Peşin (borca etkisi yok)' : d.balance > 0 ? 'Borç' : ''));
   });
   const mo = openModal({ title: s.name, wide: true, body: h('div', null,
     h('div', { class: 'tools' }, tag(s.category || 'Kategori yok'), s.contactName ? tag(s.contactName) : null, s.phone ? tag(s.phone) : null),
@@ -178,8 +179,9 @@ function supplierDetail(s) {
       h('div', { class: 'stat', style: { background: '#3a5a8c' } }, h('b', { style: { fontSize: '20px' } }, tl(sm.toptanci + sm.cari)), h('small', null, 'Bu ay ödenen')),
       h('div', { class: 'stat', style: { background: '#8a6a1f' } }, h('b', { style: { fontSize: '20px' } }, tl(sm.vadeli)), h('small', null, 'Bu ay vadeli alım'))),
     h('div', { class: 'tools' },
-      canWrite() ? h('button', { class: 'btn primary', onclick: () => { mo.close(); entryModal(s, 'toptanci'); } }, '+ Ödeme / hareket ekle') : null,
+      canWrite() ? h('button', { class: 'btn primary', onclick: () => { mo.close(); entryModal(s, 'cari'); } }, '+ Borç ödemesi yap') : null,
       canWrite() ? h('button', { class: 'btn', onclick: () => { mo.close(); entryModal(s, 'vadeli'); } }, '+ Vadeli alım (borç)') : null,
+      canWrite() ? h('button', { class: 'btn', onclick: () => { mo.close(); entryModal(s, 'toptanci'); } }, '+ Peşin alım') : null,
       h('button', { class: 'btn', onclick: () => { mo.close(); productModal(s); } }, 'Ürünler'),
       canWrite() ? h('button', { class: 'btn', onclick: () => { mo.close(); supplierForm(s); } }, 'Bilgileri düzenle') : null),
     rows.length ? h('table', { class: 'tbl' }, h('thead', null, h('tr', null, ['Tarih', 'Tür', 'Ayrıntı', 'Tutar', ''].map((x, i) => h('th', { style: i === 3 ? { textAlign: 'right' } : null }, x)))), h('tbody', null, rows)) : h('div', { class: 'hint' }, `${M.ym} ayında bu toptancıyla kayıt yok.`)) });
@@ -200,7 +202,7 @@ function viewTop() {
       h('div', { class: 'stat', style: { background: '#2f7d4f' } }, h('b', { style: { fontSize: '20px' } }, String(list.length)), h('small', null, 'Kayıtlı toptancı'))),
     h('div', { class: 'tools' }, qi,
       canWrite() ? h('button', { class: 'btn primary', onclick: () => supplierForm(null) }, '+ Yeni toptancı') : null,
-      canWrite() ? h('button', { class: 'btn', onclick: () => entryModal(null, 'toptanci') }, '+ Ödeme / hareket') : null),
+      canWrite() ? h('button', { class: 'btn', onclick: () => entryModal(null, 'cari') }, '+ Borç ödemesi') : null),
     shown.length ? h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(230px,1fr))', gap: '12px' } }, shown.map((s) => { const b = balOf(s.id);
       return h('div', { class: 'card', style: { cursor: 'pointer', marginBottom: 0 }, onclick: () => supplierDetail(s) },
         h('b', { style: { fontSize: '16px' } }, s.name), h('div', { class: 'hint', style: { margin: '2px 0 8px' } }, s.category || '—'),
@@ -215,17 +217,17 @@ function viewEntries() {
     .filter((x) => !M.stat || (M.stat === 'vadeli' ? x.kind === 'vadeli' : M.stat === 'odendi' ? x.kind === 'toptanci' : x.kind === 'cari'))).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
   const alim = rows.filter((x) => x.kind === 'toptanci' || x.kind === 'vadeli').reduce((t, x) => t + (x.amountKurus || 0), 0);
   const cari = rows.filter((x) => x.kind === 'cari').reduce((t, x) => t + (x.amountKurus || 0), 0);
-  const ST = { toptanci: 'Ödendi', vadeli: 'Ödenmedi', cari: 'Ödeme' };
+  const ST = { toptanci: 'Peşin', vadeli: 'Borç', cari: 'Borç ödemesi' };
   return h('div', null,
     h('div', { class: 'tools' },
       sel([['', 'Tüm toptancılar'], ...list.map((s) => [s.id, s.name])], M.sid, (v) => { M.sid = v; paint(); }),
-      sel([['', 'Tüm durumlar'], ['odendi', 'Ödendi (peşin)'], ['vadeli', 'Ödenmedi (vadeli)'], ['cari', 'Cari ödeme']], M.stat, (v) => { M.stat = v; paint(); }),
+      sel([['', 'Tüm durumlar'], ['odendi', 'Peşin alım'], ['vadeli', 'Vadeli alım (borç)'], ['cari', 'Borç ödemesi']], M.stat, (v) => { M.stat = v; paint(); }),
       canWrite() ? h('button', { class: 'btn primary', onclick: () => entryModal(null, 'vadeli') }, '+ Mal girişi') : null),
     rows.length ? h('table', { class: 'tbl' }, h('thead', null, h('tr', null, ['Tarih', 'Toptancı', 'Ürün / not', 'Durum', 'Tutar'].map((x, i) => h('th', { style: i === 4 ? { textAlign: 'right' } : null }, x)))),
       h('tbody', null, rows.map((x) => h('tr', null, h('td', null, trDate(x.date)), h('td', null, x.supplier),
         h('td', null, x.productName ? `${(x.quantityMilli / 1000).toLocaleString('tr-TR')} ${x.unit} ${x.productName}` : (x.note || KIND_SHORT[x.kind])),
         h('td', null, h('span', { class: 'tag', style: { background: x.kind === 'vadeli' ? '#f5d9d3' : '#d6ecdc' } }, ST[x.kind] || '—')), h('td', { style: { textAlign: 'right' } }, tl(x.amountKurus)))))) : h('div', { class: 'hint' }, 'Bu aralıkta kayıt yok.'),
-    h('div', { class: 'tools', style: { marginTop: '10px' } }, tag('Listelenen alımlar: ' + tl(alim)), tag('Listelenen cari ödemeler: ' + tl(cari))));
+    h('div', { class: 'tools', style: { marginTop: '10px' } }, tag('Listelenen alımlar: ' + tl(alim)), tag('Listelenen borç ödemeleri: ' + tl(cari))));
 }
 
 // ---------- Gün sonu (gelir-gider) ----------
