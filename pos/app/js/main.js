@@ -48,7 +48,7 @@ const mq = window.matchMedia('(max-width: 800px)');
 export const isMobile = () => mq.matches;
 let navOpen = lsGet('pos_nav') !== '0';
 // Web/iPhone sürümünde elle güncellenir (Windows'ta kurulu programın gerçek sürümü gelir).
-const WEB_VER = '0.9.63';
+const WEB_VER = '0.9.64';
 let appVer = isNative ? '' : WEB_VER;
 // Sürüm bekçisi (yalnızca web/iPhone sürümü; Windows programı kendi güncelleyicisini kullanır):
 // web'de yeni POS sürümü yayınlanınca sayfa sert yenilenir; App Store uygulamasında minimum sürümün altındaysa kilitlenir.

@@ -408,3 +408,23 @@ body.noanim *{transition:none!important;animation:none!important}
 :root[data-theme=dark] .logrow.bad{background:#3a2420;border-color:#7a3a33;color:var(--ink)}
 :root[data-theme=dark] .pg-n,:root[data-theme=dark] .logrow .av,:root[data-theme=dark] .chip .n,:root[data-theme=dark] .pkl-chip .n,:root[data-theme=dark] .pkl-src,:root[data-theme=dark] code.k{background:#2a3a33;color:var(--ink)}
 :root[data-theme=dark] .pkl-chip{background:var(--card);color:var(--ink);border-color:var(--line)}
+
+/* Telefona sığdırma (0.9.64): taşan tablolar yana kayar, iPhone'da giriş kutusuna dokununca yakınlaşma olmaz, kenar boşlukları güvenli */
+@media (max-width:800px){
+  html,body{overflow-x:hidden;max-width:100%}
+  input,select,textarea{font-size:16px!important;max-width:100%}
+  .main{padding-bottom:calc(14px + env(safe-area-inset-bottom,0px))}
+  .main table,.sbody table,.card table,.tbl{display:block;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .main table th,.main table td,.tbl th,.tbl td{white-space:nowrap}
+  [style*="170px 1fr 130px"]{grid-template-columns:96px 1fr 84px!important;font-size:12.5px!important}
+  [style*="grid-template-columns: 1fr 1fr"]{grid-template-columns:1fr!important}
+  .main input[style*="width"],.sbody input[style*="width"],.card input[style*="width"]{width:100%!important}
+  .btn,.tab,.chip,.icon-btn{min-height:40px}
+  .tools{flex-wrap:wrap}.tools .btn{flex:1 1 auto}
+  .modal{padding-bottom:calc(14px + env(safe-area-inset-bottom,0px))}
+  .snav2 button{white-space:nowrap}
+  img,canvas,video{max-width:100%}
+}
+@media (max-width:420px){
+  .stats{grid-template-columns:1fr 1fr}.paygrid{grid-template-columns:1fr 1fr}.cl-boxes{grid-template-columns:1fr}
+}
