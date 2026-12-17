@@ -4,19 +4,14 @@ import { h, tl, parseTL } from './util.js';
 import { toast, openModal, confirmBox, field } from './ui.js';
 import { cloudFn, cloudOn } from './cloud.js';
 import { can2 } from './auth.js';
+import { systemOf } from './gunsonu.js';
+import { go } from './main.js';
 
 const LEDGER_KINDS = {
   toptanci: 'Peşin alım (yerinde ödendi, borç oluşmaz)', vadeli: 'Vadeli alım (borç yazılır)', cari: 'Borç ödemesi (bakiyeden düşer)', acilis: 'Açılış bakiyesi (eski borç)',
   iptal_vadeli: 'Düzeltme: yanlış girilen vadeli alımı düş', iptal_cari: 'Düzeltme: yanlış girilen borç ödemesini düş', iptal_toptanci: 'Düzeltme: yanlış girilen peşin alımı düş',
 };
 const KIND_SHORT = { toptanci: 'Peşin alım', vadeli: 'Vadeli alım', cari: 'Borç ödemesi', acilis: 'Açılış', iptal_vadeli: 'Düzeltme', iptal_cari: 'Düzeltme', iptal_toptanci: 'Düzeltme' };
-const DAY_FIELDS = [
-  ['kasaNakit', 'Kasa nakit'], ['sistemNakit', 'Sistem nakit'], ['pos', 'POS cihazı kredi'], ['sistemKredi', 'Sistem kredi'],
-  ['kasaMasraf', 'Kasa günlük masrafları (elle girilen)'], ['havale', 'Havale / EFT'], ['kappKurye', 'Kapp Express kuryeden alınan nakit'],
-  ['trendyol', 'Trendyol geliri'], ['kappGelir', 'Kapp Express geliri'], ['fatura', 'Faturalar (elektrik / su / gaz)'],
-  ['personel', 'Personel avans / ödemesi'], ['ikram', 'İkram / zayi / fire'], ['birakilan', 'Ertesi güne kasada bırakılan nakit'],
-];
-const ALL_DAY_KEYS = ['kasaNakit', 'sistemNakit', 'pos', 'sistemKredi', 'kasaMasraf', 'havale', 'kappKurye', 'trendyol', 'kappGelir', 'alisveris', 'fatura', 'personel', 'ikram', 'birakilan'];
 
 const todayStr = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 const monthRange = (ym) => { const [y, m] = ym.split('-').map(Number); return [`${ym}-01`, `${ym}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`]; };
@@ -237,60 +232,47 @@ function cashDay(s, led) {
   const cafe = by('cafe'); const hasStaff = led.some((x) => x.kind === 'pAvans' || x.kind === 'pMaas'); const personelEff = hasStaff ? by('pAvans') + by('pMaas') : g('personel');
   const kasaGirilen = g('kasaNakit') > 0 ? g('kasaNakit') : g('sistemNakit'); const giderNakit = g('kasaMasraf') + personelEff;
   const nakitFark = s ? kasaGirilen + g('kasaMasraf') - g('sistemNakit') : 0; const krediFark = g('pos') - g('sistemKredi');
-  const gelir = kasaGirilen + giderNakit + g('pos') + g('havale') + g('trendyol') + g('kappGelir') + cafe; const gider = giderNakit + g('fatura');
+  const gelir = kasaGirilen + giderNakit + g('pos') + g('havale') + g('trendyol') + g('odeal') + g('kappGelir') + cafe; const gider = giderNakit + g('fatura');
   return { gelir, gider, net: gelir - gider, nakitFark, krediFark, kasaGirilen, kasaToplamNakit: kasaGirilen + g('kappKurye'), cebe: kasaGirilen + g('kappKurye'), cafe, personelEff, hasStaff, giderNakit };
 }
 const dayLed = (day) => [...(M.data.ledger || []).filter((x) => x.date === day), ...(M.data.cafe || []).filter((x) => x.date === day).map((x) => ({ kind: 'cafe', amountKurus: x.amountKurus })),
   ...(M.data.staffDays || []).filter((x) => x.date === day).flatMap((x) => [{ kind: 'pAvans', amountKurus: x.avans }, { kind: 'pMaas', amountKurus: x.maas }])];
-const kt = (k) => (k ? (k / 100).toFixed(2).replace('.', ',') : '');
+const SAVED_FIELDS = [['kasaNakit', 'Kasa nakit'], ['pos', 'POS cihazı kredi'], ['kasaMasraf', 'Kasa masrafları'], ['havale', 'Havale / EFT'], ['kappKurye', 'Kapp kurye nakit'], ['trendyol', 'Trendyol'], ['odeal', 'Ödeal'], ['kappGelir', 'Kapp geliri'], ['fatura', 'Faturalar'], ['personel', 'Personel avans/ödeme'], ['ikram', 'İkram / zayi / fire'], ['birakilan', 'Ertesi güne bırakılan nakit']];
+// Gün sonu: rakamlar yalnızca Finans > Gün Sonu formundan girilir (tek giriş yeri, çakışma olmaz).
+// Bu sekme kaydı gösterir ve POS satışlarıyla sağlamasını yapar.
 function viewDay() {
   const day = M.day; const rec = (M.data.days || []).find((x) => x.date === day);
-  const led = dayLed(day); const auto = led.some((x) => x.kind === 'pAvans' || x.kind === 'pMaas');
-  if (!M.form || M.form.day !== day) {
-    const v = {}; DAY_FIELDS.forEach(([k]) => { v[k] = rec && rec[k] ? kt(rec[k]) : ''; });
-    if (auto) { const t = led.filter((x) => x.kind === 'pAvans' || x.kind === 'pMaas').reduce((a, x) => a + x.amountKurus, 0); v.personel = t ? kt(t) : ''; }
-    M.form = { day, v, tickets: rec && rec.tickets ? String(rec.tickets) : '', note: (rec && rec.note) || '' };
-  }
-  const F = M.form; const out = h('div'); let busy = false;
-  const vals = () => { const o = {}; for (const [k] of DAY_FIELDS) { const t = String(F.v[k] || '').trim(); const x = t ? parseTL(t) : 0; if (!Number.isFinite(x) || x < 0 || x > 5e9) return null; o[k] = x; } return o; };
-  const live = () => {
-    const v = vals(); if (!v) { out.replaceChildren(h('div', { class: 'hint', style: { color: '#b3402a' } }, 'Tutarları sayı olarak yazın (örn. 12.500,50).')); return; }
-    const c = cashDay(v, led); const dif = (x) => (x === 0 ? 'Tutuyor' : x > 0 ? `Fazla ${tl(x)}` : `Açık ${tl(-x)}`); const row = (l, val, cls) => h('div', { style: { display: 'flex', justifyContent: 'space-between', padding: '4px 0', borderBottom: '1px solid #eee', color: cls } }, h('span', null, l), h('b', null, val));
-    out.replaceChildren(h('div', { class: 'card' }, h('b', null, 'Günün hesabı'),
-      row('Toplam gelir', '+ ' + tl(c.gelir), '#2f7d4f'), row('Toplam gider', '− ' + tl(c.gider), '#b3402a'), row('Günlük net (gelir − gider)', tl(c.net), c.net < 0 ? '#b3402a' : '#2f7d4f'),
-      row('Toplam kasa nakit (Kapp dahil) / cebe kalan', tl(c.cebe)), row('Cafe satışı (ayrı gelir)', tl(c.cafe)),
-      h('p', { class: 'hint' }, `Nakit farkı (kasa nakit + masraflar − sistem nakit): ${dif(c.nakitFark)} · Kredi farkı (POS − sistem kredi): ${dif(c.krediFark)}`)));
-  };
-  const inputs = DAY_FIELDS.map(([k, l]) => { const ro = k === 'personel' && auto; const i = h('input', { class: 'inp', inputmode: 'decimal', value: F.v[k], placeholder: k === 'kasaNakit' && F.v.sistemNakit ? F.v.sistemNakit : '0,00', disabled: ro || !canWrite(), oninput: (e) => { F.v[k] = e.target.value; live(); } });
-    return field(l + ' (₺)' + (ro ? ' — otomatik' : ''), i, k === 'kasaNakit' ? 'Boş bırakırsanız sistem nakit alınır.' : null); });
+  const [yy, mm, dd] = day.split('-').map(Number); const sys = systemOf(new Date(yy, mm - 1, dd).getTime());
+  const led = dayLed(day); const c = cashDay(rec, led);
+  const row = (l, v, cls) => h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: '12px', padding: '5px 0', borderBottom: '1px solid #eee', color: cls || 'inherit' } }, h('span', null, l), h('b', null, v));
+  const check = (label, saved, now) => { const ok = saved === now; return row(label, ok ? `✓ ${tl(now)}` : `⚠ Kayıt ${tl(saved)} · şimdi ${tl(now)}`, ok ? '#2f7d4f' : '#b3402a'); };
+  const dif = (x) => (x === 0 ? 'Tutuyor' : x > 0 ? `Fazla ${tl(x)}` : `Eksik ${tl(-x)}`);
   const di = h('input', { type: 'date', class: 'inp', value: day, max: todayStr(), style: { width: '170px' } });
-  di.addEventListener('change', () => { if (!di.value) return; M.day = di.value; M.form = null; const ym = di.value.slice(0, 7); if (ym !== M.ym) { M.ym = ym; load(); } else paint(); });
-  live();
+  di.addEventListener('change', () => { if (!di.value) return; M.day = di.value; const ym = di.value.slice(0, 7); if (ym !== M.ym) { M.ym = ym; load(); } else paint(); });
+  const warn = rec && (rec.sistemNakit !== sys.sistemNakit || rec.sistemKredi !== sys.sistemKredi || (rec.tickets || 0) !== sys.tickets);
   return h('div', null,
     h('div', { class: 'tools' }, di, tag(rec ? 'Kayıtlı gün' : 'Bu gün için kayıt yok'),
-      h('button', { class: 'btn sm', onclick: () => { M.day = todayStr(); M.form = null; const ym = M.day.slice(0, 7); if (ym !== M.ym) { M.ym = ym; load(); } else paint(); } }, 'Bugün')),
-    !canWrite() ? h('p', { class: 'hint' }, 'Bu bölüm salt okunurdur. Kayıt girişini yalnızca müdür/yönetici yapar.') : null,
-    h('div', { class: 'card' }, h('div', { class: 'two' }, inputs), h('div', { class: 'two' },
-      field('Adisyon sayısı', h('input', { class: 'inp', inputmode: 'numeric', value: F.tickets, disabled: !canWrite(), oninput: (e) => { F.tickets = e.target.value; } })),
-      field('Açıklama', h('input', { class: 'inp', maxlength: 300, value: F.note, disabled: !canWrite(), oninput: (e) => { F.note = e.target.value; } }))),
-    h('p', { class: 'hint' }, 'Toptancı ödemeleri bu forma yazılmaz; Toptancı sekmesinden girilir. Boş alan 0 sayılır.')),
-    out,
-    canWrite() ? h('div', { class: 'tools' },
-      h('button', { class: 'btn primary', onclick: async (ev) => {
-        if (busy) return; const v = vals(); if (!v) { toast('Tutarları sayı olarak yazın.', 'err'); return; }
-        const tk = F.tickets.trim() ? Number(F.tickets) : 0; if (!Number.isInteger(tk) || tk < 0 || tk > 100000) { toast('Adisyon sayısı tam sayı olmalı.', 'err'); return; }
-        if (day > todayStr()) { toast('Gelecek bir güne kayıt girilemez.', 'err'); return; }
-        busy = true; ev.target.disabled = true;
-        try { const all = {}; ALL_DAY_KEYS.forEach((k) => { all[k] = v[k] || 0; }); await write({ op: 'gun', date: day, values: all, tickets: tk, note: F.note }); toast('Gün sonu kaydedildi.'); await load(true); }
-        catch (e) { toast(errMsg(e), 'err'); busy = false; ev.target.disabled = false; }
-      } }, 'Kaydet'),
-      rec ? h('button', { class: 'btn danger', onclick: async () => { if (!(await confirmBox(`${trDate(day)} gün sonu kaydı silinsin mi?`, { danger: true, okText: 'Sil' }))) return; try { await write({ op: 'gunSil', date: day }); M.form = null; toast('Kayıt silindi.'); await load(); } catch (e) { toast(errMsg(e), 'err'); } } }, 'Bu günün kaydını sil') : null) : null);
+      h('button', { class: 'btn sm', onclick: () => { M.day = todayStr(); const ym = M.day.slice(0, 7); if (ym !== M.ym) { M.ym = ym; load(); } else paint(); } }, 'Bugün'),
+      h('button', { class: 'btn primary', onclick: () => go('#/dayend') }, 'Gün sonu formunu aç (Finans)')),
+    h('p', { class: 'hint' }, 'Rakamlar tek yerden, Finans → Gün Sonu formundan girilir. Burası o kaydı gösterir ve POS satışlarıyla karşılaştırır (sağlama). Kapp ve ikram/zayi alanları Club panelinden girilir.'),
+    h('div', { class: 'card' }, h('b', null, 'POS satışlarından şimdi hesaplanan'),
+      row('Nakit', tl(sys.sistemNakit)), row('Kart (Ödeal ve Trendyol hariç)', tl(sys.sistemKredi)), row('Havale / diğer', tl(sys.havale)), row('Trendyol', tl(sys.trendyol)), row('Ödeal', tl(sys.odeal)), row('Kapanan hesap', String(sys.tickets))),
+    rec ? h('div', { class: 'card' }, h('b', null, 'Gün sonu kaydı'), h('div', { class: 'hint' }, `Kaydeden: ${rec.updatedByName || '—'}${rec.note ? ' · ' + rec.note : ''}`),
+      ...SAVED_FIELDS.filter(([k]) => rec[k]).map(([k, l]) => row(l, tl(rec[k]))), SAVED_FIELDS.every(([k]) => !rec[k]) ? h('div', { class: 'hint' }, 'Kayıtta tutar yok.') : null) : null,
+    rec ? h('div', { style: { padding: '12px 14px', borderRadius: '12px', marginBottom: '12px', fontWeight: '700', fontSize: '16px', background: !warn && c.nakitFark === 0 && c.krediFark === 0 ? '#d6ecdc' : '#f5d9d3', color: !warn && c.nakitFark === 0 && c.krediFark === 0 ? '#1f6a3d' : '#9a2f1b' } },
+      !warn && c.nakitFark === 0 && c.krediFark === 0 ? '✓ Hesap tutuyor' : '⚠ Hesap tutmuyor: ' + [c.nakitFark !== 0 ? 'nakit ' + dif(c.nakitFark).toLocaleLowerCase('tr') : '', c.krediFark !== 0 ? 'kart ' + dif(c.krediFark).toLocaleLowerCase('tr') : '', warn ? 'kayıtlı sistem rakamı POS ile farklı' : ''].filter(Boolean).join(' · ')) : null,
+    rec ? h('div', { class: 'card' }, h('b', null, 'Sağlama'),
+      check('Sistem nakit', rec.sistemNakit || 0, sys.sistemNakit), check('Sistem kart', rec.sistemKredi || 0, sys.sistemKredi), (() => { const ok = (rec.tickets || 0) === sys.tickets; return row('Kapanan hesap sayısı', ok ? `✓ ${sys.tickets}` : `⚠ Kayıt ${rec.tickets || 0} · şimdi ${sys.tickets}`, ok ? '#2f7d4f' : '#b3402a'); })(),
+      row('Nakit farkı (kasa nakit + masraflar − sistem nakit)', dif(c.nakitFark), c.nakitFark < 0 ? '#b3402a' : c.nakitFark > 0 ? '#2f7d4f' : null),
+      row('Kart farkı (POS cihazı − sistem kart)', dif(c.krediFark), c.krediFark < 0 ? '#b3402a' : c.krediFark > 0 ? '#2f7d4f' : null),
+      row('Toplam gelir', tl(c.gelir) + (c.cafe ? ` (cafe satışı ${tl(c.cafe)} dahil)` : ''), '#2f7d4f'), row('Toplam gider', tl(c.gider), '#b3402a'), row('Günlük net', tl(c.net), c.net < 0 ? '#b3402a' : null),
+      warn ? h('p', { class: 'hint', style: { color: '#b3402a' } }, 'Kayıttaki sistem rakamları şimdiki POS satışlarından farklı: kayıttan sonra hesap eklenmiş, değiştirilmiş veya iptal edilmiş olabilir. Gün sonu formunu açıp tekrar kaydedin.') : null) : null);
 }
 
 // ---------- sayfa ----------
 function paint() {
   if (!root) return;
-  const TABS = [['top', 'Toptancı'], ['giris', 'Mal girişi'], ['gun', 'Gün Sonu (Gelir-Gider)']];
+  const TABS = [['top', 'Toptancı'], ['giris', 'Mal girişi'], ['gun', 'Gün Sonu Sağlama']];
   const head = h('div', { class: 'tools' }, h('h2', { style: { margin: 0, flex: 1 } }, 'Muhasebe'), monthBar(() => { M.form = null; M.day = M.ym === todayStr().slice(0, 7) ? todayStr() : monthRange(M.ym)[1]; }), h('button', { class: 'btn sm', onclick: () => load() }, '↻ Yenile'));
   const tabs = h('div', { class: 'tools' }, TABS.map(([id, l]) => h('button', { class: 'btn' + (M.tab === id ? ' primary' : ''), onclick: () => { M.tab = id; paint(); } }, l)));
   let body;

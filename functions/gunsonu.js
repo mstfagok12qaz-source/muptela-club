@@ -14,7 +14,10 @@ module.exports = (deps) => {
     const st = await staffOf(req.auth.uid);
     if (!st || !['admin', 'manager', 'cashier'].includes(st.role)) throw new HttpsError('permission-denied', 'Yetkiniz yok.');
     let c; try { c = cleanDay(req.data); } catch (e) { throw bad(e.message); }
-    await db.doc(`acctDays/${c.date}`).set({ ...c, updatedBy: st.uid, updatedByName: st.name || '', updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    const ref = db.doc(`acctDays/${c.date}`); const ex = await ref.get();
+    // Club panelinden girilen Kapp / ikram / alışveriş alanları POS kaydıyla sıfırlanmaz (çakışma olmasın).
+    if (ex.exists) { delete c.kappKurye; delete c.kappGelir; delete c.alisveris; delete c.ikram; }
+    await ref.set({ ...c, updatedBy: st.uid, updatedByName: st.name || '', updatedAt: FieldValue.serverTimestamp() }, { merge: true });
     await db.collection('auditLogs').add({ action: 'muhasebe', detail: `Gün sonu ${c.date} (POS)`, staffId: st.uid, staffName: st.name || '', createdAt: FieldValue.serverTimestamp() });
     return { ok: true };
   });

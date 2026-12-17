@@ -2,7 +2,7 @@
 import { h, tl, parseTL, dayKey, dateText } from './util.js';
 import { S, getData, mutate, logAct, payNoRev } from './store.js';
 import { toast } from './ui.js';
-import { can, staffName } from './auth.js';
+import { can, can2, staffName } from './auth.js';
 import { bizDay, shiftLabel } from './bizday.js';
 import { cloudOn, cloudFn, cloudGet } from './cloud.js';
 
@@ -39,12 +39,13 @@ export function calcDay(sys, v, c = cfg(), key = dayKey()) {
   return { kasaGirilen, giderNakit, nakitFark, krediFark, gelir, gider, netKasa: gelir - gider, gross, vat, net, cogs, fee, fixed, profit: net - cogs - fee - fixed };
 }
 
-let dayLabel = null; let form = null; let formFor = '';
+const setKids = (el, ...k) => el.replaceChildren(...k.filter(Boolean));
+let dayLabel = null; let form = null; let formFor = ''; let cloudRec = null;
 export function renderDayEnd() {
   const d = getData(); d.dayClose ||= {};
   if (!dayLabel) dayLabel = bizDay(Date.now()).label;
   const key = dayKey(dayLabel); const sys = systemOf(dayLabel); const saved = d.dayClose[key];
-  if (formFor !== key) { form = { ...(saved || {}) }; formFor = key; if (cloudOn()) cloudGet('acctDays/' + key).then((r) => { if (r && !d.dayClose[key] && formFor === key) { form = { ...r }; rerender(); } }).catch(() => {}); }
+  if (formFor !== key) { form = { ...(saved || {}) }; formFor = key; cloudRec = null; if (cloudOn()) cloudGet('acctDays/' + key).then((r) => { if (formFor !== key) return; cloudRec = r || null; if (r && !d.dayClose[key]) form = { ...r }; rerender(); }).catch(() => {}); }
   const body = h('div');
   const num = (k, label, hint) => h('label', { class: 'field' }, h('span', null, label), h('input', { class: 'inp', inputmode: 'decimal', value: form[k] ? String(form[k] / 100).replace('.', ',') : '', placeholder: hint || '', oninput: (e) => { const x = parseTL(e.target.value); form[k] = Number.isFinite(x) ? x : 0; draw(); } }));
   const row = (l, v, cls) => h('div', { class: 'setrow' }, h('span', null, l), h('b', { style: cls ? { color: cls } : null }, v));
@@ -52,7 +53,13 @@ export function renderDayEnd() {
   const sum = h('div', { class: 'card' });
   function draw() {
     const r = calcDay(sys, form, cfg(), key);
-    sum.replaceChildren(h('b', null, 'Günün hesabı'),
+    const tut = r.nakitFark === 0 && r.krediFark === 0;
+    const why = [r.nakitFark !== 0 ? 'nakit ' + diff(r.nakitFark).toLocaleLowerCase('tr') : '', r.krediFark !== 0 ? 'kart ' + diff(r.krediFark).toLocaleLowerCase('tr') : ''].filter(Boolean).join(' · ');
+    const stale = cloudRec && (cloudRec.sistemNakit !== sys.sistemNakit || cloudRec.sistemKredi !== sys.sistemKredi || (cloudRec.tickets || 0) !== sys.tickets);
+    const mgr = can2('gunsonu_tum'); // sağlama durumunu yalnızca yöneticiler görür; kasiyer görmez
+    setKids(sum, !mgr ? null : h('div', { style: { padding: '10px 12px', borderRadius: '10px', marginBottom: '8px', fontWeight: '700', background: tut ? '#d6ecdc' : '#f5d9d3', color: tut ? '#1f6a3d' : '#9a2f1b' } }, tut ? '✓ Hesap tutuyor' : '⚠ Hesap tutmuyor: ' + why),
+      !mgr ? null : stale ? h('div', { style: { padding: '8px 12px', borderRadius: '10px', marginBottom: '8px', background: '#fbeacb', color: '#7a5410' } }, 'Muhasebe kaydındaki sistem rakamları şimdiki POS satışlarından farklı (kayıttan sonra hesap eklenmiş/değişmiş olabilir). Kaydet\'e basarak güncelleyin.') : (cloudRec ? h('div', { style: { padding: '8px 12px', borderRadius: '10px', marginBottom: '8px', background: '#d6ecdc', color: '#1f6a3d' } }, '✓ Muhasebe kaydı POS satışlarıyla uyumlu') : null),
+      h('b', null, 'Günün hesabı'),
       row('Kasada olması gereken nakit (sistem nakit − masraf)', tl(sys.sistemNakit - (form.kasaMasraf || 0))),
       row('Nakit farkı', diff(r.nakitFark), r.nakitFark < 0 ? '#d33' : r.nakitFark > 0 ? '#2e9e63' : null),
       row('Kart farkı (POS cihazı − sistem kart)', diff(r.krediFark), r.krediFark < 0 ? '#d33' : r.krediFark > 0 ? '#2e9e63' : null),
