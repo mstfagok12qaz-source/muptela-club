@@ -131,12 +131,13 @@ function entryModal(sup0, kind0) {
       pr ? h('div', { class: 'two' },
         field(`Miktar (${pr.unit})`, h('input', { class: 'inp', inputmode: 'decimal', value: f.qty, placeholder: '0', oninput: (e) => { f.qty = e.target.value; recalc(); } })),
         field('Birim fiyat (₺)', h('input', { class: 'inp', inputmode: 'decimal', value: f.price, oninput: (e) => { f.price = e.target.value; recalc(); } }))) : null) : null;
+    const noProd = purchase() && f.sid && !ps.length ? h('div', { class: 'hint', style: { marginBottom: '10px' } }, 'Bu toptancıya tanımlı ürün yok. Ürünle girmek (miktar × fiyat) için önce ürün tanımlayın: ', h('button', { class: 'btn sm', onclick: () => { const sp = all.find((x) => x.id === f.sid); mo.close(); productModal(sp); } }, 'Ürün tanımla'), ' Ürün seçmeden doğrudan tutar da girebilirsiniz.') : null;
     body.replaceChildren(...[
       h('div', { class: 'two' }, field('Toptancı', supSel), field('Tarih', dateI)),
       field('Hareket türü', kindSel),
       h('p', { class: 'hint' }, f.kind === 'cari' ? 'Toptancıya olan borcunuzdan düşer.' : f.kind === 'vadeli' ? 'Toptancıya borcunuzu artırır.' : f.kind === 'toptanci' ? 'Ürün alırken yerinde ödendi; borç bakiyesi DEĞİŞMEZ. Eski borcu ödüyorsanız "Borç ödemesi" seçin.' : ''),
       f.kind.startsWith('iptal_') ? h('p', { class: 'hint', style: { color: 'var(--red,#c0392b)' } }, 'Düzeltmeyi, düzeltilen kaydın kendi tarihiyle girin. Başka günün tarihiyle girerseniz o günün toplamı eksiye düşebilir.') : null,
-      prodBlock,
+      prodBlock, noProd,
       field('Tutar (₺)', amtI, null), amountHint(amtI),
       field('Not', noteI)].filter(Boolean));
   };
@@ -220,8 +221,8 @@ function viewEntries() {
   const ST = { toptanci: 'Peşin', vadeli: 'Borç', cari: 'Borç ödemesi' };
   return h('div', null,
     h('div', { class: 'tools' },
-      sel([['', 'Tüm toptancılar'], ...list.map((s) => [s.id, s.name])], M.sid, (v) => { M.sid = v; paint(); }),
-      sel([['', 'Tüm durumlar'], ['odendi', 'Peşin alım'], ['vadeli', 'Vadeli alım (borç)'], ['cari', 'Borç ödemesi']], M.stat, (v) => { M.stat = v; paint(); }),
+      (() => { const e = sel([['', 'Tüm toptancılar'], ...list.map((s) => [s.id, s.name])], M.sid, (v) => { M.sid = v; paint(); }); e.style.width = 'auto'; e.style.minWidth = '200px'; return e; })(),
+      (() => { const e = sel([['', 'Tüm durumlar'], ['odendi', 'Peşin alım'], ['vadeli', 'Vadeli alım (borç)'], ['cari', 'Borç ödemesi']], M.stat, (v) => { M.stat = v; paint(); }); e.style.width = 'auto'; e.style.minWidth = '180px'; return e; })(),
       canWrite() ? h('button', { class: 'btn primary', onclick: () => entryModal(null, 'vadeli') }, '+ Mal girişi') : null),
     rows.length ? h('table', { class: 'tbl' }, h('thead', null, h('tr', null, ['Tarih', 'Toptancı', 'Ürün / not', 'Durum', 'Tutar'].map((x, i) => h('th', { style: i === 4 ? { textAlign: 'right' } : null }, x)))),
       h('tbody', null, rows.map((x) => h('tr', null, h('td', null, trDate(x.date)), h('td', null, x.supplier),
