@@ -48,8 +48,38 @@ const mq = window.matchMedia('(max-width: 800px)');
 export const isMobile = () => mq.matches;
 let navOpen = lsGet('pos_nav') !== '0';
 // Web/iPhone sürümünde elle güncellenir (Windows'ta kurulu programın gerçek sürümü gelir).
-const WEB_VER = '0.9.59';
+const WEB_VER = '0.9.60';
 let appVer = isNative ? '' : WEB_VER;
+// Sürüm bekçisi (yalnızca web/iPhone sürümü; Windows programı kendi güncelleyicisini kullanır):
+// web'de yeni POS sürümü yayınlanınca sayfa sert yenilenir; App Store uygulamasında minimum sürümün altındaysa kilitlenir.
+if (!isNative) {
+  const capN = () => !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+  const cmpV = (a, b) => { const x = String(a).split('.').map(Number); const y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d; } return 0; };
+  const verCheck = async () => {
+    try {
+      const base = capN() ? 'https://muptela-clup.web.app' : '';
+      const r = await fetch(base + '/version.json?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return; const v = await r.json();
+      if (capN()) {
+        if (v.minPos && cmpV(WEB_VER, v.minPos) < 0 && !document.getElementById('verblock')) {
+          const d = document.createElement('div'); d.id = 'verblock';
+          d.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:#0d2a1f;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:28px;text-align:center;font:600 16px sans-serif';
+          d.innerHTML = '<div style="font-size:44px">⬆️</div><h2 style="margin:0">Yeni sürüm mevcut</h2><p style="max-width:320px;margin:0;opacity:.9">Devam etmek için lütfen uygulamayı güncelleyin.</p>';
+          const b = document.createElement('button'); b.textContent = 'Güncelle'; b.style.cssText = 'padding:12px 32px;border-radius:12px;border:0;font:700 16px sans-serif;background:#e8d9a8;color:#0d2a1f'; b.onclick = () => { location.href = v.iosUrl || 'itms-apps://apps.apple.com/app/id6842692248'; }; d.appendChild(b); document.body.appendChild(d);
+        }
+        return;
+      }
+      if (v.pos && v.pos !== WEB_VER) {
+        const n = Number(sessionStorage.getItem('pos_reload') || 0); const last = Number(sessionStorage.getItem('pos_reload_at') || 0);
+        if (Date.now() - last < 60000 && n >= 2) return;
+        sessionStorage.setItem('pos_reload', String(Date.now() - last < 60000 ? n + 1 : 1)); sessionStorage.setItem('pos_reload_at', String(Date.now()));
+        try { const k = await caches.keys(); await Promise.all(k.map((x) => caches.delete(x))); } catch { /* yok say */ }
+        location.reload();
+      }
+    } catch { /* ağ yok: sessiz */ }
+  };
+  setTimeout(verCheck, 3000); setInterval(verCheck, 5 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') verCheck(); });
+}
 if (isNative) appInfo().then((i) => { appVer = (i && i.version) || ''; render(); }).catch(() => {});
 let updTxt = '';
 if (isNative) setInterval(() => { updStatus().then((u) => { const t = u && u.state && !['guncel', 'bekliyor', 'denetliyor', 'kapali'].includes(u.state) ? u.text : ''; if (t !== updTxt) { updTxt = t; render(); } }).catch(() => {}); }, 20000);
