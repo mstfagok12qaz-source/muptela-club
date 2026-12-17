@@ -400,3 +400,11 @@ body.noanim *{transition:none!important;animation:none!important}
   .rd-wrap h3,.card h3{font-size:1rem;margin:0 0 6px}
   .tbl td,.tbl th{padding:6px 8px;font-size:.85rem}
 }
+
+/* Karanlık mod okunabilirlik düzeltmeleri (0.9.61): koyu yeşil etiketler ve açık renkli zeminler koyu temada okunmuyordu */
+:root[data-theme=dark] .fld-l,:root[data-theme=dark] .sect,:root[data-theme=dark] .og h4{color:#E6CF8E}
+:root[data-theme=dark] .snav2 button.on{background:#3a3320;color:#f2e7c0}
+:root[data-theme=dark] .rolecard.on,:root[data-theme=dark] .cl-card.sel,:root[data-theme=dark] .logrow.focus,:root[data-theme=dark] .line.sel,:root[data-theme=dark] .notif.unread,:root[data-theme=dark] .chip.on,:root[data-theme=dark] .cl-total{background:#3a3320;color:#f2e7c0}
+:root[data-theme=dark] .logrow.bad{background:#3a2420;border-color:#7a3a33;color:var(--ink)}
+:root[data-theme=dark] .pg-n,:root[data-theme=dark] .logrow .av,:root[data-theme=dark] .chip .n,:root[data-theme=dark] .pkl-chip .n,:root[data-theme=dark] .pkl-src,:root[data-theme=dark] code.k{background:#2a3a33;color:var(--ink)}
+:root[data-theme=dark] .pkl-chip{background:var(--card);color:var(--ink);border-color:var(--line)}
