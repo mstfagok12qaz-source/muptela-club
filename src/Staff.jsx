@@ -3,10 +3,11 @@ import StaffTables, { TableAdmin } from './StaffTables.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import { Html5Qrcode } from 'html5-qrcode';
 import {
-  Timestamp, addDoc, collection, collectionGroup, deleteDoc, doc, getDocs, increment, limit, orderBy, query, serverTimestamp, setDoc,
+  Timestamp, addDoc, collection, collectionGroup, deleteDoc, doc, getDoc, getDocs, increment, limit, orderBy, query, serverTimestamp, setDoc,
   updateDoc, where, writeBatch,
 } from 'firebase/firestore';
-import { db } from './firebase.js';
+import { httpsCallable } from 'firebase/functions';
+import { db, functions } from './firebase.js';
 import {
   QR_PREFIX, SEED, audit, queuePush, birthdayNow, calcPoints, errText, isVip, ms, multiplier, normPhone, normReceipt, num, parseTL, tl,
   todayKey, trDate, trDay, validPhone,
@@ -232,6 +233,11 @@ function CustomerPanel({ id, staff, admin, settings, onClose }) {
   };
 
   const approve = (r) => r.pointsCost > c.points ? setMsg('Müşterinin puanı bu ödül için yetersiz.') : run(async () => {
+    // Paket (çoklu kullanım) ödülleri sunucuda onaylanır: puan bir kez düşer, hak paketi açılır.
+    if (r.rewardId) {
+      const rw = await getDoc(doc(db, 'rewards', r.rewardId));
+      if (rw.exists() && rw.data().pack === true) { await httpsCallable(functions, 'odulSatinAl')({ customerId: id, rewardId: r.rewardId, redemptionId: r.id }); return; }
+    }
     const b = writeBatch(db);
     const tx = doc(collection(db, 'transactions'));
     b.set(tx, { ...base, type: r.type === 'dogum_gunu' ? 'gift' : 'redeem', redemptionId: r.id, note: r.title, amountKurus: 0, points: r.pointsCost > 0 ? -r.pointsCost : 0 });

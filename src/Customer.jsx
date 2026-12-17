@@ -186,12 +186,67 @@ function CardTab({ customer, settings, redemptions, txs }) {
   );
 }
 
+// ---------- Ödül Cüzdanım: kazanılan ödül paketleri ve kalan haklar (yalnızca sunucu değiştirir) ----------
+function PackCard({ p }) {
+  const [open, setOpen] = useState(false);
+  const uses = useCol(() => (open ? query(collection(db, 'rewardPacks', p.id, 'uses'), where('customerId', '==', p.customerId)) : null), [open, p.id, p.usedCount]);
+  const total = p.totalUses || 1; const used = p.usedCount || 0; const pct = Math.round((used / total) * 100);
+  const done = p.status === 'tamamlandi'; const unit = p.unit || 'hak';
+  const exp = p.expiresAt && String(p.expiresAt) < new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Istanbul' });
+  return (
+    <article className={'wallet-card' + (done || exp ? ' done' : '')}>
+      <div className="wallet-top">
+        <div><h3>{p.title}</h3><small>{trDate(p.createdAt)} tarihinde kazanıldı{p.expiresAt ? ` · son kullanım ${p.expiresAt.split('-').reverse().join('.')}` : ''}</small></div>
+        <span className={'wallet-badge' + (done ? ' ok' : exp ? ' bad' : '')}>{done ? 'Tamamlandı' : exp ? 'Süresi doldu' : 'Aktif'}</span>
+      </div>
+      <div className="wallet-count"><b>{p.remaining}</b><span> / {total} {unit} kaldı</span></div>
+      <div className="wallet-bar"><i style={{ width: pct + '%' }} /></div>
+      <small>{used} {unit} kullanıldı{p.terms ? ` · ${p.terms}` : ''}</small>
+      <button className="link" onClick={() => setOpen(!open)}>{open ? 'Geçmişi gizle' : 'Kullanım geçmişi'}</button>
+      {open && (
+        <div className="wallet-hist">
+          {!uses ? <Spinner /> : uses.length === 0 ? <small>Henüz kullanım yok.</small> : uses.slice().sort((a, b) => ms(b.createdAt) - ms(a.createdAt)).map((u) => (
+            <div className="row" key={u.id}><div><b>{u.qty} {unit}</b><small>{trDate(u.createdAt)} · {u.staffName || 'Kasa'} onayladı</small></div><span>kalan {u.remainingAfter}</span></div>
+          ))}
+        </div>
+      )}
+    </article>
+  );
+}
+
+function Wallet({ customer, rewards }) {
+  const packs = useCol(() => query(collection(db, 'rewardPacks'), where('customerId', '==', customer.id)), [customer.id]);
+  if (packs === null) return <Spinner />;
+  const sorted = packs.slice().sort((a, b) => ms(b.createdAt) - ms(a.createdAt));
+  const active = sorted.filter((p) => p.status === 'aktif');
+  const past = sorted.filter((p) => p.status !== 'aktif');
+  const rights = active.reduce((a, p) => a + (p.remaining || 0), 0);
+  const usedAll = sorted.reduce((a, p) => a + (p.usedCount || 0), 0);
+  const next = (rewards || []).filter((r) => r.pointsCost > customer.points && !r.vipOnly).sort((a, b) => a.pointsCost - b.pointsCost)[0];
+  return (
+    <section className="wallet">
+      <h2 className="sec">Ödül Cüzdanım</h2>
+      <div className="wallet-stats">
+        <div><b>{active.length}</b><small>Aktif ödül</small></div>
+        <div><b>{rights}</b><small>Kullanılabilir hak</small></div>
+        <div><b>{usedAll}</b><small>Kullanılan hak</small></div>
+        <div><b>{past.length}</b><small>Biten ödül</small></div>
+      </div>
+      {next && <p className="hint">Bir sonraki ödül: <b>{next.title}</b> için <b>{num(next.pointsCost - customer.points)}</b> puan kaldı.</p>}
+      {active.length === 0 && <p className="empty">Şu an aktif ödülünüz yok. Aşağıdan puanınızla ödül alabilirsiniz.</p>}
+      {active.map((p) => <PackCard key={p.id} p={p} />)}
+      {past.length > 0 && <><h3 className="sec">Tamamlanan / biten ödüller</h3>{past.map((p) => <PackCard key={p.id} p={p} />)}</>}
+    </section>
+  );
+}
+
 function RewardsTab({ customer, redemptions }) {
   const rewards = useCol(() => query(collection(db, 'rewards'), where('active', '==', true)), []);
   const [msg, setMsg] = useState('');
   const [ok, setOk] = useState('');
   const vip = isVip(customer);
-  const sorted = (rewards || []).slice().sort((a, b) => a.pointsCost - b.pointsCost);
+  const todayS = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Istanbul' });
+  const sorted = (rewards || []).filter((r) => !r.expiresAt || String(r.expiresAt) >= todayS).slice().sort((a, b) => a.pointsCost - b.pointsCost);
 
   const ask = async (r) => {
     setMsg(''); setOk('');
@@ -208,6 +263,8 @@ function RewardsTab({ customer, redemptions }) {
     <>
       <h1 className="page">Ödüller</h1>
       <p className="lead">Bakiyeniz: <b>{num(customer.points)} puan</b></p>
+      <Wallet customer={customer} rewards={rewards} />
+      <h2 className="sec">Ödül kataloğu</h2>
       <Notice kind="err">{msg}</Notice><Notice kind="ok">{ok}</Notice>
       {!rewards ? <Spinner /> : sorted.length === 0 && <p className="empty">Henüz ödül tanımlanmamış.</p>}
       {sorted.map((r) => {
@@ -219,6 +276,7 @@ function RewardsTab({ customer, redemptions }) {
             <div className="reward-main">
               <h3>{r.title}</h3>
               <p>{r.description}</p>
+              {r.pack && r.totalUses > 1 && <span className="badge">{r.totalUses} {r.unit || 'hak'}</span>}
               {r.vipOnly && <span className="badge">VIP</span>}
             </div>
             <div className="reward-side">

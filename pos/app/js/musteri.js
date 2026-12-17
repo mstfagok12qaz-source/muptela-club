@@ -2,7 +2,7 @@
 // QR: kamera (BarcodeDetector) veya USB/Bluetooth okuyucu (klavye gibi yazar, Enter ile biter). Puan değişimi Club kurallarıyla işlem kaydı birlikte yazılır.
 import { h, tl, parseTL } from './util.js';
 import { toast, openModal, confirmBox, field } from './ui.js';
-import { cloudOn, cloudGet, cloudList, cloudQuery, cloudCommit, newDocId, cloudStaffInfo } from './cloud.js';
+import { cloudOn, cloudFn, cloudGet, cloudList, cloudQuery, cloudCommit, newDocId, cloudStaffInfo } from './cloud.js';
 import { can2 } from './auth.js';
 
 const QR_PREFIX = 'MUPTELA:';
@@ -44,8 +44,8 @@ export async function findCustomer(raw) {
 async function openCust(id) {
   S.busy = true; S.msg = ''; paint();
   try {
-    const [c, txs, pend, st] = await Promise.all([cloudGet('customers/' + id), cloudQuery('transactions', [['customerId', 'EQUAL', id]]), cloudQuery('redemptions', [['customerId', 'EQUAL', id], ['status', 'EQUAL', 'bekliyor']]), cloudGet('settings/main').catch(() => null)]);
-    if (!c) { S.msg = 'Üye bulunamadı.'; S.view = 'find'; } else { S.cust = c; S.ctx = { txs: txs.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).slice(0, 10), pend, pointsPerTL: (st && st.pointsPerTL) || 1 }; S.view = 'cust'; }
+    const [c, txs, pend, st, packs, rewards] = await Promise.all([cloudGet('customers/' + id), cloudQuery('transactions', [['customerId', 'EQUAL', id]]), cloudQuery('redemptions', [['customerId', 'EQUAL', id], ['status', 'EQUAL', 'bekliyor']]), cloudGet('settings/main').catch(() => null), cloudQuery('rewardPacks', [['customerId', 'EQUAL', id]]).catch(() => []), cloudList('rewards').catch(() => [])]);
+    if (!c) { S.msg = 'Üye bulunamadı.'; S.view = 'find'; } else { S.cust = c; S.ctx = { txs: txs.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).slice(0, 10), pend, packs: packs.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))), rewards, pointsPerTL: (st && st.pointsPerTL) || 1 }; S.view = 'cust'; }
   } catch (e) { S.msg = errMsg(e); }
   S.busy = false; paint();
 }
@@ -105,11 +105,108 @@ async function adjust(c, deltaStr, reason) {
 }
 async function approve(c, r) {
   if ((r.pointsCost || 0) > (c.points || 0)) return toast('Müşterinin puanı bu ödül için yetersiz.', 'err');
+  const rw = (S.ctx.rewards || []).find((x) => x.id === r.rewardId);
+  if (rw && rw.pack === true) {
+    if (!(await confirmBox(`${r.title}${r.pointsCost ? ` · -${num(r.pointsCost)} puan` : ''} onaylansın mı? (${rw.totalUses || 1} ${rw.unit || 'hak'} cüzdana eklenir)`, { okText: 'Onayla' }))) return;
+    return callPack('odulSatinAl', { customerId: c.id, rewardId: r.rewardId, redemptionId: r.id }, 'Ödül onaylandı, cüzdana eklendi.', c.id);
+  }
   if (!(await confirmBox(`${r.title}${r.pointsCost ? ` · -${num(r.pointsCost)} puan` : ''} onaylansın mı?`, { okText: 'Onayla' }))) return;
   const id = newDocId(); const s = staffNow(); const ops = [{ type: 'set', path: 'transactions/' + id, data: { ...baseTx(c), type: r.type === 'dogum_gunu' ? 'gift' : 'redeem', redemptionId: r.id, note: r.title, amountKurus: 0, points: r.pointsCost > 0 ? -r.pointsCost : 0 }, time: ['createdAt'] }];
   if (r.pointsCost > 0) ops.push({ type: 'update', path: 'customers/' + c.id, data: { lastTxId: id }, time: ['lastVisit'], inc: { points: -r.pointsCost } });
   ops.push({ type: 'update', path: 'redemptions/' + r.id, data: { status: 'onaylandi', approvedBy: s.uid, approvedByName: s.name }, time: ['approvedAt'] }, audit('odul_onay', `${c.memberNo} · ${r.title} · -${r.pointsCost || 0} puan`, c.id));
   await run(ops, 'Ödül onaylandı.', c.id);
+}
+
+
+// ---- ödül paketleri (sunucu doğrular; çift tıklama / eşzamanlı kullanım güvenli) ----
+const opIds = new Map(); // anahtar -> başarısız denemede aynı işlem kimliği (tekrar basınca çift işlem olmaz)
+const opFor = (k) => { if (!opIds.has(k)) opIds.set(k, 'o' + newDocId()); return opIds.get(k); };
+let packBusy = false;
+async function callPack(fn, data, ok, id, opKey) {
+  if (packBusy) return false; packBusy = true;
+  try { const r = await cloudFn(fn, data); if (opKey) opIds.delete(opKey); toast(ok); S.all = null; packBusy = false; await openCust(id); return r; }
+  catch (e) { packBusy = false; toast(errMsg(e), 'err'); return false; }
+}
+const packQty = {};
+function walletCard(c) {
+  const { packs, rewards } = S.ctx; const today = todayStr(); const vip = isVip(c);
+  const active = packs.filter((p) => p.status === 'aktif'); const past = packs.filter((p) => p.status !== 'aktif');
+  const packCard = (p) => {
+    const total = p.totalUses || 1; const unit = p.unit || 'hak'; const exp = p.expiresAt && String(p.expiresAt) < today; const usable = p.status === 'aktif' && !exp;
+    const q = packQty[p.id] = Math.min(Math.max(packQty[p.id] || 1, 1), Math.max(p.remaining || 1, 1));
+    const qi = h('input', { class: 'inp', inputmode: 'numeric', value: String(q), style: { width: '64px', textAlign: 'center' } });
+    const set = (v) => { const n = Math.min(Math.max(parseInt(v, 10) || 1, 1), p.remaining || 1); packQty[p.id] = n; qi.value = String(n); };
+    qi.addEventListener('change', () => set(qi.value));
+    return h('div', { class: 'card', style: { margin: '8px 0', opacity: usable ? 1 : 0.7 } },
+      h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: '8px' } }, h('div', null, h('b', null, p.title), h('div', { class: 'hint', style: { margin: 0 } }, `${dt(p.createdAt).slice(0, 10)} · ${p.usedCount || 0}/${total} ${unit} kullanıldı${p.expiresAt ? ' · son ' + p.expiresAt.split('-').reverse().join('.') : ''}${p.terms ? ' · ' + p.terms : ''}`)),
+        h('div', { style: { textAlign: 'right' } }, h('b', { style: { fontSize: '24px' } }, String(p.remaining)), h('div', { class: 'hint', style: { margin: 0 } }, `/ ${total} ${unit} kaldı`))),
+      h('div', { style: { height: '6px', background: '#eee', borderRadius: '9px', margin: '6px 0', overflow: 'hidden' } }, h('div', { style: { height: '100%', width: Math.round(((p.usedCount || 0) / total) * 100) + '%', background: '#3a5a8c' } })),
+      h('div', { class: 'tools' },
+        usable ? [h('button', { class: 'btn sm', onclick: () => set(qi.value - 1 + 0) }, '−'), qi, h('button', { class: 'btn sm', onclick: () => set(Number(qi.value) + 1) }, '+'), p.remaining > 1 ? h('button', { class: 'btn sm', onclick: () => set(p.remaining) }, 'Hepsi') : null,
+          h('button', { class: 'btn primary', onclick: async (ev) => { const n = parseInt(qi.value, 10) || 1; if (n < 1 || n > p.remaining) return toast(`Adet 1 ile ${p.remaining} arasında olmalı.`, 'err');
+            if (!(await confirmBox(`${p.title}: ${n} ${unit} kullanılsın mı? Kalan ${p.remaining - n} olacak.`, { okText: 'Kullan' }))) return; ev.target.disabled = true;
+            const ok = await callPack('odulKullan', { packId: p.id, qty: n, opId: opFor(p.id + ':' + n) }, `${n} ${unit} kullanıldı. Kalan ${p.remaining - n}.`, c.id, p.id + ':' + n); if (!ok) ev.target.disabled = false; packQty[p.id] = 1; } }, 'Kullan')]
+          : h('span', { class: 'tag' }, p.status === 'tamamlandi' ? 'Tamamlandı' : exp ? 'Süresi doldu' : 'Pasif'),
+        h('button', { class: 'btn sm', onclick: () => histModal(p) }, 'Kullanım geçmişi')));
+  };
+  const catalog = (rewards || []).filter((r) => r.pack === true && r.active === true && (!r.expiresAt || String(r.expiresAt) >= today)).sort((a, b) => a.pointsCost - b.pointsCost);
+  return h('div', { class: 'card', style: { marginTop: '10px' } }, h('b', null, 'Ödül cüzdanı'),
+    h('div', { class: 'hint' }, `${active.length} aktif ödül · ${active.reduce((a, p) => a + (p.remaining || 0), 0)} kullanılabilir hak · ${past.length} biten`),
+    active.length ? active.map(packCard) : h('div', { class: 'hint' }, 'Aktif ödül yok.'),
+    past.length ? h('details', null, h('summary', null, 'Tamamlanan / biten ödüller'), past.map(packCard)) : null,
+    h('details', { open: !active.length }, h('summary', null, 'Puanla ödül ver (kasa onayı)'),
+      catalog.length ? catalog.map((r) => { const lock = r.vipOnly && !vip; const short = (c.points || 0) < r.pointsCost;
+        return h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '6px 0' } }, h('div', null, h('b', null, r.title), h('div', { class: 'hint', style: { margin: 0 } }, `${num(r.pointsCost)} puan · ${r.totalUses || 1} ${r.unit || 'hak'}${r.vipOnly ? ' · VIP' : ''}${lock ? ' · VIP gerekir' : short ? ' · puan yetersiz' : ''}`)),
+          h('button', { class: 'btn sm primary', disabled: lock || short, onclick: async (ev) => { if (!(await confirmBox(`${r.title} için ${num(r.pointsCost)} puan düşülsün mü? (${num(c.points)} → ${num(c.points - r.pointsCost)})`, { okText: 'Onayla' }))) return; ev.target.disabled = true;
+            const ok = await callPack('odulSatinAl', { customerId: c.id, rewardId: r.id, opId: opFor('buy:' + c.id + ':' + r.id) }, 'Ödül cüzdana eklendi.', c.id, 'buy:' + c.id + ':' + r.id); if (!ok) ev.target.disabled = false; } }, 'Ver')); }) : h('div', { class: 'hint' }, 'Katalogda paket ödülü yok.')));
+}
+async function histModal(p) {
+  const body = h('div', null, h('div', { class: 'hint' }, 'Yükleniyor…')); const mo = openModal({ title: `${p.title} — kullanım geçmişi`, body, footer: [h('button', { class: 'btn', onclick: () => mo.close() }, 'Kapat')] });
+  try { const u = (await cloudList(`rewardPacks/${p.id}/uses`)).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    body.replaceChildren(h('div', { class: 'hint' }, `Alım: ${dt(p.createdAt)} · ${p.staffName || ''} onayladı`), ...(u.length ? u.map((x) => h('div', { class: 'card', style: { margin: '6px 0', display: 'flex', justifyContent: 'space-between' } }, h('div', null, h('b', null, `${x.qty} ${p.unit || 'hak'}`), h('div', { class: 'hint', style: { margin: 0 } }, `${dt(x.createdAt)} · ${x.staffName || ''} onayladı`)), h('span', null, `kalan ${x.remainingAfter}`))) : [h('div', { class: 'hint' }, 'Henüz kullanım yok.')]));
+  } catch (e) { body.replaceChildren(h('div', { style: { color: '#b3402a' } }, errMsg(e))); }
+}
+
+// ---- yönetici: ödül kataloğu + rapor ----
+const canAdmin = () => ['admin', 'manager'].includes(staffNow().role);
+function rewardModal(r) {
+  const f = { title: r.title || '', cost: r.pointsCost || '', uses: r.totalUses || 1, unit: r.unit || 'hak', money: r.costKurus ? (r.costKurus / 100).toFixed(2).replace('.', ',') : '', ver: r.costVerified === true, terms: r.terms || '', exp: r.expiresAt || '', vip: r.vipOnly === true, act: r.active !== false };
+  const inp = (k, o = {}) => h('input', { class: 'inp', value: String(f[k]), ...o, oninput: (e) => { f[k] = e.target.value; } });
+  const chk = (k, t) => h('label', { style: { display: 'flex', gap: '6px', alignItems: 'center' } }, h('input', { type: 'checkbox', checked: !!f[k], onchange: (e) => { f[k] = e.target.checked; } }), t);
+  const mo = openModal({ title: r.id ? 'Ödülü düzenle' : 'Yeni ödül', body: h('div', null,
+    h('div', { class: 'two' }, field('Ödül adı', inp('title', { maxlength: 60 })), field('Gerekli puan', inp('cost', { inputmode: 'numeric' }))),
+    h('div', { class: 'two' }, field('Toplam kullanım hakkı', inp('uses', { inputmode: 'numeric' })), field('Birim (hak / set)', inp('unit', { maxlength: 10 }))),
+    h('div', { class: 'two' }, field('Ürün maliyeti (₺, tüm paket)', inp('money', { inputmode: 'decimal', placeholder: '0,00' })), field('Son kullanım tarihi (isteğe bağlı)', h('input', { type: 'date', class: 'inp', value: f.exp, onchange: (e) => { f.exp = e.target.value; } }))),
+    field('Kullanım şartları', inp('terms', { maxlength: 300 })), chk('ver', 'Maliyet doğrulandı (faturadan / reçeteden); işaretli değilse "tahmini" sayılır'), chk('vip', 'Yalnızca VIP üyeler'), chk('act', 'Aktif (yeni kazanıma açık)'),
+    h('p', { class: 'hint' }, 'Puan / maliyet değişikliği geçmişte kazanılmış paketlere uygulanmaz.')),
+  footer: [h('button', { class: 'btn ghost', onclick: () => mo.close() }, 'Vazgeç'), h('button', { class: 'btn primary', onclick: async () => {
+    const cost = parseInt(f.cost, 10); const uses = parseInt(f.uses, 10); const money = f.money ? parseTL(f.money) : 0;
+    if (f.title.trim().length < 2) return toast('Ödül adını yazın.', 'err'); if (!Number.isInteger(cost) || cost < 0 || cost > 1000000) return toast('Gerekli puanı sayı yazın.', 'err');
+    if (!Number.isInteger(uses) || uses < 1 || uses > 1000) return toast('Kullanım hakkı 1 veya daha büyük olmalı.', 'err'); if (!Number.isFinite(money) || money < 0) return toast('Maliyeti sayı yazın.', 'err');
+    const id = r.id || 'o_' + newDocId(); const data = { title: f.title.trim().slice(0, 60), pointsCost: cost, totalUses: uses, unit: f.unit.trim() || 'hak', costKurus: money, costVerified: !!f.ver && money > 0, terms: f.terms.trim().slice(0, 300), expiresAt: f.exp || null, vipOnly: f.vip, active: f.act, pack: true, description: r.description || `${uses} ${f.unit.trim() || 'hak'}.` };
+    try { await cloudCommit([{ type: 'set', path: 'rewards/' + id, data, merge: true, time: ['updatedAt'] }, audit('odul_tanim', `${data.title} · ${cost} puan · ${uses} hak · ${data.active ? 'aktif' : 'pasif'}`, id)]); mo.close(); toast('Kaydedildi.'); S.view = 'katalog'; viewKatalogLoad(); } catch (e) { toast(errMsg(e), 'err'); } } }, 'Kaydet')] });
+}
+let K = { rows: null, rep: null, err: '' };
+async function viewKatalogLoad() { try { K.rows = await cloudList('rewards'); K.err = ''; } catch (e) { K.err = errMsg(e); } paint(); }
+async function loadReport(from, to) { K.rep = 'yukleniyor'; paint(); try { K.rep = await cloudFn('odulRapor', { from, to }); } catch (e) { K.rep = null; toast(errMsg(e), 'err'); } paint(); }
+function viewKatalog() {
+  if (!K.rows && !K.err) viewKatalogLoad();
+  const rows = (K.rows || []).slice().sort((a, b) => (b.active !== false) - (a.active !== false) || (a.pointsCost || 0) - (b.pointsCost || 0));
+  const ym = todayStr().slice(0, 7); const from = h('input', { type: 'date', class: 'inp', value: ym + '-01' }); const to = h('input', { type: 'date', class: 'inp', value: todayStr() });
+  const rep = K.rep && K.rep !== 'yukleniyor' ? K.rep : null; const t = rep && rep.toplam;
+  return h('div', null, h('div', { class: 'tools' }, h('button', { class: 'btn', onclick: () => { S.view = 'find'; paint(); } }, '‹ Geri'), h('button', { class: 'btn primary', onclick: () => rewardModal({}) }, '+ Yeni ödül'),
+    h('button', { class: 'btn', onclick: async () => { if (!(await confirmBox('Yeni ödül listesi (Türk Kahvesi Fincan, Filtre Kahve, Big Cup Waffle, 10 Çay Hediye, Dilim Tatlı + Çay, VIP Türk Kahvesi) eklensin ve yaş pasta / VIP pasta ödülleri yeni kazanıma kapatılsın mı? Geçmişte kazanılanlar etkilenmez.', { okText: 'Yükle' }))) return;
+      try { const r = await cloudFn('odulKatalog', { op: 'yukle' }); toast(`Katalog yüklendi.${r.kapatildi && r.kapatildi.length ? ' Kapatılan: ' + r.kapatildi.join(', ') : ''}`); viewKatalogLoad(); } catch (e) { toast(errMsg(e), 'err'); } } }, 'Yeni ödül listesini yükle')),
+    K.err ? h('div', { class: 'card' }, h('b', { style: { color: '#b3402a' } }, K.err)) : null, !K.rows && !K.err ? h('div', { class: 'hint' }, 'Yükleniyor…') : null,
+    rows.map((r) => h('div', { class: 'card', style: { margin: '6px 0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', opacity: r.active === false ? 0.6 : 1 } },
+      h('div', null, h('b', null, r.title), h('div', { class: 'hint', style: { margin: 0 } }, `${num(r.pointsCost)} puan · ${r.pack ? (r.totalUses || 1) + ' ' + (r.unit || 'hak') : 'eski tip (tek kullanım)'}${r.vipOnly ? ' · VIP' : ''} · ${r.active === false ? 'pasif' : 'aktif'} · maliyet: ${r.costKurus ? tl(r.costKurus) + (r.costVerified ? ' (doğrulanmış)' : ' (tahmini)') : 'eksik'}${r.expiresAt ? ' · son ' + r.expiresAt : ''}`)),
+        r.pack ? h('button', { class: 'btn sm', onclick: () => rewardModal(r) }, 'Düzenle') : h('span', { class: 'tag' }, 'eski ödül'))),
+    h('div', { class: 'card', style: { marginTop: '12px' } }, h('b', null, 'Ödül raporu'), h('div', { class: 'tools' }, from, to, h('button', { class: 'btn primary', onclick: () => loadReport(from.value, to.value) }, 'Raporu getir')),
+      K.rep === 'yukleniyor' ? h('div', { class: 'hint' }, 'Hesaplanıyor…') : null,
+      rep ? h('div', null, h('div', { class: 'hint' }, `Kazanılan ödül: ${t.kazanilan} · Kullanılan hak: ${t.kullanilanHak} · En çok seçilen: ${rep.enCokSecilen || '-'}`),
+        h('div', { class: 'hint' }, `Doğrulanmış maliyet: ${tl(t.maliyetDogrulanmis)} · Tahmini maliyet: ${tl(t.maliyetTahmini)}${t.maliyetEksikPaket ? ` · Maliyeti girilmemiş paket: ${t.maliyetEksikPaket}` : ''}`),
+        h('table', { class: 'tbl' }, h('thead', null, h('tr', null, ['Ödül', 'Kazanılan', 'Kullanılan hak', 'Tamamlanan', 'Maliyet (doğr. / tahm.)', 'Tekrar alışveriş yapan'].map((x) => h('th', null, x)))),
+          h('tbody', null, rep.rows.map((r) => h('tr', null, h('td', null, r.title), h('td', null, String(r.kazanilan)), h('td', null, `${r.kullanilanHak}/${r.toplamHak}`), h('td', null, String(r.tamamlanan)), h('td', null, `${tl(r.maliyetDogrulanmis)} / ${tl(r.maliyetTahmini)}${r.maliyetEksik ? ' · ' + r.maliyetEksik + ' eksik' : ''}`), h('td', null, `${r.tekrarAlisveris}/${r.musteri}`)))))) : null));
 }
 
 // ---- ekran ----
@@ -120,7 +217,7 @@ function viewFind() {
   setTimeout(() => { if (inputEl && inputEl.isConnected && !document.querySelector('.modal-bg')) inputEl.focus(); }, 30);
   return h('div', null,
     h('p', { class: 'hint' }, 'Müşterinin telefon numarasını yazın (11 hane tamamlanınca otomatik açılır), üye numarasını ya da adını yazın. QR için okuyucuyu bu kutu seçiliyken tutun veya "Kamerayla oku" düğmesine basın.'),
-    h('div', { class: 'tools' }, inputEl, h('button', { class: 'btn primary', onclick: () => doFind(inputEl.value) }, 'Bul'), h('button', { class: 'btn', onclick: cameraModal }, 'Kamerayla oku')),
+    h('div', { class: 'tools' }, inputEl, h('button', { class: 'btn primary', onclick: () => doFind(inputEl.value) }, 'Bul'), h('button', { class: 'btn', onclick: cameraModal }, 'Kamerayla oku'), canAdmin() ? h('button', { class: 'btn', onclick: () => { S.view = 'katalog'; K = { rows: null, rep: null, err: '' }; paint(); } }, 'Ödül kataloğu / rapor') : null),
     S.busy ? h('div', { class: 'hint' }, 'Aranıyor…') : null,
     S.msg ? h('div', { class: 'card' }, h('b', { style: { color: '#b3402a' } }, S.msg)) : null,
     S.list ? S.list.map((c) => h('div', { class: 'card', style: { marginBottom: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer' }, onclick: () => openCust(c.id) }, h('div', null, h('b', null, c.name), h('div', { class: 'hint', style: { margin: 0 } }, `${c.memberNo || ''} · ${c.phone || ''}`)), h('b', null, num(c.points) + ' puan'))) : null);
@@ -138,6 +235,7 @@ function viewCust() {
     h('div', { class: 'card' }, h('div', { style: { display: 'flex', justifyContent: 'space-between' } }, h('div', null, h('h2', { style: { margin: 0 } }, c.name || ''), h('div', { class: 'hint', style: { margin: 0 } }, `${c.memberNo || ''} · ${c.phone || ''}${c.email ? ' · ' + c.email : ''}`)), vip ? h('span', { class: 'tag' }, 'VIP') : null),
       h('div', { class: 'stats' }, stat(num(c.points), 'Puan'), stat(tl(c.totalSpentKurus), 'Toplam harcama')), vip ? h('small', null, `${c.membership.planName || ''} · ${dt(c.membership.until).slice(0, 10)} tarihine kadar`) : null),
     pend.length ? h('div', { class: 'card', style: { marginTop: '10px' } }, h('b', null, 'Onay bekleyen ödüller'), pend.map((r) => h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '6px 0' } }, h('div', null, h('b', null, r.title), h('div', { class: 'hint', style: { margin: 0 } }, `${r.pointsCost ? num(r.pointsCost) + ' puan' : 'Hediye'}${r.pointsCost > c.points ? ' · puan yetersiz' : ''}`)), h('button', { class: 'btn sm primary', disabled: r.pointsCost > c.points, onclick: () => approve(c, r) }, 'Onayla')))) : null,
+    walletCard(c),
     isAdmin ? h('div', { class: 'card', style: { marginTop: '10px' } }, h('b', null, 'Puanı düzenle'), h('p', { class: 'hint' }, 'Artırmak için 50, azaltmak için -30 yazın. Her düzeltme nedeniyle birlikte kayda geçer.'),
       h('div', { class: 'tools' }, [-100, -50, -10, 10, 50, 100].map(quick)), h('div', { class: 'two' }, field('Puan farkı', aD), field('Neden', aR)), h('button', { class: 'btn primary', onclick: () => adjust(c, aD.value, aR.value) }, 'Puanı güncelle')) : null,
     h('div', { class: 'card', style: { marginTop: '10px' } }, h('b', null, 'Alışveriş puanı ekle'), h('div', { class: 'two' }, field('Fiş tutarı (₺)', eA), field('Fiş / adisyon numarası', eR, 'Aynı fiş numarası aynı gün ikinci kez işlenemez.')), eP, h('div', null, h('button', { class: 'btn primary', onclick: () => earn(c, eA.value, eR.value, pointsPerTL) }, 'Puanı ekle'))),
@@ -146,7 +244,7 @@ function viewCust() {
 
 function paint() {
   if (!root) return;
-  const body = !cloudOn() ? h('div', { class: 'hint' }, 'Müşteri işlemleri için Müptela Club bağlantısı gerekir.') : S.view === 'cust' && S.cust ? viewCust() : viewFind();
+  const body = !cloudOn() ? h('div', { class: 'hint' }, 'Müşteri işlemleri için Müptela Club bağlantısı gerekir.') : S.view === 'cust' && S.cust ? viewCust() : S.view === 'katalog' ? viewKatalog() : viewFind();
   root.replaceChildren(h('h2', { style: { margin: '0 0 8px' } }, 'Müşteriler'), body);
 }
 export function renderMusteri() {

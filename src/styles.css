@@ -368,3 +368,19 @@ input[type=checkbox] { width: 20px; height: 20px; padding: 0; flex: none; accent
 /* POS içinde gömülü yönetim ekranı */
 .app.embed { max-width: none; min-height: 0; padding: 0; }
 .app.embed .content { padding: 12px 16px 24px; max-width: 1100px; margin: 0 auto; }
+
+/* Ödül cüzdanı */
+.wallet { margin-bottom: 18px; }
+.wallet-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 8px 0 12px; }
+.wallet-stats div { background: var(--orman); color: #fff; border-radius: 14px; padding: 10px 6px; text-align: center; display: flex; flex-direction: column; }
+.wallet-stats b { font-family: var(--serif); font-size: 24px; line-height: 1.1; }
+.wallet-stats small { font-size: 11px; opacity: .85; }
+.wallet-card { background: #fff; border: 1px solid rgba(0,0,0,.08); border-radius: 18px; padding: 14px; margin-bottom: 12px; box-shadow: 0 2px 10px rgba(0,0,0,.05); }
+.wallet-card.done { opacity: .75; }
+.wallet-top { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
+.wallet-top h3 { margin: 0; font-size: 17px; }
+.wallet-badge { font-size: 12px; padding: 3px 10px; border-radius: 999px; background: #e7f1ea; color: #2f7d4f; white-space: nowrap; }
+.wallet-badge.ok { background: #e8eefb; color: #3a5a8c; } .wallet-badge.bad { background: #fbe9e5; color: #b3402a; }
+.wallet-count { margin: 10px 0 6px; } .wallet-count b { font-family: var(--serif); font-size: 34px; color: var(--orman); } .wallet-count span { color: var(--soluk); }
+.wallet-bar { height: 8px; background: #eee; border-radius: 99px; overflow: hidden; margin-bottom: 6px; } .wallet-bar i { display: block; height: 100%; background: var(--orman); border-radius: 99px; transition: width .3s; }
+.wallet-hist { margin-top: 8px; border-top: 1px solid #eee; padding-top: 6px; }

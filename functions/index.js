@@ -823,3 +823,4 @@ exports.menuIsaretMasa = onDocumentWritten('tables/{id}', posMenuIsaret);
 Object.assign(exports, require('./kurye')({ db, onCall, HttpsError, FieldValue, staffOf, bad, onDocumentWritten, getMessaging }));
 Object.assign(exports, require('./gunsonu')({ db, onCall, HttpsError, FieldValue, staffOf, bad }));
 Object.assign(exports, require('./muhasebe')({ db, onCall, HttpsError, FieldValue, staffOf, bad }));
+Object.assign(exports, require('./oduller')({ db, onCall, HttpsError, FieldValue, staffOf, bad }));

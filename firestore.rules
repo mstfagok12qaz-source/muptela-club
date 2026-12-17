@@ -150,7 +150,8 @@ service cloud.firestore {
             && request.resource.data.amountKurus == 0
             && get(docPath('redemptions', request.resource.data.redemptionId)).data.pointsCost == -request.resource.data.points
             && get(docPath('redemptions', request.resource.data.redemptionId)).data.customerId == request.resource.data.customerId
-            && get(docPath('redemptions', request.resource.data.redemptionId)).data.status == 'bekliyor')
+            && get(docPath('redemptions', request.resource.data.redemptionId)).data.status == 'bekliyor'
+            && !isPackReward(get(docPath('redemptions', request.resource.data.redemptionId)).data.get('rewardId', null)))
           // Hediye / abonelik hakkı: puan hareketi yok.
           || (request.resource.data.type == 'gift'
             && request.resource.data.points == 0 && request.resource.data.amountKurus == 0)
@@ -176,6 +177,7 @@ service cloud.firestore {
 
       allow update: if signedIn() && (
         (isStaff() && resource.data.status == 'bekliyor' && request.resource.data.status == 'onaylandi'
+          && !isPackReward(resource.data.get('rewardId', null))
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','approvedBy','approvedByName','approvedAt']))
         || (resource.data.customerId == request.auth.uid && resource.data.status == 'bekliyor' && request.resource.data.status == 'iptal'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']))
@@ -183,6 +185,8 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Paket sistemindeki ödüller (çoklu kullanım hakkı) yalnızca sunucu fonksiyonuyla (odulSatinAl) onaylanır.
+    function isPackReward(rid) { return rid != null && exists(docPath('rewards', rid)) && get(docPath('rewards', rid)).data.get('pack', false) == true; }
     function rewardOk(d) {
       let r = get(docPath('rewards', d.rewardId)).data;
       let c = get(docPath('customers', request.auth.uid)).data;
@@ -207,6 +211,12 @@ service cloud.firestore {
 
     // ---------- İşletme verileri: giriş yapan okur, yalnızca yönetici yazar ----------
     match /rewards/{id}   { allow read: if signedIn(); allow write: if isAdmin() || isOwner(); }
+    // Ödül paketleri (çoklu kullanım hakkı): müşteri kendisininkini okur; yazma YALNIZCA sunucu (odulSatinAl / odulKullan).
+    match /rewardPacks/{id} {
+      allow read: if signedIn() && (resource.data.customerId == request.auth.uid || isViewer());
+      allow write: if false;
+      match /uses/{uid} { allow read: if signedIn() && (resource.data.customerId == request.auth.uid || isViewer()); allow write: if false; }
+    }
     match /plans/{id}     { allow read: if signedIn(); allow write: if isAdmin() || isOwner(); }
     match /campaigns/{id} { allow read: if signedIn(); allow write: if isAdmin() || isOwner(); }
     // Yazıcı ayarları (IP adresleri) yalnızca yönetici; yazıcı durumunu köprü (sunucu hesabı) yazar.
