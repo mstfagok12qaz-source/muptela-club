@@ -6,7 +6,10 @@ import { useEffect, useState } from 'react';
 // Ağ yoksa ya da dosya okunamazsa hiçbir şey yapmaz (uygulama kullanılmaya devam eder).
 const native = () => !!(typeof window !== 'undefined' && window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const cmp = (a, b) => { const x = String(a).split('.').map(Number); const y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d; } return 0; };
-const origin = () => (native() ? `https://${import.meta.env.VITE_FIREBASE_PROJECT_ID || 'muptela-clup'}.web.app` : '');
+// Pakete gömülü (iOS: capacitor://localhost) ile canlı siteyi yükleyen kabuk (Android: server.url) farklıdır:
+// gömülü olan kilitlenir, canlıyı yükleyen web gibi kendini yeniler.
+const bundled = () => native() && /^(localhost|127\.0\.0\.1)$/.test(window.location.hostname);
+const origin = () => (bundled() ? `https://${import.meta.env.VITE_FIREBASE_PROJECT_ID || 'muptela-clup'}.web.app` : '');
 
 async function hardReload() {
   try { const k = await caches.keys(); await Promise.all(k.map((x) => caches.delete(x))); } catch { /* yok say */ }
@@ -22,7 +25,7 @@ export default function UpdateGate() {
       try {
         const r = await fetch(`${origin()}/version.json?t=${Date.now()}`, { cache: 'no-store' }); if (!r.ok) return;
         const v = await r.json(); if (stop) return;
-        if (native()) { if (v.minNative && cmp(__APP_VER__, v.minNative) < 0) setBlock(v); else setBlock(null); return; }
+        if (bundled()) { if (v.minNative && cmp(__APP_VER__, v.minNative) < 0) setBlock(v); else setBlock(null); return; }
         if (v.build && v.build !== __BUILD_ID__) {
           const n = Number(sessionStorage.getItem('mp_reload') || 0); const last = Number(sessionStorage.getItem('mp_reload_at') || 0);
           if (Date.now() - last < 60000 && n >= 2) return; // döngüye girmesin

@@ -53,7 +53,7 @@ let appVer = isNative ? '' : WEB_VER;
 // Sürüm bekçisi (yalnızca web/iPhone sürümü; Windows programı kendi güncelleyicisini kullanır):
 // web'de yeni POS sürümü yayınlanınca sayfa sert yenilenir; App Store uygulamasında minimum sürümün altındaysa kilitlenir.
 if (!isNative) {
-  const capN = () => !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+  const capN = () => !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) && /^(localhost|127\.0\.0\.1)$/.test(location.hostname); // yalnızca pakete gömülü (iOS); Android canlı siteyi yükler
   const cmpV = (a, b) => { const x = String(a).split('.').map(Number); const y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d; } return 0; };
   const verCheck = async () => {
     try {
