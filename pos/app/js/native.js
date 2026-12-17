@@ -11,6 +11,8 @@ export async function saveData(data) {
   if (isNative) return N.save(data);
   try { localStorage.setItem(LS, JSON.stringify(data)); return { ok: true }; } catch (e) { return { ok: false, error: String(e) }; }
 }
+export async function updStatus() { return isNative && N.updStatus ? N.updStatus() : null; }
+export async function updCheck() { return isNative && N.updCheck ? N.updCheck() : null; }
 export async function appInfo() { return isNative ? N.info() : { version: 'tarayıcı-test', dataFile: '(tarayıcı)', platform: 'web' }; }
 export async function listPrinters() {
   if (isNative) return N.printers();

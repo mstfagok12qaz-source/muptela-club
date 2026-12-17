@@ -3,7 +3,7 @@ import { h, uid, tl, tlShort, parseTL, codeOf, clone, fileToSmallDataUrl, dataUr
 import { S, getData, mutate, logAct, replaceAll, catById, sortedMethods, printerById } from './store.js';
 import { icon, toast, openModal, confirmBox, promptBox, field, toggle } from './ui.js';
 import { GRADIENTS, PAY_KINDS, DEFAULT_RECEIPT, DEFAULT_KITCHEN, seedData } from './seed.js';
-import { listPrinters, appInfo, exportData, importDataFile, importMenu, fetchImage, isNative, autostart } from './native.js';
+import { updStatus, updCheck, listPrinters, appInfo, exportData, importDataFile, importMenu, fetchImage, isNative, autostart } from './native.js';
 import { printReceipt, testPrint, previewHtml, sampleReceiptVars, renderTemplate, htmlDoc, kitchenVars } from './print.js';
 import { go } from './main.js';
 import { MODES, realCancels, allDeletes } from './reasons.js';
@@ -58,6 +58,12 @@ function secGenel() {
   const s = S();
   const info = h('div', { class: 'card' }, h('b', null, 'Program bilgisi'), h('div', { id: 'info', style: { color: 'var(--mut)', marginTop: '6px' } }, 'Yükleniyor…'));
   appInfo().then((i) => { const e = info.querySelector('#info'); if (e) e.textContent = `Sürüm ${i.version} · Veri dosyası: ${i.dataFile}`; });
+  if (isNative) {
+    const st = h('div', { id: 'updst', style: { marginTop: '8px', fontWeight: '700' } }, '');
+    const paint = (u) => { if (u) st.textContent = u.text + (u.err ? '' : ''); };
+    updStatus().then(paint);
+    info.append(st, h('button', { class: 'btn', style: { marginTop: '8px' }, onclick: (ev) => { ev.target.disabled = true; st.textContent = 'Yeni sürüm aranıyor…'; updCheck().then((u) => { paint(u); ev.target.disabled = false; }); } }, 'Güncellemeyi şimdi denetle'));
+  }
   return [
     card('İşletme bilgileri (fişte görünür)',
       h('div', { class: 'two' }, field('İşletme adı', inp(s.business, (v) => setS('business', v.trim() || s.business))), field('Kasiyer adı (giriş zorunlu değilken)', inp(s.staffName, (v) => setS('staffName', v.trim() || 'Kasa')))),

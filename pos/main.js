@@ -15,21 +15,47 @@ const dataFile = () => path.join(app.getPath('userData'), 'pos-data.json');
 
 
 // ---------- Otomatik güncelleme (GitHub sürümleri) ----------
-// Kurulu program açılışta ve 30 dakikada bir yeni sürümü arar, arka planda indirir.
-// Kasa hizmet verirken yeniden başlatılmaz: indirme bitince sorulur; "Sonra" derseniz program kapanırken kurulur.
+// Arka planda çalışır: açılışta, 10 dakikada bir, pencere öne gelince ve internet geri gelince yeni sürümü arar.
+// İndirme bitince program 8 sn sonra kendiliğinden yeniden açılır. Her adım userData/guncelleme.log dosyasına yazılır.
+const upd = { state: 'bekliyor', text: 'Güncelleme denetimi bekleniyor', version: '', last: 0, err: '' };
+let updAu = null; let updBusy = false; let updRetry = null;
+function updLog(m) { try { fs.appendFileSync(path.join(app.getPath('userData'), 'guncelleme.log'), `${new Date().toISOString()} ${m}\n`); } catch { /* yok say */ } }
+function updSet(state, text, extra) { Object.assign(upd, { state, text }, extra || {}); updLog(`${state}: ${text}`); }
+function updCheck(manual) {
+  if (!updAu || updBusy || upd.state === 'indirildi') return Promise.resolve(upd);
+  updBusy = true; upd.last = Date.now();
+  if (manual) updSet('denetliyor', 'Yeni sürüm aranıyor…');
+  return updAu.checkForUpdates().then((r) => {
+    if (!r || !r.updateInfo || r.updateInfo.version === app.getVersion()) updSet('guncel', 'Program güncel', { err: '' });
+  }).catch((e) => {
+    const m = String((e && e.message) || e).split('\n')[0].slice(0, 160);
+    updSet('hata', 'Güncelleme denetlenemedi: ' + m, { err: m });
+    clearTimeout(updRetry); updRetry = setTimeout(() => updCheck(false), 2 * 60 * 1000); // 2 dk sonra yeniden dene
+  }).finally(() => { updBusy = false; }).then(() => upd);
+}
 function initUpdater() {
-  if (!app.isPackaged) return;
-  let au; try { au = require('electron-updater').autoUpdater; } catch { return; }
-  au.autoDownload = true; au.autoInstallOnAppQuit = true; au.logger = null;
-  au.on('update-downloaded', (info) => {
+  if (!app.isPackaged) { updSet('kapali', 'Geliştirme sürümü: otomatik güncelleme kapalı'); return; }
+  try { updAu = require('electron-updater').autoUpdater; } catch (e) { updSet('hata', 'Güncelleyici yüklenemedi'); return; }
+  updAu.autoDownload = true; updAu.autoInstallOnAppQuit = true; updAu.logger = null;
+  updAu.on('checking-for-update', () => updLog('denetleniyor'));
+  updAu.on('update-available', (info) => updSet('indiriyor', `Yeni sürüm ${info.version} indiriliyor…`, { version: String(info.version) }));
+  updAu.on('update-not-available', () => updSet('guncel', 'Program güncel', { err: '' }));
+  updAu.on('download-progress', (p) => { upd.text = `Yeni sürüm indiriliyor… %${Math.round(p.percent || 0)}`; });
+  updAu.on('error', (e) => { updLog('hata: ' + String((e && e.message) || e).split('\n')[0]); });
+  updAu.on('update-downloaded', (info) => {
+    updSet('indirildi', `Yeni sürüm ${info.version} indirildi, kuruluyor…`, { version: String(info.version) });
     // Sessiz kurulum: kurulum sihirbazı açılmaz, kurulunca program kendiliğinden yeniden açılır.
     try { if (win && !win.isDestroyed()) win.webContents.executeJavaScript(`(function(){var d=document.createElement('div');d.textContent='Yeni sürüm ${String(info.version).replace(/[^0-9.]/g, '')} kuruluyor — program birkaç saniye içinde kendiliğinden yeniden açılacak…';d.style.cssText='position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:99999;background:#0d2a1f;color:#fff;padding:12px 20px;border-radius:12px;font:700 15px sans-serif;box-shadow:0 4px 18px #0006';document.body.appendChild(d);})()`).catch(() => {}); } catch { /* yok say */ }
-    setTimeout(() => { try { au.quitAndInstall(true, true); } catch { /* yok say */ } }, 8000);
+    setTimeout(() => { try { updAu.quitAndInstall(true, true); } catch (e) { updSet('hata', 'Kurulum başlatılamadı: ' + String(e && e.message).slice(0, 120)); } }, 8000);
   });
-  au.on('error', () => { /* internet yok / sürüm bulunamadı: sessizce geç */ });
-  const check = () => { try { au.checkForUpdates().catch(() => {}); } catch { /* yok say */ } };
-  setTimeout(check, 15000); setInterval(check, 30 * 60 * 1000);
+  updLog('başladı, sürüm ' + app.getVersion());
+  setTimeout(() => updCheck(false), 15000);
+  setInterval(() => updCheck(false), 10 * 60 * 1000);
+  app.on('browser-window-focus', () => { if (Date.now() - upd.last > 3 * 60 * 1000) updCheck(false); });
+  try { require('electron').powerMonitor.on('resume', () => setTimeout(() => updCheck(false), 10000)); } catch { /* yok say */ }
 }
+ipcMain.handle('update:status', () => ({ ...upd, current: app.getVersion() }));
+ipcMain.handle('update:check', () => updCheck(true).then(() => ({ ...upd, current: app.getVersion() })));
 
 function createWindow() {
   Menu.setApplicationMenu(null);
