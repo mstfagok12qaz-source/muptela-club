@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "945197290136",
+    "project_id": "muptela-clup",
+    "storage_bucket": "muptela-clup.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:945197290136:android:0ef5e84e83f366c46876ed",
+        "android_client_info": {
+          "package_name": "com.muptela.club"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDYkkaEfXovx1wWdKZP_YEO6ad-ze1BI-w"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
