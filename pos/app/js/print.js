@@ -15,7 +15,7 @@ export function renderTemplate(tpl, ctx) {
 export function htmlDoc(body, widthMm = 80, o = {}) {
   const w = Number(widthMm) || 80;
   // Yazıcılar kağıdın tamamına basamaz (80 mm kağıtta ~72 mm): içerik bu alana sığdırılır, yoksa sağ taraf kesilir.
-  const safe = o.safeMm != null && o.safeMm !== '' ? Number(o.safeMm) : (w >= 80 ? 8 : 6);
+  const safe = o.safeMm != null && o.safeMm !== '' ? Number(o.safeMm) : (w >= 80 ? 11 : 8);
   const bw = Math.max(30, w - (Number.isFinite(safe) ? safe : 8)); const side = Number(o.sideMm) || 0; const fs = Number(o.fontPx) || 12; const bot = Number(o.bottomMm) || 0;
   body = (o.header ? o.header : '') + body + (o.footer ? o.footer : '');
   return `<!doctype html><html><head><meta charset="utf-8"><style>

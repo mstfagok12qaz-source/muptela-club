@@ -4,7 +4,7 @@ import { h, tl, parseTL } from './util.js';
 import { viewExpense, viewSales, viewStaff, invalidateExtra } from './muh2.js';
 import { toast, openModal, confirmBox, field } from './ui.js';
 import { cloudFn, cloudOn } from './cloud.js';
-import { can2 } from './auth.js';
+import { can2, currentStaff } from './auth.js';
 import { systemOf } from './gunsonu.js';
 import { go } from './main.js';
 
@@ -279,7 +279,10 @@ function viewDay() {
 // ---------- sayfa ----------
 function paint() {
   if (!root) return;
-  const TABS = [['top', 'Toptancı'], ['giris', 'Mal girişi'], ['gider', 'Alış / Gider'], ['cafe', 'Cafe satışı'], ['calisan', 'Çalışanlar'], ['gun', 'Gün Sonu Sağlama']];
+  // Kasiyer "Gün Sonu Sağlama"yı (kasa açık/fazla karşılaştırması) görmez; bunu yönetim görür.
+  const cs = currentStaff(); const hideSaglama = !!cs && cs.role === 'cashier';
+  const TABS = [['top', 'Toptancı'], ['giris', 'Mal girişi'], ['gider', 'Alış / Gider'], ['cafe', 'Cafe satışı'], ['calisan', 'Çalışanlar'], ...(hideSaglama ? [] : [['gun', 'Gün Sonu Sağlama']])];
+  if (hideSaglama && M.tab === 'gun') M.tab = 'top';
   const head = h('div', { class: 'tools' }, h('h2', { style: { margin: 0, flex: 1 } }, 'Muhasebe'), monthBar(() => { M.form = null; M.day = M.ym === todayStr().slice(0, 7) ? todayStr() : monthRange(M.ym)[1]; }), h('button', { class: 'btn sm', onclick: () => load() }, '↻ Yenile'));
   const tabs = h('div', { class: 'tools' }, TABS.map(([id, l]) => h('button', { class: 'btn' + (M.tab === id ? ' primary' : ''), onclick: () => { M.tab = id; paint(); } }, l)));
   let body;
