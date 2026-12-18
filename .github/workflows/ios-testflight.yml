@@ -1,0 +1,106 @@
+# iOS derleme + TestFlight yükleme (GitHub Actions, macOS). Codemagic'in yerine geçer.
+# Tetikleme: yalnızca "ios-*" etiketi (ör. ios-1) ya da Actions sekmesinden elle "Run workflow".
+# Gerekli Secrets (GitHub > Settings > Secrets and variables > Actions): ENV_FILE_BASE64, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8
+name: iOS TestFlight
+on:
+  push:
+    tags: ['ios-*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      BUNDLE_ID: com.muptela.club
+      TEAM_ID: KBA43UZFFD
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Xcode sürümü
+        run: xcodebuild -version && xcrun --show-sdk-version --sdk iphoneos
+
+      - name: Paketleri kur
+        run: npm ci --legacy-peer-deps
+
+      - name: Firebase ayar dosyasını (.env) oluştur
+        env:
+          ENV_FILE_BASE64: ${{ secrets.ENV_FILE_BASE64 }}
+        run: |
+          test -n "$ENV_FILE_BASE64" || (echo "ENV_FILE_BASE64 secret eksik" && exit 1)
+          printf '%s' "$ENV_FILE_BASE64" | base64 --decode > .env
+          grep -c "VITE_FIREBASE_API_KEY=" .env
+
+      - name: Web uygulamasını derle
+        run: npm run build
+
+      - name: POS'u uygulamanın içine koy (dist/pos)
+        run: node club-asama2/scripts/pos-kopyala.mjs prod
+
+      - name: iOS için sunucu adresini kaldır (dosyalar pakete gömülür)
+        run: |
+          node -e "const f='capacitor.config.json';const c=JSON.parse(require('fs').readFileSync(f));delete c.server;require('fs').writeFileSync(f,JSON.stringify(c,null,2));"
+
+      - name: Capacitor iOS senkronize
+        run: npx cap sync ios
+
+      - name: Firebase dosyası var mı
+        run: test -f ios/App/App/GoogleService-Info.plist || (echo "GoogleService-Info.plist eksik" && exit 1)
+
+      - name: App Store Connect anahtarını yaz
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          mkdir -p "$HOME/private_keys"
+          printf '%s\n' "$ASC_KEY_P8" > "$HOME/private_keys/AuthKey_${ASC_KEY_ID}.p8"
+          chmod 600 "$HOME/private_keys/AuthKey_${ASC_KEY_ID}.p8"
+
+      - name: Arşivle (imzalama otomatik, App Store Connect anahtarıyla)
+        run: |
+          BUILD_NO=$((1000 + GITHUB_RUN_NUMBER))
+          echo "Build numarası: $BUILD_NO"
+          xcodebuild archive \
+            -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$HOME/private_keys/AuthKey_${ASC_KEY_ID}.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            CURRENT_PROJECT_VERSION="$BUILD_NO" \
+            DEVELOPMENT_TEAM="$TEAM_ID"
+
+      - name: IPA oluştur ve TestFlight'a yükle
+        run: |
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>teamID</key><string>${TEAM_ID}</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>destination</key><string>upload</string>
+            <key>uploadSymbols</key><true/>
+          </dict></plist>
+          EOF
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$HOME/private_keys/AuthKey_${ASC_KEY_ID}.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+
+      - name: Anahtarı sil
+        if: always()
+        run: rm -f "$HOME/private_keys/AuthKey_${ASC_KEY_ID}.p8"
