@@ -7,6 +7,7 @@ import { printReceipt, sendKitchen } from './print.js';
 import { askPrint } from './printask.js';
 import { openPayment, closeTicket } from './payment.js';
 import { go } from './main.js';
+import { pickCariAccount } from './caripick.js';
 import { can, can2 } from './auth.js';
 import { deliveryModal, editCustomer } from './delivery.js';
 import { cancelReason, recordCancel, askReason } from './reasons.js';
@@ -252,15 +253,16 @@ async function toCari(t) {
   if (rem <= 0) { toast('Kalan tutar yok.', 'err'); return; }
   const cm = getData().payMethods.find((x) => x.kind === 'cari' && x.active !== false);
   if (!cm) { toast('Ödeme yöntemlerinde "Cari" türünde yöntem yok.', 'err'); return; }
-  const name = await promptBox({ title: 'Cariye yaz', label: `Kalan ${tl(rem)} hangi cari hesaba yazılsın?`, placeholder: 'Cari adı' });
-  if (!name || !name.trim()) return;
-  const nm = name.trim();
+  const pk = await pickCariAccount({ title: 'Cariye yaz', label: `Kalan ${tl(rem)}. Tamamını ya da bir kısmını cariye yazabilirsiniz.`, askAmount: true, maxKurus: rem, defaultKurus: rem });
+  if (!pk) return;
+  const nm = pk.name; const amt = pk.amountKurus;
   mutate((d) => {
     let c = d.cari.find((k) => k.name.toLocaleLowerCase('tr') === nm.toLocaleLowerCase('tr'));
     if (!c) { c = { id: uid(), name: nm, entries: [] }; d.cari.push(c); }
-    c.entries.push({ id: uid(), at: Date.now(), ticketNo: t.no, amountKurus: rem, lines: (t.lines || []).map((l) => ({ name: l.name, qty: l.qty, priceKurus: (l.priceKurus || 0) + (l.extraKurus || 0), note: l.note || '' })), tname: t.name || '' });
-    d.tickets.find((x) => x.id === t.id).payments.push({ id: uid(), methodId: cm.id, methodName: cm.name + ' – ' + nm, kind: 'cari', amountKurus: rem, at: Date.now() });
+    c.entries.push({ id: uid(), at: Date.now(), ticketNo: t.no, amountKurus: amt, ...(amt < rem ? { note: 'Kısmi borç (hesap toplamının bir bölümü)' } : {}), lines: (t.lines || []).map((l) => ({ name: l.name, qty: l.qty, priceKurus: (l.priceKurus || 0) + (l.extraKurus || 0), note: l.note || '' })), tname: t.name || '' });
+    d.tickets.find((x) => x.id === t.id).payments.push({ id: uid(), methodId: cm.id, methodName: cm.name + ' – ' + nm, kind: 'cari', amountKurus: amt, at: Date.now() });
   });
+  if (amt < rem) { logAct('Kısmi cari', `${t.name} → ${nm}: ${tl(amt)}`); toast(`${tl(amt)} cariye yazıldı (${nm}). Kalan ${tl(rem - amt)}.`); go(location.hash); return; }
   await sendKitchenToast(t.id);
   closeTicket(t.id);
   toast('Cariye yazıldı.'); go('#/tables');
@@ -330,9 +332,8 @@ export function renderTicket(id) {
   const toCariSel = async () => {
     const ls = selUnpaid(); if (!ls.length) { toast('Ödenmemiş ürün seçin.', 'err'); return; }
     const sum = selSum(ls);
-    const names = getData().cari.map((c) => c.name);
-    const name = await promptBox({ title: 'Seçilenleri cariye taşı', label: `${ls.map((l) => l.qty + '× ' + l.name).join(', ')} — ${tl(sum)}` + (names.length ? ' | kayıtlı: ' + names.join(', ') : ''), placeholder: 'Cari adı' });
-    if (!name || !name.trim()) return; const nm = name.trim();
+    const pk = await pickCariAccount({ title: 'Seçilenleri cariye taşı', label: `${ls.map((l) => l.qty + '× ' + l.name).join(', ')} — ${tl(sum)}`, defaultKurus: sum });
+    if (!pk) return; const nm = pk.name;
     mutate((d) => { let c = d.cari.find((k) => k.name.toLocaleLowerCase('tr') === nm.toLocaleLowerCase('tr')); if (!c) { c = { id: uid(), name: nm, entries: [] }; d.cari.push(c); }
       c.entries.push({ id: uid(), at: Date.now(), ticketNo: t.no, amountKurus: sum, note: ls.map((l) => l.qty + '× ' + l.name).join(', '), lines: ls.map((l) => ({ name: l.name, qty: l.qty, priceKurus: (l.priceKurus || 0) + (l.extraKurus || 0), note: l.note || '' })), tname: t.name || '' }); });
     logAct('Cariye taşındı', `${t.name} → ${nm}: ${ls.map((l) => l.qty + '× ' + l.name).join(', ')} (${tl(sum)})`);

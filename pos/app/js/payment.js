@@ -1,4 +1,5 @@
 // Ödeme al penceresi
+import { pickCariAccount } from './caripick.js';
 import { h, uid, tl, parseTL } from './util.js';
 import { S, getData, mutate, logAct, ticketById, ticketTotal, ticketPaid, ticketRemaining, sortedMethods, payNoRev } from './store.js';
 import { openModal, toast, promptBox } from './ui.js';
@@ -24,10 +25,9 @@ export function closeTicket(id, { change = 0 } = {}) {
 
 async function pickCari(amount, ticket) {
   const d = getData();
-  const names = d.cari.map((c) => c.name);
-  const name = await promptBox({ title: 'Cariye yaz', label: 'Cari hesap adı' + (names.length ? ' (kayıtlı: ' + names.join(', ') + ')' : ''), placeholder: 'Örn. Ahmet Bey' });
-  if (!name || !name.trim()) return null;
-  const nm = name.trim();
+  const pk = await pickCariAccount({ title: 'Cariye yaz', label: 'Tutar: ' + tl(amount) + ' — hangi cari hesaba yazılsın?', defaultKurus: amount });
+  if (!pk) return null;
+  const nm = pk.name;
   mutate((x) => {
     let c = x.cari.find((k) => k.name.toLocaleLowerCase('tr') === nm.toLocaleLowerCase('tr'));
     if (!c) { c = { id: uid(), name: nm, entries: [] }; x.cari.push(c); }

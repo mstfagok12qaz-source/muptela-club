@@ -368,6 +368,23 @@ async function cariTahsilat(c) {
     } }, 'Tahsilatı kaydet')));
   mo = openModal({ title: 'Tahsilat', body });
 }
+async function cariBorc(c) {
+  let mo;
+  const amt = h('input', { class: 'inp', inputmode: 'decimal', placeholder: 'Tutar (₺)', style: { textAlign: 'center', fontSize: '22px', fontWeight: '800' } });
+  const note = h('input', { class: 'inp', placeholder: 'Açıklama (örn. Veresiye, ek sipariş)' });
+  const save = () => {
+    const k = parseTL(amt.value); if (!(k > 0)) { toast('Geçerli tutar yazın.', 'err'); return; }
+    mutate((x) => { x.cari.find((z) => z.id === c.id).entries.push({ id: uid(), at: Date.now(), ticketNo: 0, amountKurus: k, note: note.value.trim() || 'Borç eklendi', manual: true }); });
+    logAct('Cari borç eklendi', `${c.name} · ${tl(k)}${note.value.trim() ? ' · ' + note.value.trim() : ''}`); toast('Borç eklendi.'); mo.close(); go(location.hash);
+  };
+  mo = openModal({ title: 'Borç ekle — ' + c.name, body: h('div', null, h('div', { class: 'hint', style: { textAlign: 'left' } }, 'Güncel borç: ' + tl(cariBal(c))), amt, note, h('div', { class: 'tools' }, h('button', { class: 'btn primary', onclick: save }, 'Borcu ekle'))) });
+}
+async function cariYeni() {
+  const name = await promptBox({ title: 'Yeni cari', label: 'Cari hesap adı', placeholder: 'Örn. Ahmet Bey' });
+  const nm = (name || '').trim(); if (!nm) return;
+  if (getData().cari.some((k) => k.name.toLocaleLowerCase('tr') === nm.toLocaleLowerCase('tr'))) { toast('Bu isimde cari zaten var.', 'err'); return; }
+  mutate((x) => { x.cari.push({ id: uid(), name: nm, entries: [] }); }); toast('Cari oluşturuldu.'); go(location.hash);
+}
 function cariDetail(c) {
   const d = getData(); let mo;
   const rows = [...c.entries].reverse().map((e) => {
@@ -378,18 +395,18 @@ function cariDetail(c) {
       h('div', { class: 'tools', style: { margin: 0 } }, h('b', { style: { flex: 1 } }, head), h('span', { class: 'hint', style: { margin: 0 } }, dateText(e.at) + ' ' + timeText(e.at)), h('b', { style: { color: e.amountKurus < 0 ? 'var(--green)' : 'var(--red, #b3382c)' } }, (e.amountKurus < 0 ? '−' : '+') + tl(Math.abs(e.amountKurus)))),
       lines.length ? h('table', { class: 'tbl' }, h('tbody', null, lines.map((l) => h('tr', null, h('td', null, l.qty + '×'), h('td', null, l.name + (l.note ? ' (' + l.note + ')' : '')), h('td', { style: { textAlign: 'right' } }, tl((l.priceKurus || 0) * l.qty)))))) : (e.note && e.amountKurus > 0 ? h('div', { class: 'hint', style: { textAlign: 'left' } }, e.note) : null));
   });
-  const body = h('div', null, h('div', { class: 'tools' }, h('b', { style: { flex: 1, fontSize: '18px' } }, 'Güncel borç: ' + tl(cariBal(c))), h('button', { class: 'btn primary', onclick: () => { mo.close(); cariTahsilat(c); } }, 'Tahsilat al')), rows.length ? rows : h('div', { class: 'hint' }, 'Kayıt yok.'));
+  const body = h('div', null, h('div', { class: 'tools' }, h('b', { style: { flex: 1, fontSize: '18px' } }, 'Güncel borç: ' + tl(cariBal(c))), h('button', { class: 'btn', onclick: () => { mo.close(); cariBorc(c); } }, 'Borç ekle'), h('button', { class: 'btn primary', onclick: () => { mo.close(); cariTahsilat(c); } }, 'Tahsilat al')), rows.length ? rows : h('div', { class: 'hint' }, 'Kayıt yok.'));
   mo = openModal({ title: c.name, wide: true, body });
 }
 function secCari() {
   const d = getData(); const tot = d.cari.reduce((a, c) => a + Math.max(0, cariBal(c)), 0);
   return [h('p', { class: 'lead' }, 'Cariye yazılan hesaplar burada toplanır. Bir cariye tıklayınca hangi hesapta ne alındığı görünür; tahsilat alırken nakit mi kart mı olduğunu seçersiniz.'),
-    h('div', { class: 'tools' }, h('span', { class: 'tag' }, d.cari.length + ' cari'), h('span', { class: 'tag' }, 'Toplam borç: ' + tl(tot))),
+    h('div', { class: 'tools' }, h('span', { class: 'tag' }, d.cari.length + ' cari'), h('span', { class: 'tag' }, 'Toplam borç: ' + tl(tot)), h('button', { class: 'btn primary', onclick: cariYeni }, '+ Yeni cari')),
     d.cari.length ? h('div', { class: 'tgrid', style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(210px,1fr))', gap: '12px' } }, d.cari.map((c) => { const bal = cariBal(c);
       return h('div', { class: 'card', style: { cursor: 'pointer', marginBottom: 0 }, onclick: () => cariDetail(c) },
         h('b', { style: { fontSize: '17px' } }, c.name), h('div', { class: 'hint', style: { textAlign: 'left', margin: '2px 0 8px' } }, c.entries.length + ' hareket'),
         h('div', { style: { fontSize: '22px', fontWeight: 800, color: bal > 0 ? 'var(--red, #b3382c)' : 'var(--green)' } }, tl(bal)),
-        h('div', { class: 'tools', style: { margin: '8px 0 0' } }, h('button', { class: 'btn sm', onclick: (ev) => { ev.stopPropagation(); cariTahsilat(c); } }, 'Tahsilat al'),
+        h('div', { class: 'tools', style: { margin: '8px 0 0' } }, h('button', { class: 'btn sm', onclick: (ev) => { ev.stopPropagation(); cariTahsilat(c); } }, 'Tahsilat al'), h('button', { class: 'btn sm', onclick: (ev) => { ev.stopPropagation(); cariBorc(c); } }, 'Borç ekle'),
           h('button', { class: 'btn sm danger', onclick: async (ev) => { ev.stopPropagation(); if (await confirmBox(`"${c.name}" cari kaydı silinsin mi?`, { danger: true, okText: 'Sil' })) mutate((x) => { x.cari = x.cari.filter((z) => z.id !== c.id); }); } }, 'Sil')));
     })) : h('div', { class: 'hint' }, 'Henüz cari kayıt yok.')];
 }
