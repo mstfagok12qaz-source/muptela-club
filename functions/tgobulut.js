@@ -44,7 +44,7 @@ module.exports = ({ db, onCall, HttpsError, FieldValue, staffOf, bad }) => {
 
   // Tek tur: yeni siparişleri kabul et + kaydet + bildir; iptalleri kaydet + bildir.
   async function poll(c) {
-    const r = await call(c, 'GET', '/packages', { storeId: c.storeId, packageStatuses: 'Created,Cancelled', packageModificationStartDate: Date.now() - 6 * 3600 * 1000, page: 0, size: 50 });
+    const r = await call(c, 'GET', '/packages', { storeId: c.storeId, packageStatuses: 'Created,Cancelled', packageModificationStartDate: Date.now() - 24 * 3600 * 1000, page: 0, size: 50 });
     if (!r.ok || !r.json || !Array.isArray(r.json.content)) return { ok: false, error: r.ok ? 'Beklenmeyen yanıt' : errText(r) };
     let yeni = 0; let iptal = 0;
     for (const p of r.json.content) {
@@ -58,7 +58,12 @@ module.exports = ({ db, onCall, HttpsError, FieldValue, staffOf, bad }) => {
       }
       if (p.packageStatus !== 'Created' || ex.exists) continue;
       let accepted = false; let acceptError = '';
-      if (c.autoAccept !== false) { const x = await call(c, 'PUT', '/packages/picked', null, { packageId: p.id, preparationTime: Math.max(1, +c.prepMin || 20) }); accepted = x.ok; if (!x.ok) acceptError = errText(x); }
+      if (c.autoAccept !== false) {
+        for (let k = 0; k < 3 && !accepted; k++) { // geçici hata olursa 3 kez dene (1,5 sn arayla)
+          const x = await call(c, 'PUT', '/packages/picked', null, { packageId: p.id, preparationTime: Math.max(1, +c.prepMin || 20) });
+          accepted = x.ok; if (!x.ok) { acceptError = errText(x); if (x.status >= 400 && x.status < 500 && x.status !== 429) break; await new Promise((res) => setTimeout(res, 1500)); }
+        }
+      }
       try { await ref.create({ pkg: p, accepted, acceptError, handled: false, cancelled: false, cancelHandled: true, createdAt: FieldValue.serverTimestamp() }); } catch { continue; }
       await bildir('paket_yeni', 'Yeni Trendyol siparişi', `${kod} · ${ad} · ${tl(p.totalPrice)}${accepted ? '' : ' · KABUL EDİLEMEDİ'}`);
       if (accepted) await bildir('siparis_onay', `Yeni sipariş: Trendyol ${kod}`, (p.lines || []).map((l) => `${(l.items || []).filter((i) => !i.isCancelled).length}x ${l.name}`).join(', '));

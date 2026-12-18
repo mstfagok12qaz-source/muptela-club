@@ -31,9 +31,13 @@ export async function tgoBulutTick() {
     const list = (await cloudQuery('tgoOrders', [['handled', 'EQUAL', false]]).catch(() => [])).sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
     for (const d of list) {
       if (!d.pkg) continue;
+      const fresh = await cloudQuery('tgoOrders', [['handled', 'EQUAL', false]]).then((l) => l.some((x) => x.id === d.id)).catch(() => true); // başka kasa aldıysa atla (çift fiş olmasın)
+      if (!fresh) continue;
       const id = tgo.ingest(d.pkg, !!d.accepted, d.acceptError || '', { fromCloud: true });
-      if (id) { n++; if (S().autoKitchen !== false) { try { await (await import('./print.js')).sendKitchen(id); } catch { /* yazıcı hatası: kalan satırlar yeniden denenir */ } } }
+      if (id) n++;
+      // Önce "alındı" işaretle (başka kasa tekrar almasın), sonra yazıcıya gönder
       await cloudCommit([{ type: 'update', path: 'tgoOrders/' + d.id, data: { handled: true, handledBy: me.name || me.uid }, time: ['handledAt'] }]).catch(() => {});
+      if (id && S().autoKitchen !== false) { try { await (await import('./print.js')).sendKitchen(id); } catch { /* yazıcı hatası: kalan satırlar yeniden denenir */ } }
     }
     if (n) { try { playSound('zil'); } catch { /* yok say */ } toast(n === 1 ? 'Yeni Trendyol siparişi geldi (Paket Servis).' : `${n} Trendyol siparişi alındı ve yazıcıya gönderildi.`); }
   } catch { /* sonraki turda yeniden */ } finally { busy = false; }

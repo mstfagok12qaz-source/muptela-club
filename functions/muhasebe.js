@@ -24,6 +24,7 @@ function delta(kind, a) {
   }
 }
 // Türkiye saatiyle bugünün tarihi (YYYY-MM-DD)
+const tooOld = (date) => date < new Date(Date.now() + 3 * 3600000 - 92 * 86400000).toISOString().slice(0, 10); // 92 günden eski
 function todayTR() {
   const p = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   return p;
@@ -118,6 +119,7 @@ module.exports = (deps) => {
         const date = str(d.date, 10); const kind = str(d.kind, 20);
         if (!DATE.test(date)) throw new Error('Tarih geçersiz.');
         if (date > todayTR()) throw new Error('Gelecek tarih olmaz.');
+        if (tooOld(date) && !['owner', 'admin'].includes(s.role)) throw new Error('3 aydan eski tarihe yalnızca yönetici kayıt girebilir.');
         if (!KINDS.includes(kind)) throw new Error('Hareket türü geçersiz.');
         const amount = kurus(d.amountKurus, 'Tutar'); if (amount <= 0) throw new Error('Tutar sıfırdan büyük olmalı.');
         const sid = str(d.supplierId, 60).replace(/\//g, '');
@@ -147,6 +149,7 @@ module.exports = (deps) => {
         const date = str(d.date, 10);
         if (!DATE.test(date)) throw new Error('Tarih geçersiz.');
         if (date > todayTR()) throw new Error('Gelecek bir güne kayıt girilemez.');
+        if (tooOld(date) && !['owner', 'admin'].includes(s.role)) throw new Error('3 aydan eski güne yalnızca yönetici kayıt girebilir.');
         const v = d.values || {}; const rec = { date };
         DAY_KEYS.forEach((k) => { rec[k] = kurus(v[k] || 0, k); });
         const tk = Math.round(Number(d.tickets || 0)); if (!Number.isFinite(tk) || tk < 0 || tk > 100000) throw new Error('Adisyon sayısı geçersiz.');

@@ -117,6 +117,10 @@ export async function printReceipt(t, opts = {}) {
 }
 
 // Mutfak/bar fişi: yalnızca henüz gönderilmemiş satırlar, kategoriye atanmış yazıcıya göre gruplanır.
+const recentKitchen = new Map(); // yazıcı+satır imzası -> zaman (5 sn içinde aynı fiş tekrar basılmaz)
+const lastJob = new Map();       // yazıcı -> son iş zamanı (işler arası en az 500 ms)
+const gap = async (pid) => { const w = (lastJob.get(pid) || 0) + 500 - Date.now(); if (w > 0) await new Promise((r) => setTimeout(r, w)); lastJob.set(pid, Date.now()); };
+
 export async function printKitchenNew(t, opts = {}) {
   const s = S(); const d = getData();
   const fresh = opts.all ? t.lines.filter((l) => l.qty > 0).map((l) => ({ ...l })) : t.lines.filter((l) => l.qty > (l.sentQty || 0)).map((l) => ({ ...l, qty: l.qty - (l.sentQty || 0) }));
@@ -133,7 +137,11 @@ export async function printKitchenNew(t, opts = {}) {
   const sent = []; const errors = [];
   for (const { p, lines } of groups.values()) {
     const v = kitchenVars(t, lines, s.business ? String(s.business).toLocaleUpperCase('tr') : 'MUTFAK');
+    const key = opts.all ? '' : p.id + '|' + t.id + '|' + lines.map((l) => l.lid + ':' + l.qty).join(',');
+    if (key) { for (const [k, at] of recentKitchen) if (Date.now() - at > 5000) recentKitchen.delete(k); if (recentKitchen.has(key)) { sent.push(...lines.map((l) => l.lid)); continue; } }
+    await gap(p.id);
     const r = await send(p, 'kitchen', v, s.kitchenTemplate);
+    if (r && r.ok && key) recentKitchen.set(key, Date.now());
     if (r && r.ok) sent.push(...lines.map((l) => l.lid)); else errors.push(`${p.name}: ${(r && r.error) || 'hata'}`);
   }
   return { ok: !errors.length, sent, errors };

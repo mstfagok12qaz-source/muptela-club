@@ -52,7 +52,7 @@ function cleanTicket(t) {
 // Sunucudaki kayıt (server) ile istemcinin gönderdiği (incoming) birleştirilir.
 // removed / removedPayments: istemcinin sildiği satır/ödeme kimlikleri. role: personel rolü.
 // Hata fırlatırsa { code, message } alanlı Error döner.
-function mergeTicket(server, incoming, { removed = [], removedPayments = [], role } = {}) {
+function mergeTicket(server, incoming, { removed = [], removedPayments = [], role, changed = null, expectedRev = null } = {}) {
   const fail = (code, message) => { const e = new Error(message); e.code = code; return e; };
   if (!ORDER.includes(role)) throw fail('permission-denied', 'Bu işlem için yetkiniz yok.');
   const full = FULL.includes(role);
@@ -74,8 +74,17 @@ function mergeTicket(server, incoming, { removed = [], removedPayments = [], rol
     for (const l of inc.lines) { const cur = map.get(l.lid); if (cur) map.set(l.lid, { ...cur, doneQty: Math.max(cur.doneQty || 0, Math.min(l.doneQty || 0, cur.qty)), deliveredQty: Math.max(cur.deliveredQty || 0, Math.min(l.deliveredQty || 0, cur.qty)) }); }
     return { ...base, lines: [...map.values()], rev: (base.rev || 0) + 1 };
   }
-  for (const l of inc.lines) {
-    const cur = map.get(l.lid);
+  const conflicts = [];
+  const chg = Array.isArray(changed) ? new Set(changed.map(String)) : null; // istemcinin gerçekten değiştirdiği satırlar (yoksa eski davranış)
+  const stale = server && expectedRev != null && (server.rev || 0) !== expectedRev;
+  const sameBody = (x, y) => x.qty === y.qty && x.priceKurus === y.priceKurus && (x.extraKurus || 0) === (y.extraKurus || 0) && (x.note || '') === (y.note || '') && x.name === y.name;
+  for (const l0 of inc.lines) {
+    const cur = map.get(l0.lid);
+    let l = l0;
+    if (cur && stale && chg) {
+      if (!chg.has(l0.lid)) l = { ...cur, sentQty: l0.sentQty, doneQty: l0.doneQty, deliveredQty: l0.deliveredQty }; // bu cihaz dokunmadı: başka cihazdaki değişiklik ezilmesin
+      else if (!sameBody(cur, l0)) conflicts.push(l0.lid); // iki cihaz aynı satırı değiştirdi: son gelen geçerli, istemciye bildirilir
+    }
     map.set(l.lid, cur ? { ...l, sentQty: Math.max(cur.sentQty || 0, l.sentQty || 0), doneQty: Math.max(cur.doneQty || 0, l.doneQty || 0), deliveredQty: Math.max(cur.deliveredQty || 0, l.deliveredQty || 0) } : l); // gönderilmiş/hazır/teslim adet geri alınmaz
   }
   // Garson, mutfağa gönderilmiş satırı silemez / azaltamaz.
@@ -110,7 +119,20 @@ function mergeTicket(server, incoming, { removed = [], removedPayments = [], rol
   if (reopening) { out.reopenedAt = Date.now(); delete out.reopen; }
   delete out.reopen;
   out.rev = (base.rev || 0) + 1;
+  Object.defineProperty(out, '_conflicts', { value: conflicts, enumerable: false });
   return out;
+}
+
+// Yeni eklenen menü satırlarının fiyatı menüyle uyuşuyor mu? (porsiyon: x0,5 / x1,5 serbest). Uyuşmayanların lid listesi döner.
+function priceMismatches(newLines, menu) {
+  const bad = [];
+  for (const l of newLines) {
+    if (!l.itemId || l.itemId[0] === '_') continue;
+    const m = menu.get(l.itemId); if (!m || !Number.isFinite(m.priceKurus)) continue; // menüde yok (Trendyol, Club...): doğrulanamaz
+    const ok = [m.priceKurus, Math.round(m.priceKurus * 0.5), Math.round(m.priceKurus * 1.5)];
+    if (!ok.includes(l.priceKurus)) bad.push({ lid: l.lid, name: l.name, got: l.priceKurus, want: m.priceKurus });
+  }
+  return bad;
 }
 
 module.exports = (deps) => {
@@ -122,26 +144,38 @@ module.exports = (deps) => {
     let inc; try { inc = cleanTicket(req.data && req.data.ticket); } catch (e) { throw bad(e.message); }
     const removed = Array.isArray(req.data.removed) ? req.data.removed.slice(0, 300).map((x) => str(x, 40)) : [];
     const removedPayments = Array.isArray(req.data.removedPayments) ? req.data.removedPayments.slice(0, 60).map((x) => str(x, 40)) : [];
+    const changed = Array.isArray(req.data.changed) ? req.data.changed.slice(0, 300).map((x) => str(x, 40)) : null;
+    const expectedRev = Number.isFinite(Number(req.data.expectedRev)) && req.data.expectedRev !== null ? Math.round(Number(req.data.expectedRev)) : null;
     const ref = db.doc(`posTickets/${inc.id}`);
     const out = await db.runTransaction(async (tx) => {
       const sn = await tx.get(ref);
       const server = sn.exists ? sn.data() : null;
+      // Fiyat doğrulama: yalnız YENİ eklenen menü satırları; menüde karşılığı olan ürünün fiyatı uyuşmalı.
+      const have = new Set(((server && server.lines) || []).map((l) => l.lid));
+      const fresh = inc.lines.filter((l) => !have.has(l.lid) && l.itemId && l.itemId[0] !== '_');
+      const ids = [...new Set(fresh.map((l) => l.itemId))].slice(0, 30);
+      const menu = new Map();
+      if (ids.length) { const snaps = await tx.getAll(...ids.map((i) => db.doc(`menuItems/${i}`))); snaps.forEach((m, k) => { if (m.exists) menu.set(ids[k], m.data()); }); }
+      const mism = priceMismatches(fresh, menu);
+      if (mism.length && !FULL.includes(st.role)) { const fix = new Map(mism.map((x) => [x.lid, x.want])); inc.lines.forEach((l) => { if (fix.has(l.lid)) l.priceKurus = fix.get(l.lid); }); } // garson: fiyat sunucuda menüden düzeltilir (kasiyer/müdür serbest, denetime yazılır)
       let merged;
-      try { merged = mergeTicket(server, inc, { removed, removedPayments, role: st.role }); } catch (e) { throw new HttpsError(e.code || 'failed-precondition', e.message); }
+      try { merged = mergeTicket(server, inc, { removed, removedPayments, role: st.role, changed, expectedRev }); } catch (e) { throw new HttpsError(e.code || 'failed-precondition', e.message); }
       if (!server || !server.no) {
         const cRef = db.doc('counters/pos_ticket'); const cs = await tx.get(cRef);
         merged.no = (cs.exists ? cs.data().n : 0) + 1; tx.set(cRef, { n: merged.no });
       }
       merged.staff = merged.staff || st.name || '';
       tx.set(ref, { ...merged, updatedAt: FieldValue.serverTimestamp(), updatedBy: st.uid, updatedByName: st.name || st.email || '' });
+      if (mism.length) tx.set(db.collection('auditLogs').doc(), { action: 'pos_fiyat_farki', detail: `#${merged.no} ${mism.slice(0, 5).map((x) => `${x.name}: ${(x.got / 100).toFixed(2)} (menü ${(x.want / 100).toFixed(2)})`).join('; ')}`, targetId: inc.id, staffId: st.uid, staffName: st.name || st.email || '', createdAt: FieldValue.serverTimestamp() });
       if (inc.status === 'closed' || inc.status === 'deleted') {
         tx.set(db.collection('auditLogs').doc(), { action: inc.status === 'closed' ? 'pos_hesap_kapandi' : 'pos_hesap_silindi', detail: `#${merged.no} ${merged.name} · ${(total(merged) / 100).toFixed(2)} TL${inc.cancelReason ? ' · sebep: ' + inc.cancelReason : ''}${merged.payments.some((p) => p.reason) ? ' · ' + merged.payments.filter((p) => p.reason).map((p) => p.methodName + ': ' + p.reason).join('; ') : ''}`, targetId: inc.id, staffId: st.uid, staffName: st.name || st.email || '', createdAt: FieldValue.serverTimestamp() });
       }
       return merged;
     });
-    return { ticket: out };
+    return { ticket: out, conflicts: out._conflicts || [] };
   });
   return { posKaydet };
 };
 module.exports.mergeTicket = mergeTicket;
 module.exports.cleanTicket = cleanTicket;
+module.exports.priceMismatches = priceMismatches;

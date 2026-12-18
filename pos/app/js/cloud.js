@@ -311,6 +311,7 @@ async function menuRound() {
 
 // ---------- Hesap eşitleme ----------
 const strip = (t) => JSON.stringify({ n: t.name, k: t.kind, tb: t.tableId, nt: t.note, d: t.discountKurus || 0, s: t.status, l: t.lines.map((l) => [l.lid, l.itemId, l.name, l.qty, l.priceKurus, l.extraKurus || 0, l.note || '', l.sentQty || 0, l.doneQty || 0, l.deliveredQty || 0, (l.options || []).map((o) => o.group + ':' + o.choice)]), p: t.payments.map((p) => [p.id, p.amountKurus, p.methodId]) });
+const lsigOf = (t) => Object.fromEntries(t.lines.map((l) => [l.lid, JSON.stringify([l.itemId, l.name, l.qty, l.priceKurus, l.extraKurus || 0, l.note || '', (l.options || []).map((o) => o.group + ':' + o.choice)])]));
 const metaOf = (d, id) => ((d.cloudMeta ||= {})[id] ||= { rev: 0, hash: '', lids: [], pids: [] });
 
 async function restoreFromServer(id) {
@@ -320,7 +321,7 @@ async function restoreFromServer(id) {
     if (!s || s.status === 'deleted') { if (i >= 0) x.tickets.splice(i, 1); delete x.cloudMeta[id]; return; }
     const t = { id: s.id, no: s.no, tableId: s.tableId || null, name: s.name, kind: s.kind, staff: s.staff, openedAt: s.openedAt, closedAt: s.closedAt || null, discountKurus: s.discountKurus || 0, note: s.note || '', status: s.status, lines: s.lines || [], payments: s.payments || [] };
     if (i >= 0) x.tickets[i] = t; else x.tickets.push(t);
-    x.cloudMeta[id] = { rev: s.rev, hash: strip(t), lids: t.lines.map((l) => l.lid), pids: t.payments.map((p) => p.id) };
+    x.cloudMeta[id] = { rev: s.rev, hash: strip(t), ls: lsigOf(t), lids: t.lines.map((l) => l.lid), pids: t.payments.map((p) => p.id) };
   });
 }
 
@@ -341,17 +342,19 @@ async function pushDirty() {
     const lids = t.lines.map((l) => l.lid); const pids = t.payments.map((p) => p.id);
     const removed = m ? m.lids.filter((x) => !lids.includes(x)) : []; const removedPayments = m ? m.pids.filter((x) => !pids.includes(x)) : [];
     let res;
-    try { res = await callFn('posKaydet', { ticket: t, removed, removedPayments }); } catch (e) {
+    const sigs = lsigOf(t); const changed = m && m.ls ? lids.filter((x) => m.ls[x] !== sigs[x]) : undefined; // bu cihazın gerçekten değiştirdiği satırlar
+    try { res = await callFn('posKaydet', { ticket: t, removed, removedPayments, changed, expectedRev: m && m.rev ? m.rev : undefined }); } catch (e) {
       if (e.auth) throw e;
       toast('Buluta yazılamadı: ' + e.message, 'err');
       if (/yetki|kapatılmış|silinmiş|silinemez|tamamlanmadan|Boş hesap/i.test(e.message)) await restoreFromServer(t.id); // izin verilmeyen değişiklik geri alınır; aynı hata tekrarlanmaz
       continue;
     }
     const sv = res.ticket; const now = strip(t);
+    if (res.conflicts && res.conflicts.length) toast('Bu hesap başka cihazda da değiştirilmişti: ' + res.conflicts.map((c) => (sv.lines.find((l) => l.lid === c) || {}).name || '').filter(Boolean).slice(0, 3).join(', ') + ' — son değişiklik geçerli oldu.', 'err');
     mutate((x) => {
       const cur = x.tickets.find((q) => q.id === t.id); const mm = (x.cloudMeta[t.id] ||= {});
-      mm.rev = sv.rev; mm.lids = sv.lines.map((l) => l.lid); mm.pids = sv.payments.map((p) => p.id);
-      if (cur && strip(cur) === now) { Object.assign(cur, { no: sv.no, lines: sv.lines, payments: sv.payments, discountKurus: sv.discountKurus, status: sv.status, closedAt: sv.closedAt, name: sv.name, note: sv.note }); mm.hash = strip(cur); } else mm.hash = h0; // kullanıcı bu sırada değiştirdiyse üstüne yazma
+      mm.rev = sv.rev; mm.ls = lsigOf(sv); mm.lids = sv.lines.map((l) => l.lid); mm.pids = sv.payments.map((p) => p.id);
+      if (cur && strip(cur) === now) { Object.assign(cur, { no: sv.no, lines: sv.lines, payments: sv.payments, discountKurus: sv.discountKurus, status: sv.status, closedAt: sv.closedAt, name: sv.name, note: sv.note }); mm.hash = strip(cur); } else { mm.hash = h0; mm.ls = sigs; } // kullanıcı bu sırada değiştirdiyse üstüne yazma
     }, { silent: strip(t) === strip(sv) });
   }
 }
@@ -373,7 +376,7 @@ async function pullChanges() {
       const t = { id: s.id, no: s.no, tableId: s.tableId || null, name: s.name, kind: s.kind, staff: s.staff, openedAt: s.openedAt, closedAt: s.closedAt || null, discountKurus: s.discountKurus || 0, note: s.note || '', status: s.status, lines: s.lines || [], payments: s.payments || [] };
       if (cur) for (const k of ['club', 'deliv', 'delivAt', 'courierId', 'customer', 'tgo']) if (cur[k] !== undefined) t[k] = cur[k];
       if (cur) x.tickets[i] = t; else x.tickets.push(t);
-      m.rev = s.rev; m.hash = strip(t); m.lids = t.lines.map((l) => l.lid); m.pids = t.payments.map((p) => p.id);
+      m.rev = s.rev; m.hash = strip(t); m.ls = lsigOf(t); m.lids = t.lines.map((l) => l.lid); m.pids = t.payments.map((p) => p.id);
     }
     x.cloudLastSync = lastSync;
   });
