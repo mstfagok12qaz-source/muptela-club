@@ -1,6 +1,6 @@
 // Paket Servis: müşteri kaydı, kurye atama, teslimat durumu, kurye konumu (harita).
 import { h, uid, tl, dateText, timeText, agoText } from './util.js';
-import { S, getData, mutate, logAct, newTicket, ticketTotal, ticketById } from './store.js';
+import { S, getData, mutate, logAct, newTicket, ticketTotal, ticketById, isKitchenLine } from './store.js';
 import { cancelReason, recordCancel } from './reasons.js';
 import { toast, openModal, confirmBox } from './ui.js';
 import { can2, currentStaff } from './auth.js';
@@ -96,7 +96,8 @@ export const PK = { onay: 'Onay Bekliyor', hazir: 'Hazırlanmayı Bekliyor', yol
 export function pkStatus(t) {
   if (t.deliv === 'teslim') return 'teslim'; if (t.deliv === 'yolda') return 'yolda';
   if (isTgo(t) && !t.tgo.accepted) return 'onay';
-  const allDone = t.lines.length && t.lines.every((l) => (l.doneQty || 0) >= l.qty);
+  const items = t.lines.filter((l) => isKitchenLine(t, l));
+  const allDone = items.length && items.every((l) => (l.doneQty || 0) >= l.qty);
   return t.pkReady || allDone ? 'yola' : 'hazir';
 }
 const dueSum = (t) => Math.max(0, ticketTotal(t) - t.payments.reduce((a, p) => a + p.amountKurus, 0));
@@ -122,6 +123,7 @@ export async function pkCancel(tid, after) {
   if (!can2('siparis_iptal') && !can2('paket_onay')) { toast('Bu işlem için yetkiniz yok.', 'err'); return; }
   if (!(await confirmBox('Bu paket siparişi iptal edilsin mi? Geri alınamaz.', { danger: true, okText: 'İptal et', cancelText: 'Vazgeç' }))) return;
   const reason = await cancelReason('Paket'); if (reason === null) return;
+  if (ticketById(tid)?.payments.some((p) => p.kind === 'cari')) { toast('Önce cari ödemeyi geri alın.', 'err'); return; }
   recordCancel({ what: 'Paket iptal edildi', ticket: ticketById(tid), amountKurus: ticketTotal(t), reason });
   mutate((d) => { d.tickets = d.tickets.filter((x) => x.id !== tid); });
   toast('Paket iptal edildi.'); if (after) after();

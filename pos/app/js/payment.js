@@ -1,6 +1,7 @@
 // Ödeme al penceresi
 import { pickCariAccount } from './caripick.js';
-import { h, uid, tl, parseTL } from './util.js';
+import { postPayment, reversePayment } from './ledger.js';
+import { h, tl, parseTL } from './util.js';
 import { S, getData, mutate, logAct, ticketById, ticketTotal, ticketPaid, ticketRemaining, sortedMethods, payNoRev } from './store.js';
 import { openModal, toast, promptBox } from './ui.js';
 import { printReceipt, sendKitchen } from './print.js';
@@ -12,6 +13,7 @@ import { staffName, can, currentStaff } from './auth.js';
 import { notify } from './notif.js';
 
 export function closeTicket(id, { change = 0 } = {}) {
+  if (ticketById(id)?.status !== 'open') return;
   if (S().autoKitchen) sendKitchen(id).then((r) => { if (r && r.errors && r.errors.length) toast('Mutfak fişi gönderilemedi: ' + r.errors.join('; '), 'err'); });
   { const t0 = ticketById(id); if (t0 && t0.reopenSnap != null) { const nowTot = ticketTotal(t0); const was = t0.reopenSnap; mutate((d) => { delete d.tickets.find((x) => x.id === id).reopenSnap; }, { silent: true }); if (nowTot !== was) { const f = (k) => (k / 100).toFixed(2).replace('.', ',') + ' ₺'; const lid = logAct('Geri açılan hesapta fiyat değişti', `${t0.name}: ${f(was)} → ${f(nowTot)}`); notify({ kind: 'fiyat', title: 'Geri açılan hesapta fiyat değişti', text: `${staffName()} · ${t0.name}: ${f(was)} → ${f(nowTot)}`, logId: lid }); } } }
   mutate((d) => { const t = d.tickets.find((x) => x.id === id); if (t) { const rb = t.reopenBackup; t.status = 'closed'; t.closedAt = (rb && rb.closedAt) || Date.now(); t.closedBy = (staffName() || ''); delete t.reopenBackup; delete t.reopenSig; delete t.reopenTouched; // geri açılan hesap ilk kapanış gününe yazılır, stok tekrar düşülmez
@@ -23,19 +25,6 @@ export function closeTicket(id, { change = 0 } = {}) {
   if (S().autoReceipt && t && getData().printers.some((x) => x.active !== false)) printReceipt(t, { change }).then((r) => { if (!r.ok) toast('Fiş yazdırılamadı: ' + r.error, 'err'); });
 }
 
-async function pickCari(amount, ticket) {
-  const d = getData();
-  const pk = await pickCariAccount({ title: 'Cariye yaz', label: 'Tutar: ' + tl(amount) + ' — hangi cari hesaba yazılsın?', defaultKurus: amount });
-  if (!pk) return null;
-  const nm = pk.name;
-  mutate((x) => {
-    let c = x.cari.find((k) => k.name.toLocaleLowerCase('tr') === nm.toLocaleLowerCase('tr'));
-    if (!c) { c = { id: uid(), name: nm, entries: [] }; x.cari.push(c); }
-    c.entries.push({ id: uid(), at: Date.now(), ticketNo: ticket.no, amountKurus: amount, lines: (ticket.lines || []).map((l) => ({ name: l.name, qty: l.qty, priceKurus: (l.priceKurus || 0) + (l.extraKurus || 0), note: l.note || '' })), tname: ticket.name || '' });
-  }, { silent: true });
-  return nm;
-}
-
 export function openPayment(ticketId, opts = {}) {
   let t = ticketById(ticketId);
   if (!t) return;
@@ -43,22 +32,36 @@ export function openPayment(ticketId, opts = {}) {
   const meSt = currentStaff(); const meKey = meSt ? (meSt.uid || meSt.id) : '';
   const methods = sortedMethods().filter((m) => !(Array.isArray(m.staffIds) && m.staffIds.length) || m.staffIds.includes(meKey)); // "Hangi çalışan yapabilir" kuralı
   let sel = methods[0] || null;
-  let pre = opts.amountKurus > 0 ? opts.amountKurus : 0; let payLids = Array.isArray(opts.lids) && opts.lids.length ? opts.lids.slice(0, 40) : null; // seçili ürünlerin ödemesi
+  let pre = opts.amountKurus > 0 ? opts.amountKurus : 0; let payLids = Array.isArray(opts.lids) && opts.lids.length ? opts.lids.slice() : null; // seçili ürünlerin ödemesi
   let m; let splitLeft = 0; // Böl: kaç kişi daha ödeyecek
   const body = h('div');
   const amt = h('input', { class: 'inp', inputmode: 'decimal', style: { textAlign: 'center', fontSize: '24px', fontWeight: '800' } });
 
+  let pending = false;
   async function addPay(amountKurus, change) {
-    if (!sel) return;
+    const method = sel;
+    if (!method) return;
     let cariName = '';
-    if (sel.kind === 'cari') { cariName = await pickCari(amountKurus, t); if (!cariName) return; }
+    if (method.kind === 'cari') {
+      const pk = await pickCariAccount({ title: 'Cariye yaz', label: 'Tutar: ' + tl(amountKurus) + ' — hangi cari hesaba yazılsın?', defaultKurus: amountKurus });
+      if (!pk) return;
+      cariName = pk.name;
+    }
     let reason = '';
-    const rm = sel.reasonMode || (sel.kind === 'ikram' ? 'istege' : 'yok');
-    if (rm !== 'yok') { const r = await askReason(rm, { title: sel.name + ' açıklaması', label: `${sel.name} için açıklama` }); if (r === null) return; reason = r; }
-    mutate((d) => { const x = d.tickets.find((k) => k.id === t.id); x.payments.push({ id: uid(), methodId: sel.id, methodName: sel.name + (cariName ? ' – ' + cariName : ''), kind: sel.kind, amountKurus, at: Date.now(), reason, noRevenue: payNoRev({ kind: sel.kind, noRevenue: sel.noRevenue }), ...(payLids && pre && amountKurus >= pre ? { lids: payLids } : {}) }); });
+    const rm = method.reasonMode || (method.kind === 'ikram' ? 'istege' : 'yok');
+    if (rm !== 'yok') {
+      const r = await askReason(rm, { title: method.name + ' açıklaması', label: method.name + ' için açıklama' });
+      if (r === null) return;
+      reason = r;
+    }
+    const error = postPayment(ticketId, {
+      methodId: method.id, methodName: method.name, kind: method.kind, amountKurus, reason, noRevenue: payNoRev(method),
+      ...(payLids && pre && amountKurus >= pre ? { lids: payLids } : {}),
+    }, cariName);
+    if (error) { toast(error, 'err'); m.close(); return; }
     const wasSel = !!(payLids && pre && amountKurus >= pre); pre = 0; payLids = null;
     if (splitLeft > 0) splitLeft--;
-    if (reason) logAct(sel.name + ' açıklaması', `${t.name} ${tl(amountKurus)}: ${reason}`);
+    if (reason) logAct(method.name + ' açıklaması', `${t.name} ${tl(amountKurus)}: ${reason}`);
     t = ticketById(ticketId);
     if (ticketRemaining(t) <= 0 && S().autoClose === false) { m.close(); toast('Ödeme alındı. Hesabı kapatmak için siparişte "Hesabı Kapat"a basın.'); go(location.hash); }
     else if (ticketRemaining(t) <= 0) { m.close(); closeTicket(ticketId, { change }); toast(change > 0 ? `Ödeme tamamlandı. Para üstü: ${tl(change)}` : 'Ödeme tamamlandı.'); go('#/tables'); }
@@ -66,13 +69,15 @@ export function openPayment(ticketId, opts = {}) {
     else { draw(); }
   }
 
-  function submit() {
+  async function submit() {
+    if (pending) return;
     const rem = ticketRemaining(t);
     let v = parseTL(amt.value);
     if (!(v > 0)) { toast('Geçerli bir tutar girin.', 'err'); return; }
     let change = 0;
     if (v > rem) { if (sel && sel.kind === 'nakit') { change = v - rem; v = rem; } else v = rem; }
-    addPay(v, change);
+    pending = true;
+    try { await addPay(v, change); } finally { pending = false; }
   }
 
   function draw() {
@@ -81,7 +86,12 @@ export function openPayment(ticketId, opts = {}) {
     amt.value = ((splitLeft > 0 ? Math.min(share, rem) : pre ? Math.min(pre, rem) : rem) / 100).toFixed(2).replace('.', ',');
     body.replaceChildren(
       h('div', { class: 'kv' }, h('span', null, 'Toplam'), h('b', null, tl(ticketTotal(t)))),
-      ...t.payments.map((p) => h('div', { class: 'kv', style: { color: 'var(--green)' } }, h('span', null, p.methodName + (p.reason ? ' — ' + p.reason : '')), h('span', null, tl(p.amountKurus), ' ', h('button', { class: 'btn sm', title: 'Bu ödemeyi geri al', onclick: async () => { logAct('Ödeme geri alındı (iptal sayılmaz)', `${t.name} · ${p.methodName} ${tl(p.amountKurus)}`); mutate((d) => { const x = d.tickets.find((k) => k.id === t.id); x.payments = x.payments.filter((q) => q.id !== p.id); }); t = ticketById(ticketId); draw(); } }, '↩')))),
+      ...t.payments.map((p) => h('div', { class: 'kv', style: { color: 'var(--green)' } }, h('span', null, p.methodName + (p.reason ? ' — ' + p.reason : '')), h('span', null, tl(p.amountKurus), ' ', h('button', { class: 'btn sm', title: 'Bu ödemeyi geri al', onclick: () => {
+        const error = reversePayment(ticketId, p.id);
+        if (error) { toast(error, 'err'); return; }
+        logAct('Ödeme geri alındı (iptal sayılmaz)', `${t.name} · ${p.methodName} ${tl(p.amountKurus)}`);
+        t = ticketById(ticketId); draw();
+      } }, '↩')))),
       h('div', { class: 'kv big' }, h('span', null, 'Kalan'), h('span', { 'data-rem': rem }, tl(rem))),
       h('div', { class: 'paygrid' }, methods.map((x) => h('button', { class: 'pm' + (sel && sel.id === x.id ? ' on' : ''), onclick: () => { sel = x; draw(); } }, x.name))),
       h('label', { class: 'fld' }, h('span', { class: 'fld-l' }, 'Alınan tutar'), amt),

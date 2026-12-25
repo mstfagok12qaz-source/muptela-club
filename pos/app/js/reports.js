@@ -1,4 +1,5 @@
 // Raporlar: tarih aralığına göre satış özeti, grafikler, CSV dışa aktarma
+import { isCollection } from './ledger.js';
 import { h, tl, tlShort, dayKey, dateText, timeText } from './util.js';
 import { getData, itemById, catById, ticketTotal, ticketSub, payNoRev } from './store.js';
 import { toast } from './ui.js';
@@ -71,7 +72,7 @@ function dashboard(r, R) {
   const nonCari = (R.closed || []).reduce((a, t) => a + t.payments.filter((p) => p.kind !== 'cari' && !payNoRev(p)).reduce((b, p) => b + p.amountKurus, 0), 0);
   const prevNonCari = (prev.closed || []).reduce((a, t) => a + t.payments.filter((p) => p.kind !== 'cari' && !payNoRev(p)).reduce((b, p) => b + p.amountKurus, 0), 0);
   const cariSale = (R.closed || []).reduce((a, t) => a + t.payments.filter((p) => p.kind === 'cari').reduce((b, p) => b + p.amountKurus, 0), 0);
-  const cariPaid = d.cari.reduce((a, c) => a + c.entries.filter((e) => e.amountKurus < 0 && inR(e.at)).reduce((b, e) => b - e.amountKurus, 0), 0);
+  const cariPaid = d.cari.reduce((a, c) => a + c.entries.filter((e) => isCollection(e) && inR(e.at)).reduce((b, e) => b - e.amountKurus, 0), 0);
   const open = d.tickets.filter((t) => t.status === 'open'); const openDine = open.filter((t) => t.kind !== 'paket'); const openPk = open.filter((t) => t.kind === 'paket');
   const paidOf = (l) => l.reduce((a, t) => a + t.payments.reduce((b, p) => b + p.amountKurus, 0), 0); const totOf = (l) => l.reduce((a, t) => a + ticketTotal(t), 0);
   const fin = d.finance.filter((f) => inR(f.at)); const gider = fin.filter((f) => f.type === 'gider').reduce((a, f) => a + f.amountKurus, 0); const gelir = fin.filter((f) => f.type === 'gelir').reduce((a, f) => a + f.amountKurus, 0);

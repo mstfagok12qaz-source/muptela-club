@@ -1,6 +1,6 @@
 // Çalıştır: node kurye.test.js
 const assert = require('assert');
-const { cleanAssign, nextStatus, cleanPos } = require('./kurye');
+const { cleanAssign, nextStatus, cleanPos } = require('../../functions/kurye');
 let n = 0; const ok = (m, f) => { f(); n++; console.log('✓', m); };
 const th = (f, re) => { try { f(); } catch (e) { assert.match(e.message, re); return; } assert.fail('hata bekleniyordu'); };
 ok('atama temizlenir', () => { const c = cleanAssign({ ticketId: 't/1', courierUid: 'u1', name: 'Ali', lines: ['2x Çay'], totalKurus: '5000', dueKurus: 5000 }); assert.equal(c.ticketId, 't1'); assert.equal(c.dueKurus, 5000); assert.equal(c.lat, null); });

@@ -388,9 +388,9 @@ async function cariYeni() {
 function cariDetail(c) {
   const d = getData(); let mo;
   const rows = [...c.entries].reverse().map((e) => {
-    const tk = e.ticketNo ? d.tickets.find((t) => t.no === e.ticketNo) : null;
-    const lines = e.lines || (tk ? tk.lines.map((l) => ({ name: l.name, qty: l.qty, priceKurus: (l.priceKurus || 0) + (l.extraKurus || 0), note: l.note })) : []);
-    const head = e.amountKurus < 0 ? (e.methodName ? 'Tahsilat · ' + e.methodName : 'Tahsilat') : 'Hesap #' + (e.ticketNo || '—') + (e.tname || (tk && tk.name) ? ' · ' + (e.tname || tk.name) : '');
+    const tk = e.ticketId ? d.tickets.find((t) => t.id === e.ticketId) : e.ticketNo ? d.tickets.find((t) => t.no === e.ticketNo) : null;
+    const lines = e.reversalOf ? [] : e.lines || (tk ? tk.lines.map((l) => ({ name: l.name, qty: l.qty, priceKurus: (l.priceKurus || 0) + (l.extraKurus || 0), note: l.note })) : []);
+    const head = e.reversalOf ? 'Cari borç geri alındı · #' + e.ticketNo : e.amountKurus < 0 ? (e.methodName ? 'Tahsilat · ' + e.methodName : 'Tahsilat') : 'Hesap #' + (e.ticketNo || '—') + (e.tname || (tk && tk.name) ? ' · ' + (e.tname || tk.name) : '');
     return h('div', { class: 'card', style: { marginBottom: '8px' } },
       h('div', { class: 'tools', style: { margin: 0 } }, h('b', { style: { flex: 1 } }, head), h('span', { class: 'hint', style: { margin: 0 } }, dateText(e.at) + ' ' + timeText(e.at)), h('b', { style: { color: e.amountKurus < 0 ? 'var(--green)' : 'var(--red, #b3382c)' } }, (e.amountKurus < 0 ? '−' : '+') + tl(Math.abs(e.amountKurus)))),
       lines.length ? h('table', { class: 'tbl' }, h('tbody', null, lines.map((l) => h('tr', null, h('td', null, l.qty + '×'), h('td', null, l.name + (l.note ? ' (' + l.note + ')' : '')), h('td', { style: { textAlign: 'right' } }, tl((l.priceKurus || 0) * l.qty)))))) : (e.note && e.amountKurus > 0 ? h('div', { class: 'hint', style: { textAlign: 'left' } }, e.note) : null));

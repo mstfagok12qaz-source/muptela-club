@@ -343,18 +343,20 @@ async function pushDirty() {
     const removed = m ? m.lids.filter((x) => !lids.includes(x)) : []; const removedPayments = m ? m.pids.filter((x) => !pids.includes(x)) : [];
     let res;
     const sigs = lsigOf(t); const changed = m && m.ls ? lids.filter((x) => m.ls[x] !== sigs[x]) : undefined; // bu cihazın gerçekten değiştirdiği satırlar
-    try { res = await callFn('posKaydet', { ticket: t, removed, removedPayments, changed, expectedRev: m && m.rev ? m.rev : undefined }); } catch (e) {
+    // Yetkilendirme ve ağ yanıtı beklenirken adisyon değişebilir. Gönderilen sürümü sabit tut.
+    const outbound = JSON.parse(JSON.stringify(t));
+    try { res = await callFn('posKaydet', { ticket: outbound, removed, removedPayments, changed, expectedRev: m && m.rev ? m.rev : undefined }); } catch (e) {
       if (e.auth) throw e;
       toast('Buluta yazılamadı: ' + e.message, 'err');
       if (/yetki|kapatılmış|silinmiş|silinemez|tamamlanmadan|Boş hesap/i.test(e.message)) await restoreFromServer(t.id); // izin verilmeyen değişiklik geri alınır; aynı hata tekrarlanmaz
       continue;
     }
-    const sv = res.ticket; const now = strip(t);
+    const sv = res.ticket;
     if (res.conflicts && res.conflicts.length) toast('Bu hesap başka cihazda da değiştirilmişti: ' + res.conflicts.map((c) => (sv.lines.find((l) => l.lid === c) || {}).name || '').filter(Boolean).slice(0, 3).join(', ') + ' — son değişiklik geçerli oldu.', 'err');
     mutate((x) => {
       const cur = x.tickets.find((q) => q.id === t.id); const mm = (x.cloudMeta[t.id] ||= {});
       mm.rev = sv.rev; mm.ls = lsigOf(sv); mm.lids = sv.lines.map((l) => l.lid); mm.pids = sv.payments.map((p) => p.id);
-      if (cur && strip(cur) === now) { Object.assign(cur, { no: sv.no, lines: sv.lines, payments: sv.payments, discountKurus: sv.discountKurus, status: sv.status, closedAt: sv.closedAt, name: sv.name, note: sv.note }); mm.hash = strip(cur); } else { mm.hash = h0; mm.ls = sigs; } // kullanıcı bu sırada değiştirdiyse üstüne yazma
+      if (cur && strip(cur) === h0) { Object.assign(cur, { no: sv.no, lines: sv.lines, payments: sv.payments, discountKurus: sv.discountKurus, status: sv.status, closedAt: sv.closedAt, name: sv.name, note: sv.note }); mm.hash = strip(cur); } else { mm.hash = h0; mm.ls = sigs; } // kullanıcı bu sırada değiştirdiyse üstüne yazma
     }, { silent: strip(t) === strip(sv) });
   }
 }

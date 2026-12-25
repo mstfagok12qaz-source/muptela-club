@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host",
+    "test": "node club-asama2/functions/menu.test.js && node club-asama2/functions/kurye.test.js && node --experimental-vm-modules --test tests/pos.test.mjs",
     "build": "vite build",
     "preview": "vite preview --host",
     "yayinla": "vite build && node club-asama2/scripts/pos-kopyala.mjs prod && firebase deploy --only hosting,firestore",
