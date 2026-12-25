@@ -1,6 +1,6 @@
 // Hazırlanacaklar / Teslim edilecekler ekranı (mutfak-bar ekranı)
 import { h, agoText } from './util.js';
-import { S, getData, mutate, openTickets, itemById, catById, sortedCats } from './store.js';
+import { S, getData, mutate, openTickets, isKitchenLine, itemById, catById, sortedCats } from './store.js';
 import { icon, toast } from './ui.js';
 import { go } from './main.js';
 import { timeColor } from './timecolors.js';
@@ -15,7 +15,7 @@ export const setKitchenTab = (t) => { tab = t; };
 export const kitchenTab = () => tab;
 
 export function pendingCount() {
-  return openTickets().reduce((a, t) => a + t.lines.filter((l) => l.qty - (l.doneQty || 0) > 0).length, 0);
+  return openTickets().reduce((a, t) => a + t.lines.filter((l) => isKitchenLine(t, l) && l.qty - (l.doneQty || 0) > 0).length, 0);
 }
 
 function cardFor(t, lines, mode) {
@@ -44,11 +44,11 @@ export function renderKitchen() {
   const open = openTickets().sort((a, b) => a.openedAt - b.openedAt);
   const cards = [];
   for (const t of open) {
-    const lines = t.lines.filter((l) => (tab === 'hazirla' ? l.qty - (l.doneQty || 0) > 0 : (l.doneQty || 0) - (l.deliveredQty || 0) > 0) && (!catFilter || lineCat(l) === catFilter));
+    const lines = t.lines.filter((l) => isKitchenLine(t, l) && (tab === 'hazirla' ? l.qty - (l.doneQty || 0) > 0 : (l.doneQty || 0) - (l.deliveredQty || 0) > 0) && (!catFilter || lineCat(l) === catFilter));
     if (lines.length) cards.push(cardFor(t, lines, tab));
   }
-  const countH = open.reduce((a, t) => a + t.lines.filter((l) => l.qty - (l.doneQty || 0) > 0).length, 0);
-  const countT = open.reduce((a, t) => a + t.lines.filter((l) => (l.doneQty || 0) - (l.deliveredQty || 0) > 0).length, 0);
+  const countH = open.reduce((a, t) => a + t.lines.filter((l) => isKitchenLine(t, l) && l.qty - (l.doneQty || 0) > 0).length, 0);
+  const countT = open.reduce((a, t) => a + t.lines.filter((l) => isKitchenLine(t, l) && (l.doneQty || 0) - (l.deliveredQty || 0) > 0).length, 0);
   const tabs = h('div', { class: 'tabs' },
     h('button', { class: 'tab' + (tab === 'hazirla' ? ' on' : ''), onclick: () => { tab = 'hazirla'; go(location.hash); } }, 'Hazırlanacaklar', countH ? h('span', { class: 'n' }, countH) : null),
     h('button', { class: 'tab' + (tab === 'teslim' ? ' on' : ''), onclick: () => { tab = 'teslim'; go(location.hash); } }, 'Teslim Edilecekler', countT ? h('span', { class: 'n' }, countT) : null));

@@ -62,6 +62,10 @@ export const catById = (id) => data.categories.find((c) => c.id === id);
 export const methodById = (id) => data.payMethods.find((m) => m.id === id);
 export const printerById = (id) => data.printers.find((p) => p.id === id);
 
+// Ücret adisyonda kalır. Eski Club adisyonlarındaki kimliksiz paket satırını da tanı.
+export const isKitchenLine = (t, l) => l.itemId !== '_servis' &&
+  !(!l.itemId && t.kind === 'paket' && (t.club || t.staff === 'Club') && l.name === 'Paket servis ücreti');
+
 export const lineTotal = (l) => l.qty * (l.priceKurus + (l.extraKurus || 0));
 export const ticketSub = (t) => t.lines.reduce((a, l) => a + lineTotal(l), 0);
 export const ticketTotal = (t) => Math.max(0, ticketSub(t) - (t.discountKurus || 0));

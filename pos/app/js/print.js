@@ -1,6 +1,6 @@
 // Fiş üretimi (HTML şablonu + ESC/POS metin) ve yazıcıya gönderme.
 import { esc, tl, dateText, timeText } from './util.js';
-import { S, getData, mutate, ticketById, ticketTotal, ticketPaid, ticketRemaining, ticketSub, lineTotal, printerById, catById, itemById } from './store.js';
+import { S, getData, mutate, ticketById, ticketTotal, ticketPaid, ticketRemaining, ticketSub, lineTotal, isKitchenLine, printerById, catById, itemById } from './store.js';
 import { printHtml, printRaw, isNative } from './native.js';
 import { toast } from './ui.js';
 
@@ -123,7 +123,8 @@ const gap = async (pid) => { const w = (lastJob.get(pid) || 0) + 500 - Date.now(
 
 export async function printKitchenNew(t, opts = {}) {
   const s = S(); const d = getData();
-  const fresh = opts.all ? t.lines.filter((l) => l.qty > 0).map((l) => ({ ...l })) : t.lines.filter((l) => l.qty > (l.sentQty || 0)).map((l) => ({ ...l, qty: l.qty - (l.sentQty || 0) }));
+  const fresh = t.lines.filter((l) => isKitchenLine(t, l) && l.qty > (opts.all ? 0 : l.sentQty || 0))
+    .map((l) => ({ ...l, qty: opts.all ? l.qty : l.qty - (l.sentQty || 0) }));
   if (!fresh.length) return { ok: true, sent: [], errors: [] };
   if (!d.printers.some((p) => p.active !== false)) return { ok: true, sent: fresh.map((l) => l.lid), errors: [], noPrinter: true };
   const groups = new Map();
@@ -137,7 +138,7 @@ export async function printKitchenNew(t, opts = {}) {
   const sent = []; const errors = [];
   for (const { p, lines } of groups.values()) {
     const v = kitchenVars(t, lines, s.business ? String(s.business).toLocaleUpperCase('tr') : 'MUTFAK');
-    const key = opts.all ? '' : p.id + '|' + t.id + '|' + lines.map((l) => l.lid + ':' + l.qty).join(',');
+    const key = opts.all ? '' : p.id + '|' + t.id + '|' + lines.map((l) => l.lid + ':' + (l.sentQty || 0) + ':' + l.qty).join(',');
     if (key) { for (const [k, at] of recentKitchen) if (Date.now() - at > 5000) recentKitchen.delete(k); if (recentKitchen.has(key)) { sent.push(...lines.map((l) => l.lid)); continue; } }
     await gap(p.id);
     const r = await send(p, 'kitchen', v, s.kitchenTemplate);
@@ -168,9 +169,21 @@ export async function sendKitchen(id) {
   if (!t) return { ok: true, sent: [], errors: [] };
   if (inflight.has(id)) return { ok: true, sent: [], errors: [], busy: true };
   inflight.add(id);
-  { const fresh = t.lines.filter((l) => l.itemId !== '_servis' && l.qty > (l.sentQty || 0)); if (fresh.length && !(t.tgo && t.tgo.fromCloud)) import('./bildirim.js').then((m) => m.emit('siparis_onay', `Yeni sipariş: ${t.name}`, fresh.map((l) => `${l.qty - (l.sentQty || 0)}× ${l.name}`).join(', '), t.id + ':' + fresh.map((l) => l.lid + l.qty).join(','))).catch(() => {}); }
+  const requested = new Map(t.lines.map((l) => [l.lid, l.qty]));
+  { const fresh = t.lines.filter((l) => isKitchenLine(t, l) && l.qty > (l.sentQty || 0)); if (fresh.length && !(t.tgo && t.tgo.fromCloud)) import('./bildirim.js').then((m) => m.emit('siparis_onay', `Yeni sipariş: ${t.name}`, fresh.map((l) => `${l.qty - (l.sentQty || 0)}× ${l.name}`).join(', '), t.id + ':' + fresh.map((l) => l.lid + l.qty).join(','))).catch(() => {}); }
   let r; try { r = await printKitchenNew(t); } finally { inflight.delete(id); }
-  if (r.sent && r.sent.length) mutate((d) => { const x = d.tickets.find((k) => k.id === id); d.prn ||= {}; x.lines.forEach((l) => { if (r.sent.includes(l.lid)) { l.sentQty = l.qty; d.prn[l.lid] = l.qty; } }); }, { silent: true });
+  if (r.sent && r.sent.length) mutate((d) => {
+    const x = d.tickets.find((k) => k.id === id);
+    if (!x) return;
+    d.prn ||= {};
+    for (const l of x.lines) {
+      if (!r.sent.includes(l.lid)) continue;
+      // Yazıcı yanıtını beklerken artırılan miktar bir sonraki fişe kalır.
+      const printed = Math.min(l.qty, requested.get(l.lid));
+      l.sentQty = Math.max(l.sentQty || 0, printed);
+      d.prn[l.lid] = Math.max(d.prn[l.lid] || 0, printed);
+    }
+  }, { silent: true });
   return r;
 }
 
@@ -193,7 +206,7 @@ export async function printRemote() {
       if (inflight.has(t.id)) continue;
       if (t.status !== 'open' && !(t.closedAt && t.closedAt > recent)) continue;
       const prn = getData().prn || {}; const target = {};
-      const lines = t.lines.map((l) => { const want = Math.min(l.sentQty || 0, l.qty); const need = want - (prn[l.lid] || 0); target[l.lid] = want; return { ...l, qty: need }; }).filter((l) => l.qty > 0);
+      const lines = t.lines.filter((l) => isKitchenLine(t, l)).map((l) => { const want = Math.min(l.sentQty || 0, l.qty); const need = want - (prn[l.lid] || 0); target[l.lid] = want; return { ...l, qty: need }; }).filter((l) => l.qty > 0);
       if (!lines.length) continue;
       inflight.add(t.id);
       let r; try { r = await printKitchenNew({ ...t, lines }, { all: true }); } finally { inflight.delete(t.id); }

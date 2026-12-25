@@ -1,6 +1,6 @@
 // Club müşteri siparişleri (Gel-Al / Paket) -> POS hesabı. Durumlar siparisDurum / tahsilat ile Club'a geri yazılır.
 // Hesap kimliği siparişten türetilir (aynı siparişi iki kasa alsa da tek hesap olur).
-import { uid, tl } from './util.js';
+import { tl } from './util.js';
 import { S, getData, mutate, logAct, ticketTotal } from './store.js';
 import { toast } from './ui.js';
 import { saveCustomer, normPhone, autoCourierId } from './delivery.js';
@@ -29,8 +29,15 @@ function ingest(o) {
       club: { orderId: o.id, step: 'yeni', paid: false, label } };
     t.customer = { id: '', phone: normPhone(o.customerPhone || ''), name: o.customerName || 'Club müşterisi', address: addr };
     if (paket) { t.courierId = autoCourierId(); t.deliv = 'bekliyor'; }
-    for (const l of o.items || []) t.lines.push({ lid: uid(), itemId: '', name: l.name, qty: l.qty, priceKurus: l.priceKurus, extraKurus: 0, note: '', options: [], sentQty: 0 });
-    if (o.deliveryFeeKurus > 0) t.lines.push({ lid: uid(), itemId: '', name: 'Paket servis ücreti', qty: 1, priceKurus: o.deliveryFeeKurus, extraKurus: 0, note: '', options: [], sentQty: 0 });
+    // Aynı Club siparişini iki cihaz alırsa satırlar da aynı kimlikle birleşmeli.
+    for (const [index, l] of (o.items || []).entries()) {
+      t.lines.push({ lid: id + '_p' + index, itemId: l.id || l.itemId || '', name: l.name,
+        qty: l.qty, priceKurus: l.priceKurus, extraKurus: 0, note: '', options: [], sentQty: 0 });
+    }
+    if (o.deliveryFeeKurus > 0) t.lines.push({
+      lid: id + '_fee', itemId: '_servis', name: 'Paket servis ücreti', qty: 1, priceKurus: o.deliveryFeeKurus,
+      extraKurus: 0, note: '', options: [], sentQty: 1, doneQty: 1, deliveredQty: 1,
+    });
     x.tickets.push(t); (x.clubSeen ||= {})[o.id] = 1;
   });
   if (o.customerPhone && paket) saveCustomer({ phone: o.customerPhone, name: o.customerName, address: addr }, { count: true });
