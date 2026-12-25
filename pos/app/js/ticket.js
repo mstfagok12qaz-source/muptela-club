@@ -34,9 +34,14 @@ function addLine(tid, item, { qty = 1, options = [], note = '', extraKurus = 0 }
   if (!can2('yeni_siparis')) { toast('Sipariş ekleme yetkiniz yok.', 'err'); return; }
   mutate((d) => {
     const t = d.tickets.find((x) => x.id === tid);
+    if (t?.status !== 'open') { toast('Adisyon kapandı. Ürün eklenmedi.', 'err'); return; }
     const extraOpt = options.reduce((a, o) => a + (o.extraKurus || 0), 0);
     const ex = extraKurus + extraOpt;
-    const same = t.lines.find((l) => l.itemId === item.id && !options.length && !(l.options || []).length && !note && !l.note && !ex && !l.extraKurus);
+    // Ödenmiş satırlar sipariş ekranında gizlenir. Yeni porsiyonu o satıra ekleme.
+    const paid = new Set(t.payments.flatMap((p) => p.lids || []));
+    const same = t.lines.find((l) => !paid.has(l.lid) && l.itemId === item.id &&
+      l.priceKurus === item.priceKurus && l.name === item.name &&
+      !options.length && !(l.options || []).length && !note && !l.note && !ex && !l.extraKurus);
     if (same) { same.qty += qty; return; }
     t.lines.push({ lid: uid(), itemId: item.id, name: item.name, qty, priceKurus: item.priceKurus, extraKurus: ex, note, options, sentQty: 0 });
   });

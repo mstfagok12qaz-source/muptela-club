@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import pos from '../functions/pos.js';
 import { randomUUID } from 'node:crypto';
 
 const noop = () => {};
@@ -48,6 +49,7 @@ async function setup() {
       let code = readFileSync(new URL('../pos/app/js/' + name + '.js', import.meta.url), 'utf8');
       // Sadece test kopyasında, periyodik senkronizasyonu başlatmadan tek gönderim yap.
       if (name === 'cloud') code += '\nexport { pushDirty };';
+      if (name === 'ticket') code += '\nexport { addLine };';
       mod = new vm.SourceTextModule(code, { context, identifier: name, importModuleDynamically: load });
     }
     modules.set(name, mod);
@@ -181,6 +183,10 @@ test('Paket satırları iki kasada aynı kimliği alır. Tekrarlı onay ve kapat
   assert.equal(d.tickets.length, 1);
   assert.deepEqual(Array.from(t.lines, (l) => l.lid), Array.from(other.t.lines, (l) => l.lid));
   assert.equal(new Set(t.lines.map((l) => l.lid)).size, 3);
+  const first = pos.mergeTicket(null, pos.cleanTicket(t), { role: 'cashier' });
+  const merged = pos.mergeTicket(first, pos.cleanTicket(other.t), { role: 'cashier' });
+  assert.equal(merged.lines.length, 3);
+  assert.equal(db.ticketTotal(merged), 29000);
   assert.equal(db.ticketTotal(t), 29000);
   assert.equal(postPayment(t.id, { kind: 'nakit', amountKurus: 29000 }), null);
   const { closeTicket } = await lib('payment');
@@ -251,4 +257,22 @@ test('Adisyonlar birleşirken indirim ve ödeme korunur. Cari geri alma yeni adi
   assert.equal(d.cari[0].entries.reduce((v, e) => v + e.amountKurus, 0), 0);
   assert.equal(d.cari[0].entries[0].ticketId, a.id);
   assert.ok(mergeTickets(a.id, b.id, 'Test'));
+});
+
+test('Ödenen üründen tekrar istendiğinde yeni ürün açık satırda kalır. Farklı porsiyonlar birleşmez.', async () => {
+  const { db, newTicket, lib, postPayment } = await setup();
+  const { addLine } = await lib('ticket');
+  const t = newTicket();
+  const item = { id: 'urun', name: t.lines[0].name, priceKurus: 10000 };
+  t.lines[0].itemId = item.id;
+  assert.equal(postPayment(t.id, { ...cari, lids: [t.lines[0].lid] }, 'Test'), null);
+  addLine(t.id, item, {});
+  assert.equal(t.lines[0].qty, 1);
+  assert.equal(t.lines.length, 3);
+  assert.equal(db.ticketRemaining(t), 30000);
+  addLine(t.id, item, {});
+  assert.equal(t.lines[2].qty, 2);
+  addLine(t.id, { ...item, name: item.name + ' (Yarım)', priceKurus: 5000 }, {});
+  assert.equal(t.lines.length, 4);
+  assert.equal(db.ticketRemaining(t), 45000);
 });
